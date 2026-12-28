@@ -20,7 +20,7 @@ internal static class TableFinder
         var across = Join(rules.Where(r => r.IsAcross && r.Box.Width > 6)).FindAll(r => !found.Exists(g => g.Box.Touches(r.Box)));
         var down = rules.Where(r => r.IsDown && r.Box.Height > 5).ToList();
         var sets = new List<List<Rule>>();
-        foreach (var rule in across.Where(r => r.Box.Width > 60 && r.Box.Top > page.Height * 0.06 && r.Box.Top < page.Height * 0.95).OrderBy(r => r.Box.Top))
+        foreach (var rule in across.Where(r => r.Box.Width > 60 && r.Box.Top > page.Height * 0.06 && r.Box.Top < page.Height * 0.95 && !IsFraction(r.Box, words)).OrderBy(r => r.Box.Top))
         {
             if (sets.Find(s => Math.Abs(s[0].Box.Left - rule.Box.Left) < 4 && Math.Abs(s[0].Box.Right - rule.Box.Right) < 4) is { } same)
             {
@@ -72,6 +72,10 @@ internal static class TableFinder
 
         return Apart(found);
     }
+
+    /// <summary>¿Es la raya de una fracción? Tiene pegado a un lado, a su misma altura, algo más de su fórmula: un «=» o un «.».</summary>
+    private static bool IsFraction(PdfBox rule, IReadOnlyList<Word> words) => words.Any(w => Math.Abs(w.Main.Baseline - (w.Main.Size * 0.25) - rule.Top) < w.Main.Size * 0.15
+        && (rule.Left - w.Right is var before && before > -1 && before < w.Main.Size || (w.Left - rule.Right is var after && after > -1 && after < w.Main.Size)));
 
     /// <summary>
     /// Una lista con una raya debajo de cada fila no la tiene encima de la primera: se la supone. <c>null</c> si las rayas no van todas

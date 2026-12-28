@@ -23,7 +23,8 @@ internal sealed partial class FormulaReader
         ["⇒"] = "Rightarrow", ["⇐"] = "Leftarrow", ["⇔"] = "Leftrightarrow", ["↦"] = "mapsto", ["∈"] = "in", ["∉"] = "notin", ["⊂"] = "subset", ["⊆"] = "subseteq", ["⊃"] = "supset", ["⊇"] = "supseteq",
         ["∪"] = "cup", ["∩"] = "cap", ["∧"] = "wedge", ["∨"] = "vee", ["¬"] = "neg", ["∀"] = "forall", ["∃"] = "exists", ["∅"] = "emptyset", ["…"] = "ldots", ["⋯"] = "cdots", ["∘"] = "circ", ["◦"] = "circ",
         ["′"] = "prime", ["∥"] = "parallel", ["⊥"] = "perp", ["⟨"] = "langle", ["⟩"] = "rangle", ["⊗"] = "otimes", ["⊕"] = "oplus", ["ℓ"] = "ell", ["ℏ"] = "hbar", ["†"] = "dagger", ["∗"] = "ast", ["%"] = "%",
-        ["{"] = "{", ["}"] = "}",
+        ["{"] = "{", ["}"] = "}", ["#"] = "#", ["⌊"] = "lfloor", ["⌋"] = "rfloor", ["⌈"] = "lceil", ["⌉"] = "rceil", ["⟶"] = "longrightarrow", ["⟵"] = "longleftarrow", ["⟼"] = "longmapsto",
+        ["⟹"] = "Longrightarrow", ["⟸"] = "Longleftarrow", ["⊙"] = "odot", ["⋮"] = "vdots", ["⋱"] = "ddots", ["∖"] = "setminus", ["≺"] = "prec", ["≻"] = "succ",
     }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, string> Operators = new Dictionary<string, string>
@@ -52,10 +53,32 @@ internal sealed partial class FormulaReader
 
     /// <summary>La fórmula en LaTeX; <c>null</c> si no se lee con seguridad.</summary>
     /// <param name="bars">Las rayas horizontales que hay en su sitio: de fracciones y raíces.</param>
-    public static string? Read(IReadOnlyList<PdfGlyph> glyphs, IReadOnlyList<PdfBox> bars)
+    /// <param name="frames">Los recuadros que llevan un trozo dentro.</param>
+    public static string? Read(IReadOnlyList<PdfGlyph> glyphs, IReadOnlyList<PdfBox> bars, IReadOnlyList<PdfBox>? frames = null)
     {
         var reader = new FormulaReader();
-        var latex = reader.Line([.. glyphs.Select(Atom.Of)], [.. bars]).Trim();
+        var (atoms, left) = (glyphs.Select(Atom.Of).ToList(), bars.ToList());
+        foreach (var frame in frames ?? [])
+        {
+            var inside = atoms.FindAll(a => frame.Contains(a.Middle, a.Baseline - (a.Size * 0.25)));
+            var own = left.FindAll(b => frame.Touches(b));
+            if (inside.Count == 0 || inside.Exists(a => a.Glyph is null))
+            {
+                return null;
+            }
+
+            var size = inside.Max(a => a.Size);
+            var line = inside.Where(a => !a.IsBig && a.Size > size * 0.9).GroupBy(a => Math.Round(a.Baseline * 2)).MaxBy(g => g.Count())?.First().Baseline;
+            if (line is not { } baseline)
+            {
+                return null;
+            }
+
+            left.RemoveAll(own.Contains);
+            atoms = [.. atoms.Except(inside), new Atom($"\\boxed{{{reader.Line(inside, own)}}}", frame.Left, frame.Right, baseline, size)];
+        }
+
+        var latex = reader.Line(atoms, left).Trim();
         return reader._isSure && latex.Length > 0 ? latex : null;
     }
 
@@ -92,6 +115,12 @@ internal sealed partial class FormulaReader
             return Fail();
         }
 
+        atoms = Matrices(atoms, bars);
+        if (!_isSure)
+        {
+            return string.Empty;
+        }
+
         // La raya más ancha es la de fuera: lo de encima y lo de debajo son una fracción; con una raíz pegada, su radicando.
         var ordered = bars.OrderByDescending(b => b.Width).ToList();
         while (ordered.Count > 0)
@@ -103,6 +132,19 @@ internal sealed partial class FormulaReader
             var inside = atoms.Where(a => IsIn(a.Middle) && a != root).ToList();
             var over = inside.Where(a => a.Baseline < bar.Top + 0.5 && !(a.IsBig && a.Baseline > bar.Top - 1)).ToList();
             var under = inside.Except(over).ToList();
+            if (root is null && over.Count == 0 && under.FindAll(a => !double.IsNaN(a.Baseline) && !a.IsBig && a.Baseline - bar.Bottom < a.Size * 1.1) is { Count: > 0 } covered && covered.TrueForAll(a => Math.Abs(a.Baseline - covered[0].Baseline) < 0.5 || a.Size < covered[0].Size))
+            {
+                // Una raya pegada a lo que tiene debajo y sin nada encima lo cubre, como la de una media.
+                var (left, right) = (covered.Min(a => a.Left), covered.Max(a => a.Right));
+                if (Math.Abs(left - bar.Left) > covered[0].Size * 0.35 || Math.Abs(right - bar.Right) > covered[0].Size * 0.35)
+                {
+                    return Fail();
+                }
+
+                atoms = [.. atoms.Except(covered), new Atom($"\\overline{{{Line(covered, [])}}}", left, right, covered.MaxBy(a => a.Size)!.Baseline, covered.Max(a => a.Size))];
+                continue;
+            }
+
             var (barsOver, barsUnder) = (ordered.Where(b => IsIn((b.Left + b.Right) / 2) && b.Top < bar.Top).ToList(), ordered.Where(b => IsIn((b.Left + b.Right) / 2) && b.Top >= bar.Top).ToList());
             if (root is not null ? over.Count > 0 || barsOver.Count > 0 || atoms.Exists(a => a != root && a.Middle > root.Left && a.Middle < root.Right) : over.Count == 0)
             {
@@ -136,11 +178,92 @@ internal sealed partial class FormulaReader
             }
         }
 
-        atoms = Accented(atoms);
+        atoms = Accented(Arrows(atoms));
         return _isSure ? Flat(atoms) : string.Empty;
     }
 
     private readonly Dictionary<double, double> _axes = [];
+
+    /// <summary>
+    /// Lee las matrices y las funciones a trozos: lo que hay tras un paréntesis grande, si va en varios renglones sin que lo una la raya
+    /// de una fracción. Sus columnas son las que deja en blanco el hueco entre ellas en todos los renglones.
+    /// </summary>
+    private List<Atom> Matrices(List<Atom> atoms, List<PdfBox> bars)
+    {
+        const double apart = 0.65;
+        foreach (var open in atoms.Where(a => a is { IsBig: true, Text: "[" or "(" or "{" or "|", Glyph.Ink: not null }).OrderBy(a => a.Left).ToList())
+        {
+            if (!atoms.Contains(open))
+            {
+                continue;
+            }
+
+            var ink = open.Glyph!.Value.Ink!.Value;
+            var close = atoms.Where(a => a.IsBig && a.Left > open.Left && a.Text == open.Text switch { "[" => "]", "(" => ")", "{" => "}", _ => "|" } && a.Glyph!.Value.Ink is { } other
+                && Math.Abs(other.Top - ink.Top) < 2 && Math.Abs(other.Bottom - ink.Bottom) < 2).MinBy(a => a.Left);
+            var inside = atoms.Where(a => a != open && a != close && a.Middle > open.Middle && (close is null || a.Middle < close.Middle)).ToList();
+            var size = inside.Select(a => a.Size).DefaultIfEmpty(0).Max();
+            var levels = new List<double>();
+            foreach (var level in inside.Where(a => a.Size > size * 0.9 && !a.IsBig).Select(a => a.Baseline).Order())
+            {
+                if (levels.Count == 0 || level - levels[^1] > size * 0.8)
+                {
+                    levels.Add(level);
+                }
+                else if (level - levels[^1] > size * 0.06)
+                {
+                    levels.Clear();
+                    break; // Letras a alturas que no son renglones.
+                }
+            }
+
+            if (levels.Count < 2 || (close is null && open.Text != "{"))
+            {
+                continue;
+            }
+
+            if (inside.Exists(a => a.IsBig) || bars.Exists(b => (b.Left + b.Right) / 2 is var x && x > open.Right && (close is null || x < close.Left) && b.Top > ink.Top && b.Bottom < ink.Bottom))
+            {
+                Fail(); // Con fracciones o sumatorios dentro no se sabe qué renglón es cada cosa.
+                return atoms;
+            }
+
+            var gaps = new List<(double Left, double Right)>();
+            foreach (var atom in inside.OrderBy(a => a.Left))
+            {
+                if (gaps.Count > 0 && atom.Left - gaps[^1].Right < size * apart)
+                {
+                    gaps[^1] = (gaps[^1].Left, Math.Max(gaps[^1].Right, atom.Right));
+                }
+                else
+                {
+                    gaps.Add((atom.Left, atom.Right));
+                }
+            }
+
+            var rows = levels.Select(l => string.Join(" & ", gaps.Select(g => inside.Where(a => a.Left >= g.Left && a.Right <= g.Right && levels.MinBy(o => Math.Abs(o - a.Baseline)) == l).ToList() is { Count: > 0 } cell ? Line(cell, []).Trim() : string.Empty)));
+            var name = open.Text switch { "[" => "bmatrix", "(" => "pmatrix", "|" => "vmatrix", _ => close is null ? "cases" : "Bmatrix" };
+            atoms = [.. atoms.Except(inside).Where(a => a != open && a != close), new Atom($"\\begin{{{name}}} {string.Join(@" \\ ", rows)} \\end{{{name}}}", open.Left, close?.Right ?? inside.Max(a => a.Right), double.NaN, size)];
+            _axes[open.Left] = (ink.Top + ink.Bottom) / 2;
+        }
+
+        return atoms;
+    }
+
+    /// <summary>Junta cada flecha larga con lo que lleve escrito encima.</summary>
+    private List<Atom> Arrows(List<Atom> atoms)
+    {
+        foreach (var arrow in atoms.Where(a => a.Text is "→" or "⟶" or "←" or "⟵" && a.Right - a.Left > a.Size * 1.5).ToList())
+        {
+            var over = atoms.FindAll(a => a.Size < arrow.Size * 0.85 && a.Baseline < arrow.Baseline - (arrow.Size * 0.4) && a.Left > arrow.Left - 1 && a.Right < arrow.Right + 1);
+            if (over.Count > 0)
+            {
+                atoms = [.. atoms.Except(over).Where(a => a != arrow), arrow with { Text = $"\\x{(arrow.Text is "→" or "⟶" ? "right" : "left")}arrow{{{Line(over, [])}}}", Glyph = null }];
+            }
+        }
+
+        return atoms;
+    }
 
     /// <summary>Junta cada acento con la letra que tiene debajo.</summary>
     private List<Atom> Accented(List<Atom> atoms)
@@ -188,11 +311,12 @@ internal sealed partial class FormulaReader
 
         // Los límites de un sumatorio van encima y debajo, más lejos que un índice.
         var limits = new Dictionary<Atom, (List<Atom> Under, List<Atom> Over)>();
-        foreach (var op in main.Where(a => a.IsOperator && a.Text is not ("∫" or "∮")))
+        var operators = main.FindAll(a => a.IsOperator && a.Text is not ("∫" or "∮"));
+        foreach (var op in operators)
         {
             List<Atom> Near(Func<Atom, bool> isFar)
             {
-                var far = small.Where(isFar).ToList();
+                var far = small.Where(a => isFar(a) && operators.MinBy(o => Math.Abs(o.Middle - a.Middle)) == op).ToList();
                 var found = far.Where(a => a.Right > op.Left && a.Left < op.Right).ToList();
                 for (var before = -1; found.Count > 0 && before != found.Count;)
                 {
@@ -229,13 +353,18 @@ internal sealed partial class FormulaReader
                 return Fail();
             }
 
-            latex.Append(gap > 1.8 ? "\\qquad " : gap > 0.85 ? "\\quad " : gap > 0.45 ? "\\; " : string.Empty);
+            latex.Append(gap > 1.8 ? "\\qquad " : gap > 0.85 ? "\\quad " : gap > 0.45 || (gap > 0.15 && char.IsAsciiDigit(atom.Text[0]) && char.IsAsciiDigit(main[i - 1].Text[^1])) ? "\\; " : string.Empty);
             end = atom.Right;
             var isIntegral = atom.Text is "∫" or "∮" && atom.Glyph is not null;
             var wasOpen = open;
             if (atom.Glyph is null)
             {
                 latex.Append(atom.Text);
+            }
+            else if (atom.Text is "⋅" or "·" && i + 2 < main.Count && main[i + 1].Text == atom.Text && main[i + 2].Text == atom.Text)
+            {
+                latex.Append("\\cdots ");
+                end = main[i += 2].Right;
             }
             else if (atom.IsOperator)
             {
@@ -257,12 +386,12 @@ internal sealed partial class FormulaReader
                 // Los paréntesis grandes crecen con lo que encierran; los hechos de trozos son de una matriz.
                 switch (atom.Text)
                 {
-                    case "(" or "[":
-                        latex.Append("\\left").Append(atom.Text);
+                    case "(" or "[" or "{" or "⌊" or "⌈":
+                        latex.Append("\\left").Append(Delimiter(atom.Text));
                         open++;
                         break;
-                    case ")" or "]" when open > 0:
-                        latex.Append("\\right").Append(atom.Text);
+                    case ")" or "]" or "}" or "⌋" or "⌉" when open > 0:
+                        latex.Append("\\right").Append(Delimiter(atom.Text));
                         open--;
                         break;
                     default:
@@ -279,8 +408,8 @@ internal sealed partial class FormulaReader
                 }
 
                 var word = string.Concat(main[from..(i + 1)].Select(a => a.Text));
-                var isBold = atom.Glyph!.Value.Font.Bold;
-                latex.Append(!isBold && Functions.Contains(word) ? $"\\{word} " : $"\\{(isBold ? "mathbf" : "mathrm")}{{{word}}}");
+                var font = atom.Glyph!.Value.Font;
+                latex.Append(!font.Bold && Functions.Contains(word) ? $"\\{word} " : $"\\{(!word.All(char.IsAsciiLetter) ? "text" : font.Monospaced ? "mathtt" : font.Bold ? "mathbf" : "mathrm")}{{{word}}}");
                 atom = main[i];
                 end = atom.Right;
             }
@@ -337,7 +466,9 @@ internal sealed partial class FormulaReader
         }
     }
 
-    private static bool IsRoman(Atom atom) => atom.Glyph is { } glyph && atom.Text.Length > 0 && atom.Text.All(char.IsAsciiLetter) && !glyph.Font.Italic
+    private static string Delimiter(string text) => Symbols.TryGetValue(text, out var name) ? $"\\{name} " : text;
+
+    private static bool IsRoman(Atom atom) => atom.Glyph is { } glyph && atom.Text.Length > 0 && atom.Text.All(char.IsLetter) && (atom.Text[0] < 0x250) && !glyph.Font.Italic
         && (glyph.Font.Name.StartsWith("KaTeX_Main", StringComparison.OrdinalIgnoreCase) || !ParagraphReader.MathFont.IsMatch(glyph.Font.Name));
 
     /// <summary>Un símbolo en LaTeX.</summary>

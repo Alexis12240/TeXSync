@@ -42,6 +42,11 @@ public static partial class PdfImport
         }
 
         SeparateRunningText(pages, kind);
+        if (kind == DocumentKind.Article)
+        {
+            pages.ForEach(p => p.Enclose());
+        }
+
         return new DocumentBuilder(file, pages, kind, fonts).Build();
     }
 
@@ -55,7 +60,8 @@ public static partial class PdfImport
     /// </summary>
     private static void SeparateRunningText(List<PageContent> pages, DocumentKind kind)
     {
-        bool InMargin(PageContent page, Row row) => row.Block is null && (row.Baseline > page.Height * 0.88 || (kind == DocumentKind.Article && row.Baseline < page.Height * 0.1));
+        // El título de un recuadro puede caer arriba en varias páginas, y no es un encabezado.
+        bool InMargin(PageContent page, Row row) => row.Block is null && page.PanelOf(row) is not { Title: not null } && (row.Baseline > page.Height * 0.88 || (kind == DocumentKind.Article && row.Baseline < page.Height * 0.1));
         static string Shape(Row row) => Digits.Replace(row.Text, "#");
         bool IsRepeated<T>(IGrouping<T, T> group) => group.Count() >= (pages.Count > 11 ? 3 : 2);
 

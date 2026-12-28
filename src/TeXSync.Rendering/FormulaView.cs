@@ -46,6 +46,9 @@ public sealed class FormulaView : Control
     /// <summary>Motivo por el que la fórmula no se puede dibujar, o <c>null</c> si es válida.</summary>
     public string? Error => string.IsNullOrWhiteSpace(Latex) ? null : Formula.For(Latex, Display).Error;
 
+    /// <summary>Lo que mide de alto una fórmula de bloque, en veces su letra; <c>null</c> si no se puede componer. Vale desde cualquier hilo.</summary>
+    public static double? HeightOf(string latex) => Formula.For(latex, display: true) is { Error: null } formula ? formula.Measure(1).Size.Height : null;
+
     protected override Size MeasureOverride(Size availableSize) =>
         string.IsNullOrWhiteSpace(Latex) ? default : Formula.For(Latex, Display).Measure(FontSize).Size;
 

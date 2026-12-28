@@ -18,7 +18,7 @@ internal sealed partial class DocumentBuilder
     }
 
     /// <summary>Las palabras del documento que están enteras en algún renglón, en minúsculas: ni la que acaba en guion ni lo que la sigue.</summary>
-    private HashSet<string> Vocabulary => field ??= [.. _pages.SelectMany(p => p.Rows.Where(r => r.Block is TablePiece).SelectMany(r => ((TablePiece)r.Block!).Rows.SelectMany(c => c)).Append(p.Rows))
+    private HashSet<string> Vocabulary => field ??= [.. _pages.SelectMany(p => PageContent.Stretches(p.Rows))
         .SelectMany(rows => rows.SelectMany((r, i) => r.Words.Skip(i > 0 && EndsInHyphen(rows[i - 1]) ? 1 : 0).SkipLast(EndsInHyphen(r) ? 1 : 0)))
         .Select(w => Bare(w.Text))];
 

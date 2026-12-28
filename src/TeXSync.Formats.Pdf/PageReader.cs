@@ -6,7 +6,11 @@ namespace TeXSync.Formats.Pdf;
 
 /// <summary>Una letra con su vínculo y el color que tiene detrás, si los tiene.</summary>
 /// <param name="IsUnderlined">Un vínculo con una raya debajo, como los de Word.</param>
-internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Back = null, bool IsUnderlined = false);
+internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Back = null, bool IsUnderlined = false)
+{
+    /// <summary>Lleva una raya encima, como la de una media: «x̄».</summary>
+    public bool IsOverlined { get; init; }
+}
 
 /// <summary>Una raya horizontal o vertical.</summary>
 /// <param name="Thickness">El grosor de una línea; 0 en un rectángulo relleno, que es tan grueso como alto.</param>
@@ -36,6 +40,9 @@ internal sealed record Word(IReadOnlyList<Letter> Letters)
     public PdfGlyph Main { get; } = Letters.MaxBy(l => l.Glyph.Size).Glyph;
 
     public string Text { get; } = string.Concat(Letters.Select(l => l.Glyph.Text));
+
+    /// <summary>Sin los espacios que hacen de aire en una etiqueta de color.</summary>
+    public string Bare => Text.Trim();
 }
 
 /// <summary>Un dibujo o una foto y dónde está.</summary>
@@ -82,7 +89,7 @@ internal sealed class Row
 
     /// <summary>Trozos separados por un hueco mayor que un espacio, como las celdas de una tabla.</summary>
     /// <param name="gap">El hueco, en veces la letra.</param>
-    public List<List<Word>> Cells(double gap = 1.1)
+    public List<List<Word>> Cells(double gap = 1.08)
     {
         var cells = new List<List<Word>>();
         foreach (var word in Words)
@@ -114,11 +121,46 @@ internal sealed record PageContent(double Width, double Height, List<Row> Rows, 
     /// <summary>Las barras de color y los recuadros con texto dentro.</summary>
     public IReadOnlyList<Panel> Panels { get; init; } = [];
 
+    /// <summary>
+    /// Mete en su recuadro, como una sola pieza, lo que va dentro de los que llevan título, listas, tablas o fórmulas: el fondo de unos
+    /// párrafos con sangrías distintas saldría a trozos.
+    /// </summary>
+    public void Enclose()
+    {
+        foreach (var panel in Panels.Where(p => p.Box.Height < Height * 0.7))
+        {
+            var inside = Rows.FindAll(r => r.Block is null ? panel.Holds(r) : r.Block is not BoxPiece && panel.Box.Contains((r.Left + r.Right) / 2, (r.Top + r.Baseline) / 2) && r.Left > panel.Box.Left - 1 && r.Right < panel.Box.Right + 1);
+            var title = panel.Title is { } band ? inside.FindAll(r => r.Block is null && r.Baseline - (r.Size * 0.3) < band.Bottom) : [];
+            if (inside.Count == title.Count || (panel.Title is null ? !inside.Exists(r => r.Block is not (null or RulePiece) || Marker.Of(r) is not null) : title.Count == 0) || (panel.Title is null && panel.Line is null))
+            {
+                continue;
+            }
+
+            Rows.RemoveAll(inside.Contains);
+            var row = new Row(panel.Box, new BoxPiece(panel, title, [.. inside.Except(title)]));
+            Rows.Insert(Rows.FindIndex(r => r.Top > row.Top) is >= 0 and var at ? at : Rows.Count, row);
+        }
+    }
+
+    /// <summary>Todos los renglones de texto, también los de las tablas y los recuadros.</summary>
+    public IEnumerable<Row> Texts => Stretches(Rows).SelectMany(s => s).Where(r => r.Block is null);
+
+    /// <summary>Los renglones que se leen seguidos: los de la página, los de cada celda y los de cada recuadro.</summary>
+    public static IEnumerable<IReadOnlyList<Row>> Stretches(IReadOnlyList<Row> rows) => rows.SelectMany(r => r.Block switch
+    {
+        TablePiece table => table.Rows.SelectMany(c => c),
+        BoxPiece box => Stretches(box.Title).Concat(Stretches(box.Body)),
+        _ => [],
+    }).Append(rows);
+
     /// <summary>El recuadro en el que está un renglón; <c>null</c> si en ninguno.</summary>
     public Panel? PanelOf(Row row) => row.Block is null ? Panels.LastOrDefault(p => p.Holds(row)) : null;
 
     /// <summary>Los rectángulos de color.</summary>
     public IReadOnlyList<(PdfBox Box, string Color)> Fills { get; init; } = [];
+
+    /// <summary>Todas las rayas.</summary>
+    public IReadOnlyList<Rule> Rules { get; init; } = [];
 
     /// <summary>Las rayas horizontales, que pueden ser de una fracción o de una raíz.</summary>
     public IReadOnlyList<PdfBox> Bars { get; init; } = [];
@@ -164,9 +206,10 @@ internal static class PageReader
         var bands = PanelFinder.Stack([.. shapes.Where(o => o.Fill is not null && !frames.Contains(o)).Select(o => (o.Box, o.Fill!))]);
         var labels = Labels(bands, glyphs);
         var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
+        AddBullets(glyphs, shapes);
         var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), labels)
             .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
-                labels.LastOrDefault(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color)))
+                labels.LastOrDefault(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color) { IsOverlined = rules.Exists(r => IsOver(r.Box, g)) }))
             // La raya se corta en las letras que bajan, como la «g»: cuenta la palabra entera.
             .Select(w => w.Letters.Any(l => l.Link is not null && rules.Exists(r => IsUnder(r.Box, l.Glyph))) ? new Word([.. w.Letters.Select(l => l with { IsUnderlined = true })]) : w).ToList();
         var tables = TableFinder.Find(page, [.. rules, .. frames.SelectMany(SidesOf)], fills, words);
@@ -177,8 +220,10 @@ internal static class PageReader
             [
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
                     .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
-            ], IsPicture: false) { Fills = fills, Panels = panels, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
+            ], IsPicture: false) { Fills = fills, Panels = panels, Rules = rules, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
 
+        static bool IsOver(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && char.IsLetter(glyph.Text[0]) && glyph.Baseline - rule.Bottom is var up && up > glyph.Size * 0.4 && up < glyph.Size * 0.8
+            && Math.Abs(rule.Left - glyph.Left) < glyph.Size * 0.25 && Math.Abs(rule.Right - glyph.Right) < glyph.Size * 0.25;
         static bool IsUnder(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && rule.Top - glyph.Baseline is > -1 and < 3.5 && (glyph.Left + glyph.Right) / 2 is var middle && rule.Left < middle && middle < rule.Right;
 
         // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
@@ -213,6 +258,21 @@ internal static class PageReader
         yield return new Rule(new PdfBox(right - half, top, right + half, bottom), color, frame.LineWidth);
     }
 
+    /// <summary>Las viñetas que son un cuadrado o un círculo dibujado delante de un renglón se leen como la letra que harían.</summary>
+    private static void AddBullets(List<PdfGlyph> glyphs, List<PdfObject> shapes)
+    {
+        foreach (var box in shapes.Where(s => s.Fill is not (null or "FFFFFF") && s.Box is { Width: > 1.5 and < 7, Height: > 1.5 and < 7 } && Math.Abs(s.Box.Width - s.Box.Height) < 0.6).Select(s => s.Box))
+        {
+            var middle = (box.Top + box.Bottom) / 2;
+            var level = glyphs.Where(g => g.Baseline - middle is var up && up > g.Size * 0.1 && up < g.Size * 0.55).ToList();
+            if (level.Where(g => g.Left > box.Right).OrderBy(g => g.Left).FirstOrDefault() is { Text.Length: > 0 } first && first.Left - box.Right < first.Size * 2 && first.Left - box.Right > first.Size * 0.2 && box.Width < first.Size * 0.6
+                && level.TrueForAll(g => g.Left > box.Right))
+            {
+                glyphs.Insert(glyphs.IndexOf(first), first with { Text = "•", Left = box.Left, Right = box.Right });
+            }
+        }
+    }
+
     /// <summary>
     /// Una etiqueta de color deja aire a los lados de su texto: son espacios que no se parten, con el mismo fondo, como se hacen en
     /// Word.
@@ -224,7 +284,7 @@ internal static class PageReader
         PdfBox? open = null;
         foreach (var glyph in glyphs)
         {
-            var at = fills.FindLastIndex(f => f.Box.Height > glyph.Size * 1.15 && f.Box.Contains((glyph.Left + glyph.Right) / 2, glyph.Baseline - (glyph.Size * 0.3)));
+            var at = fills.FindLastIndex(f => f.Box.Height > glyph.Size && f.Box.Contains((glyph.Left + glyph.Right) / 2, glyph.Baseline - (glyph.Size * 0.3)));
             PdfBox? box = at < 0 ? null : fills[at].Box;
             if (box != open)
             {
@@ -332,7 +392,7 @@ internal static class PageReader
             });
         }
 
-        return read;
+        return SymbolJoiner.Join(read);
     }
 
     private static List<Word> Words(IEnumerable<Letter> letters)
@@ -416,7 +476,15 @@ internal static class PageReader
         }
 
         var figures = new List<Figure>();
-        foreach (var (box, items) in Plots(page, groups))
+        var plots = Plots(page, groups).ToList();
+        var drawings = plots.Where(g => g.Items.Count == 0 || (g.Box is { Width: >= 30, Height: >= 30 } && DrawingFinder.IsDrawing(g.Items))).Select(g => g.Box).ToList();
+        if (drawings.Count > 0)
+        {
+            drawings = DrawingFinder.WithLabels(drawings, Rows(Words(glyphs.Select(g => new Letter(g, null)))), page.Turned, plots.ConvertAll(p => p.Box));
+            plots = [.. drawings.Select(d => (d with { Left = d.Left - 1, Top = d.Top - 1, Right = d.Right + 1, Bottom = d.Bottom + 1 }, new List<PdfObject>())), .. plots.Where(p => !drawings.Exists(d => d.Touches(p.Box)))];
+        }
+
+        foreach (var (box, items) in plots)
         {
             // Una matriz o una gráfica con rótulos girados: se corta entera, con los rótulos de alrededor.
             if (items.Count == 0)

@@ -58,6 +58,9 @@ internal sealed partial class FontMatcher
     /// <summary>Lo que se ensanchan o estrechan las letras para medir lo que en el PDF; <c>null</c> si ya lo miden.</summary>
     public double? Scale(PdfFont font) => Match(font).Scale;
 
+    /// <summary>Lo que mide de alto una fórmula al componerla, en veces su letra; <c>null</c> si no se sabe.</summary>
+    public double? FormulaHeight(string latex) => _installed?.FormulaHeight?.Invoke(latex);
+
     /// <summary>¿Tiene nombre propio, o es uno que puso el programa que hizo el PDF?</summary>
     public static bool IsNamed(PdfFont font) => Bare(font.Name).Length > 4 && !Anonymous.IsMatch(font.Name);
 
@@ -146,7 +149,7 @@ internal sealed partial class FontMatcher
             }
         }
 
-        if (_installed is not null && IsNamed(font))
+        if (_installed is not null && IsNamed(font) && !ParagraphReader.MathFont.IsMatch(font.Name))
         {
             _missing[Readable(Style.Replace(Bare(font.Name), string.Empty))] = best.Family;
         }

@@ -67,7 +67,7 @@ internal sealed partial class DocumentBuilder
     public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind, PdfFonts? fonts = null)
     {
         (_file, _pages, _kind, _parts) = (file, pages, kind, PartsOf(pages, kind));
-        var letters = pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
+        var letters = pages.SelectMany(p => p.Texts).SelectMany(r => r.Words).SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
         _fonts = new FontMatcher(fonts, letters);
         var usual = Most(letters.Select(g => Math.Round(g.Size * 2) / 2), 11);
         var body = letters.Where(g => Math.Abs(g.Size - usual) < 0.5).ToList();
@@ -253,7 +253,7 @@ internal sealed partial class DocumentBuilder
         var rows = page.Rows.Where(r => _kind != DocumentKind.Article || r.Block is null).Where(r => !Hangs(r));
         return rows.Select(r => r.Left).Append(margin).Min();
 
-        bool Hangs(Row row) => _kind == DocumentKind.Article && row.Block is null && row.Left < margin - 1 && row.Words.Count > 1 && row.Words[1].Left > margin && SectionNumber.IsMatch(row.Words[0].Text);
+        bool Hangs(Row row) => _kind == DocumentKind.Article && row.Block is null && row.Left < margin - 1 && row.Words.Count > 1 && row.Words[1].Left > margin && SectionNumber.IsMatch(row.Words[0].Bare);
     }
 
     private static T Most<T>(IEnumerable<T> values, T none)
@@ -268,6 +268,14 @@ internal sealed partial class DocumentBuilder
         var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
                 LeftOf(page, edges.GetValueOrDefault(_parts[page]).Left - ShiftOf(page)), RightOf(page, edges.GetValueOrDefault(_parts[page]).Right - ShiftOf(page)), page.HasCode)
             .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
+        foreach (var (i, page) in _pages.Index())
+        {
+            foreach (var box in page.Rows.Select(r => r.Block).OfType<BoxPiece>())
+            {
+                _readers[box.Panel] = new ParagraphReader(_pitch, page, cut => _file.Extract(i + 1, cut)).Read;
+            }
+        }
+
         var gaps = pages.SelectMany(p => p.Pieces).Select(p => p.Lane?.Gap).OfType<double>().ToList();
         _gap = Common(gaps, 0.3) ?? gaps.DefaultIfEmpty(0).Min();
         FindPanels(pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (p.Page, t))));
@@ -422,7 +430,9 @@ internal sealed partial class DocumentBuilder
     /// El sitio que tendría que haber en una página para que lo primero de la siguiente ya empezara en ella: de un párrafo largo
     /// bastan dos renglones.
     /// </summary>
-    private double NeededBy(Piece piece, double height) => piece is TextPiece { IsCaption: false } text && !_titles.ContainsKey(text)
+    private double NeededBy(Piece piece, double height) => piece is ListingPiece ? _size * _pitch * 4 // Se parte entre dos páginas.
+        : piece is TextPiece { IsCaption: false, Rows.Count: 1 } line && !_titles.ContainsKey(line) ? height + (_size * 0.15) // Un renglón solo habría cabido.
+        : piece is TextPiece { IsCaption: false } text && !_titles.ContainsKey(text)
         ? Math.Max(_size * _pitch * 3, (text.Rows.Count > 3 ? height * 2 / text.Rows.Count : height) + (_size * 2))
         : Math.Max(_size * _pitch * 6, height + (_size * 2));
 
@@ -477,7 +487,7 @@ internal sealed partial class DocumentBuilder
     /// <summary>El idioma, por sus palabras más corrientes: el PDF casi nunca lo dice. <c>null</c> si no es español ni inglés, los que se revisan.</summary>
     private string? Language()
     {
-        var words = _pages.SelectMany(p => p.Rows).SelectMany(r => r.Block is TablePiece table ? table.Rows.SelectMany(c => c).SelectMany(c => c) : [r]).SelectMany(r => r.Words).Select(w => w.Text.ToLowerInvariant()).ToList();
+        var words = _pages.SelectMany(p => p.Texts).SelectMany(r => r.Words).Select(w => w.Text.ToLowerInvariant()).ToList();
         var (spanish, english) = (words.Count(Spanish.Contains), words.Count(English.Contains));
         return spanish > english * 1.5 && spanish > 1 ? "es-ES" : english > spanish * 1.5 && english > 1 ? "en-US" : null;
     }
@@ -587,7 +597,7 @@ internal sealed partial class DocumentBuilder
         }
 
         static PdfGlyph LookOf(TextPiece piece) => piece.Rows[0].Words[^1].Main;
-        static int DepthOf(TextPiece piece) => SectionNumber.Match(piece.Rows[0].Words[0].Text) is { Success: true, Value: var number } ? number.TrimEnd('.').Count(c => c == '.') + 1 : 0;
+        static int DepthOf(TextPiece piece) => SectionNumber.Match(piece.Rows[0].Words[0].Bare) is { Success: true, Value: var number } ? number.TrimEnd('.').Count(c => c == '.') + 1 : 0;
     }
 
     /// <summary>Un texto corto con letra mayor que la normal, o en negrita y sin punto final.</summary>
@@ -611,6 +621,9 @@ internal sealed partial class DocumentBuilder
 
     [GeneratedRegex(@"^([IÍ]ndice( general| de .{3,20})?|Contenidos?|Tabla de contenidos?|(Table of )?Contents)$", RegexOptions.IgnoreCase)]
     private static partial Regex ContentsTitle { get; }
+
+    /// <summary>El título que se escribe va entero sobre un color, que ya lleva su párrafo.</summary>
+    private bool _isBar = true;
 
     private bool _breaks;
     private bool _isTop;
@@ -696,6 +709,15 @@ internal sealed partial class DocumentBuilder
                 Close();
                 Put(EntryOf(entry));
                 break;
+            case ListingPiece listing:
+                Close();
+                PutListing(listing);
+                break;
+            case BoxPiece box:
+                Close();
+                Part();
+                Put(BoxOf(box));
+                break;
             case TablePiece table:
                 var read = TableOf(table);
                 var heading = Math.Max(1, read.Rows.TakeWhile(r => r.RepeatHeader).Count());
@@ -776,6 +798,9 @@ internal sealed partial class DocumentBuilder
             Close();
             var words = text.Rows[0].Words;
             _heading = TitleOf(text);
+
+            // Todo él sobre un color es una barra; solo su número, una etiqueta.
+            _isBar = text.Rows.TrueForAll(r => r.Words.All(w => w.Letters.All(l => l.Back is not null)));
             var heading = Inlines(text.Rows, plain: true);
             if (isPresentation)
             {
@@ -785,7 +810,7 @@ internal sealed partial class DocumentBuilder
 
             // El hueco entre el número y el título, si es mayor que un espacio, es una tabulación.
             var format = ParagraphFormat.None;
-            if (words.Count > 1 && SectionNumber.IsMatch(words[0].Text) && words[1].Left - words[0].Right > text.Size * 0.6 && !text.IsCentered)
+            if (words.Count > 1 && SectionNumber.IsMatch(words[0].Bare) && words[1].Left - words[0].Right > text.Size * 0.6 && !text.IsCentered)
             {
                 heading = Inlines([new Row(words.Skip(1)), .. text.Rows.Skip(1)], plain: true).After([.. Inlines([new Row(words.Take(1))], plain: true).Inlines, new TextRun("\t")]);
                 var at = Tenths(words[1].Left - text.Left);
@@ -1175,7 +1200,7 @@ internal sealed partial class DocumentBuilder
                 // El hueco de encima no pasa del que dejan sus renglones. Si ni así caben, por décimas, se juntan una pizca: la fila
                 // crecería, y unas décimas en cada una acaban en otra página.
                 var (heights, room) = (0d, double.PositiveInfinity);
-                if (cell.Count > 0 && rule is not null)
+                if (cell.Count > 0 && (rule is not null || (isExact && isRuled)))
                 {
                     var measured = parts.ConvertAll(p => Measure(p));
                     heights = measured.Sum(m => m.Height);
@@ -1369,6 +1394,7 @@ internal sealed partial class DocumentBuilder
     private Written Inlines(IEnumerable<Row> rows, bool plain = false, string? back = null)
     {
         var written = new Written([], []);
+        var isAlone = _kind == DocumentKind.Article && rows.Take(2).Count() == 1;
         foreach (var row in rows)
         {
             var line = ImmutableArray.CreateBuilder<Inline>();
@@ -1394,6 +1420,19 @@ internal sealed partial class DocumentBuilder
                     text.Append(' ', (int)Math.Clamp(Math.Round((word.Left - previous.Right) / Math.Max(wide, 1)) - 1, 0, 80));
                 }
 
+                else if (previous is not null && _kind == DocumentKind.Article && word.Left - previous.Right is var thin && thin < (_space * row.Size) - 0.4
+                    && (IsMath(previous.Letters[^1].Glyph) || IsMath(word.Letters[0].Glyph)) && text.Length > 0)
+                {
+                    // El hueco de una fórmula es más estrecho que un espacio.
+                    Flush();
+                    line.Add(new TextRun(" ", current.Format with { Script = ScriptPosition.Normal, LetterSpacing = Math.Round((thin - (_space * row.Size)) * _scale, 1) }));
+                    space = false;
+                }
+                else if (previous is not null && isAlone && (word.Left - previous.Right) / row.Size is > 0.75 and < 4 and var gap)
+                {
+                    text.Append(' ', (int)Math.Round(gap / _space) - 1); // Un hueco puesto a mano: con un solo espacio, lo que sigue se correría.
+                }
+
                 foreach (var (at, letter) in word.Letters.Index())
                 {
                     // TeX escribe el grado con el círculo pequeño de las matemáticas, subido.
@@ -1404,7 +1443,7 @@ internal sealed partial class DocumentBuilder
                         glyph = glyph with { Text = "°", Size = row.Size, Baseline = row.Baseline, Font = beside.Font };
                     }
 
-                    var next = (FormatOf(glyph, row, plain) with { Highlight = plain || letter.Back == back ? null : letter.Back }, letter.Link, letter.Link is not null && !letter.IsUnderlined);
+                    var next = (FormatOf(glyph, row, plain) with { Highlight = (plain && _isBar) || letter.Back == back ? null : letter.Back }, letter.Link, letter.Link is not null && !letter.IsUnderlined);
                     if (next != current)
                     {
                         // El espacio de una letra de ancho fijo es más ancho: va con la que sigue.
@@ -1418,7 +1457,7 @@ internal sealed partial class DocumentBuilder
                         current = next;
                     }
 
-                    text.Append(space ? " " : string.Empty).Append(glyph.Text);
+                    text.Append(space ? " " : string.Empty).Append(glyph.Text).Append(letter.IsOverlined ? "\u0304" : string.Empty);
                     space = false;
                 }
 
@@ -1432,6 +1471,9 @@ internal sealed partial class DocumentBuilder
         return written;
     }
 
+    /// <summary>¿Es de una fórmula? TeX toma el «+» y el «=» de la letra del texto.</summary>
+    private static bool IsMath(PdfGlyph glyph) => ParagraphReader.MathFont.IsMatch(glyph.Font.Name) || (glyph.Text is "+" or "=" && IsTeX(glyph.Font));
+
     private RunFormat FormatOf(PdfGlyph glyph, Row row, bool plain)
     {
         var offset = row.Baseline - glyph.Baseline;
@@ -1441,17 +1483,19 @@ internal sealed partial class DocumentBuilder
         var isTeX = IsTeX(glyph.Font) && _kind == DocumentKind.Article;
 
         // Los símbolos de una fórmula solo están en una letra de matemáticas.
-        var isSymbol = !plain && !char.IsLetterOrDigit(glyph.Text[0]) && glyph.Text[0] > 0x7F && ParagraphReader.MathFont.IsMatch(glyph.Font.Name);
+        var isMath = !char.IsLetterOrDigit(glyph.Text[0]) && ParagraphReader.MathFont.IsMatch(glyph.Font.Name) && TeXFonts.Of(glyph.Font) is null;
+        var isSymbol = !plain && isMath && glyph.Text[0] > 0x7F && !(IsTeX(_font) && TeXFonts.Signs.Contains(glyph.Text[0]));
         var isFixed = glyph.Font.Monospaced && !_font.Monospaced;
         var isOther = !plain && IsOther(glyph.Font);
         return new RunFormat(
             Bold: !plain && glyph.Font.Bold,
-            Italic: !plain && !isSymbol && (TeXFonts.Of(glyph.Font)?.Italic ?? glyph.Font.Italic),
+            Italic: !plain && !isMath && (char.IsLetter(glyph.Text[0]) || !ParagraphReader.MathFont.IsMatch(glyph.Font.Name)) && (TeXFonts.Of(glyph.Font)?.Italic ?? glyph.Font.Italic),
             Font: isSymbol ? "Cambria Math" : isFixed ? isTeX && script == ScriptPosition.Normal ? family : _monospaced : isOther ? family : null,
             Size: !plain && script == ScriptPosition.Normal && Math.Abs(glyph.Size - _size) > (isTeX ? _size * 0.015 : _kind == DocumentKind.Article ? 0.35 : _size * Tolerance) ? Points(glyph.Size, glyph.Font) : null,
             Color: glyph.Color != (!plain ? _color : _heading is null ? glyph.Color : _heading.Color ?? "000000") ? glyph.Color : null,
             Script: script)
         {
+            Off = plain && _heading is { Bold: true } && !glyph.Font.Bold ? RunToggles.Bold : RunToggles.None,
             LetterScale = !plain && !isSymbol && !isFixed && _fonts.Scale(glyph.Font) is var scale && scale != _fonts.Scale(_font) ? scale ?? 1 : null,
         };
 

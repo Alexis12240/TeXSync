@@ -20,14 +20,25 @@ public readonly record struct PdfBox(double Left, double Top, double Right, doub
 }
 
 /// <param name="Name">Nombre en el archivo, sin el prefijo de subconjunto (<c>ABCDEF+</c>).</param>
-public sealed record PdfFont(string Name, bool Bold, bool Italic, bool Monospaced, bool Serif);
+public sealed record PdfFont(string Name, bool Bold, bool Italic, bool Monospaced, bool Serif)
+{
+    /// <summary>La de los símbolos grandes de TeX: paréntesis, llaves, sumatorios e integrales.</summary>
+    public bool IsExtension { get; } = Name.StartsWith("CMEX", StringComparison.OrdinalIgnoreCase) || Name.Contains("MathExtension", StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>Una letra.</summary>
 /// <param name="Baseline">Altura de su línea base.</param>
 /// <param name="Size">Tamaño con el que se ve, en puntos.</param>
 /// <param name="Color">Color en <c>RRGGBB</c>.</param>
 /// <param name="AfterSpace">El archivo tiene un espacio escrito antes; muchos no los escriben y solo dejan el hueco.</param>
-public readonly record struct PdfGlyph(string Text, double Left, double Right, double Baseline, double Size, PdfFont Font, string Color, bool AfterSpace = false);
+public readonly record struct PdfGlyph(string Text, double Left, double Right, double Baseline, double Size, PdfFont Font, string Color, bool AfterSpace = false)
+{
+    /// <summary>
+    /// De dónde a dónde pinta, en los símbolos grandes de las fórmulas: cuelgan de su línea base y miden mucho más que su letra.
+    /// <c>null</c> en los demás.
+    /// </summary>
+    public (double Top, double Bottom)? Ink { get; init; }
+}
 
 public enum PdfObjectKind
 {
@@ -49,6 +60,9 @@ public sealed record PdfObject(PdfObjectKind Kind, PdfBox Box, byte[]? Jpeg = nu
 
     /// <summary>Un trazo que es un rectángulo derecho.</summary>
     public bool IsBox { get; init; }
+
+    /// <summary>Tiene alguna raya recta en diagonal.</summary>
+    public bool IsOblique { get; init; }
 
     /// <summary>Su lugar entre los objetos de la página.</summary>
     public int Index { get; init; }
@@ -203,7 +217,12 @@ public sealed unsafe class PdfPage : IDisposable
 
                 // Un par subrogado llega en dos partes seguidas.
                 string letter;
-                if (code is >= 0xD800 and < 0xDC00 && i + 1 < count && Native.FPDFText_GetUnicode(text, i + 1) is >= 0xDC00 and < 0xE000 and var low)
+                Native.Rect shape;
+                if (Native.FPDFText_GetLooseCharBox(text, i, &shape) != 0 && TeXSymbols.Of(FontOf(text, i, fonts), code, (shape.Right - shape.Left) / Math.Max(1, Native.FPDFText_GetFontSize(text, i))) is { } symbol)
+                {
+                    letter = symbol;
+                }
+                else if (code is >= 0xD800 and < 0xDC00 && i + 1 < count && Native.FPDFText_GetUnicode(text, i + 1) is >= 0xDC00 and < 0xE000 and var low)
                 {
                     letter = new string([(char)code, (char)low]);
                 }
@@ -265,7 +284,11 @@ public sealed unsafe class PdfPage : IDisposable
 
                 // La f y otras asoman por encima del espacio que las sigue, y el hueco parece menor: vale el que PDFium deduce por su avance.
                 afterSpace |= isGuessed && glyphs.Count > 0 && char.IsLetter(glyphs[^1].Text[0]) && char.IsLetter(letter[0]) && box.Left - glyphs[^1].Right > size * 0.1;
-                glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, FontOf(text, i, fonts), color, afterSpace));
+                var font = FontOf(text, i, fonts);
+                double left, right, bottom, top;
+                var ink = font.IsExtension && Native.FPDFText_GetCharBox(text, i, &left, &right, &bottom, &top) != 0
+                    ? FromUser(new Native.Rect { Left = (float)left, Bottom = (float)bottom, Right = (float)right, Top = (float)top }) : default;
+                glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, font, color, afterSpace) { Ink = ink.Height > 0 ? (ink.Top, ink.Bottom) : null });
                 (afterSpace, isGuessed) = (false, false);
             }
 
@@ -340,7 +363,7 @@ public sealed unsafe class PdfPage : IDisposable
                 case 2:
                     // Mover, tres lados y cerrar: hasta cinco segmentos es un rectángulo o una raya.
                     var (fill, stroke) = Colors(item);
-                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5, Fill: fill, Stroke: stroke) { LineWidth = stroke is null ? 0 : LineWidth(item), IsBox = IsBox(item) });
+                    objects.Add(new PdfObject(PdfObjectKind.Path, box, Curved: Native.FPDFPath_CountSegments(item) > 5, Fill: fill, Stroke: stroke) { LineWidth = stroke is null ? 0 : LineWidth(item), IsBox = IsBox(item), IsOblique = IsOblique(item) });
                     break;
                 case 3 when IsPixel(item):
                     // Un solo píxel estirado no es una foto: así pintan algunos programas las rayas y los fondos.
@@ -387,6 +410,31 @@ public sealed unsafe class PdfPage : IDisposable
         }
 
         return points.Distinct().Count() == 4 && points.Zip([.. points.Skip(1), points[0]]).All(p => Math.Abs(p.First.X - p.Second.X) < 0.01 || Math.Abs(p.First.Y - p.Second.Y) < 0.01);
+    }
+
+    /// <summary>¿Va alguna de sus rayas rectas en diagonal? Un trazo puede ser varias rayas derechas sueltas.</summary>
+    private static bool IsOblique(nint path)
+    {
+        const double much = 4; // Menos es el quiebro de una esquina.
+        var (count, before) = (Native.FPDFPath_CountSegments(path), default((float X, float Y)));
+        for (var i = 0; i < count; i++)
+        {
+            float x, y;
+            var segment = Native.FPDFPath_GetPathSegment(path, i);
+            if (Native.FPDFPathSegment_GetPoint(segment, &x, &y) == 0)
+            {
+                return false;
+            }
+
+            if (Native.FPDFPathSegment_GetType(segment) == 0 && Math.Abs(x - before.X) > much && Math.Abs(y - before.Y) > much)
+            {
+                return true;
+            }
+
+            before = (x, y);
+        }
+
+        return false;
     }
 
     private static (string? Fill, string? Stroke) Colors(nint path)
