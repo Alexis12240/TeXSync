@@ -60,6 +60,9 @@ internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Col
     /// <summary>Si el archivo dice que viene de la página anterior y que sigue en la siguiente.</summary>
     public (bool Before, bool After) Cut { get; init; }
 
+    /// <summary>El sitio de su primera fila y el de la última en la tabla entera, si lo dice el archivo: la que se parte entre dos páginas es la misma en las dos.</summary>
+    public ((int Part, int Row) First, (int Part, int Row) Last)? Ends { get; init; }
+
     /// <summary>Las filas de su encabezado, si lo dice el archivo.</summary>
     public int? Heading { get; init; }
 

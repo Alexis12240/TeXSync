@@ -347,7 +347,7 @@ internal sealed partial class DocumentBuilder
             var from = _blocks.Count;
             Fit(pieces);
             _isTop = true;
-            _table = _table is { } cut && !IsLast(cut) ? cut with { Cut = default } : _table;
+            _table = _table is { } cut && !IsLast(cut) ? cut with { Cut = default, Ends = null } : _table;
             _pageTop = _kind == DocumentKind.Article ? _page.Margins.Top.Points : null;
             bool IsLast(TablePiece table) => i > 0 && pages[i - 1].Pieces is [.., TablePiece end] && end.Box == table.Box;
             Piece? previous = null;
@@ -774,21 +774,31 @@ internal sealed partial class DocumentBuilder
                 var (last, isFirst) = (_table, _isTop && _blocks.Count > 0 && _blocks[^1] is Table);
 
                 // Solo sigue en la página siguiente, no en otra de la suya.
-                last = last is not null && last.Box.Bottom < table.Box.Top && last.Cut.After ? last with { Cut = default } : last;
+                last = last is not null && last.Box.Bottom < table.Box.Top && last.Ends is not null ? last with { Cut = default, Ends = null } : last;
                 _table = table;
+                var isCut = last is { Ends.Last: var cutRow } && cutRow == table.Ends?.First; // Una fila empieza en una página y acaba en esta.
+                var isTold = last is { Cut.After: true } ? table.Cut.Before || isCut : table.Cut.Before && isCut; // El archivo dice que es la misma.
                 if (isFirst && _blocks[^1] is Table before && before.Grid.Length == read.Grid.Length
-                    && (((last is { Cut.After: true } && table is { Cut.Before: true, Heading: not null }) || before.Rows.Take(heading).Select(r => r.PlainText).SequenceEqual(read.Rows.Take(heading).Select(r => r.PlainText))) is var repeats && repeats || Follows(last, table)))
+                    && ((isTold ? table.Heading is not null : before.Rows.Take(heading).Select(r => r.PlainText).SequenceEqual(read.Rows.Take(heading).Select(r => r.PlainText))) is var repeats && repeats || isTold || Follows(last, table)))
                 {
                     // El aire de la tabla es el de su primera página; si aquí se ve otro, lo llevan sus celdas.
                     read = read.Margins == before.Margins ? read : read with { Rows = [.. read.Rows.Select(r => r with { Cells = [.. r.Cells.Select(c => c with { Margins = read.Margins })] })] };
 
                     // La misma tabla, que sigue en otra página. Si allí no se repite el encabezado, no es de los que se repiten.
+                    // Las del encabezado las dice la primera: aquí las repetidas se leen como una sola.
+                    var titles = isTold ? Math.Max(1, before.Rows.TakeWhile(r => r.RepeatHeader).Count()) : heading;
+                    var (above, below) = (before.Rows, repeats ? read.Rows.Skip(heading).ToImmutableArray() : read.Rows);
+                    if (isTold && isCut && above.Length > 0 && below.Length > 0 && above[^1].Cells.Length == below[0].Cells.Length)
+                    {
+                        (above, below) = (above.SetItem(above.Length - 1, Join(above[^1], below[0])), below.RemoveAt(0));
+                    }
+
                     ImmutableArray<TableRow> all = repeats
-                        ? [.. before.Rows.Take(heading).Select(r => r with { RepeatHeader = true }), .. before.Rows.Skip(heading), .. read.Rows.Skip(heading)]
-                        : [.. before.Rows.Concat(read.Rows).Select(r => r with { RepeatHeader = false })];
+                        ? [.. above.Take(titles).Select(r => r with { RepeatHeader = true }), .. above.Skip(titles), .. below]
+                        : [.. above.Concat(below).Select(r => r with { RepeatHeader = false })];
 
                     // Una fila de varios renglones que pasó entera habiendo sitio para los primeros: las de esta tabla no se parten.
-                    var isWhole = before.Rows[^1].KeepTogether || (_spare > _size * _pitch * 2 && table.Rows[repeats && table.Rows.Count > heading ? heading : 0].Max(c => c.Count) > 2);
+                    var isWhole = before.Rows[^1].KeepTogether || (_spare > _size * _pitch * 2 && !(isTold && isCut) && table.Rows[repeats && table.Rows.Count > heading ? heading : 0].Max(c => c.Count) > 2);
                     _blocks[^1] = before with { Rows = isWhole ? [.. all.Select(r => r with { KeepTogether = true })] : all };
 
                     // Lo que venga detrás se mide desde donde acaba en esta página.
@@ -814,8 +824,18 @@ internal sealed partial class DocumentBuilder
         static double? Indent(double points) => Math.Abs(points) < 2 ? null : Math.Round(points);
     }
 
-    /// <summary>¿Sigue una tabla a la de la página anterior? Lo dice el archivo o tiene sus rayas verticales en los mismos sitios.</summary>
-    private static bool Follows(TablePiece? before, TablePiece table) => (before is { Cut.After: true } && table.Cut.Before) || before is { Spans.Count: > 0 } && table.Spans.Count > 0
+    /// <summary>Una fila partida entre dos páginas: lo de cada celda en la segunda sigue lo de la primera.</summary>
+    private static TableRow Join(TableRow above, TableRow below) => above with
+    {
+        MinHeight = default,
+        Cells = [.. above.Cells.Zip(below.Cells, (a, b) => b.PlainText.Length == 0 && b.Blocks.All(o => o is Paragraph { Inlines.Length: 0 }) ? a
+            : a.Blocks is [.., Paragraph last] && b.Blocks is [Paragraph next, ..]
+                ? a with { Blocks = [.. a.Blocks.SkipLast(1), last with { Inlines = last.Inlines.Length == 0 ? next.Inlines : [.. last.Inlines, new TextRun(" ", last.Inlines[^1] is TextRun end ? end.Format : default), .. next.Inlines], Breaks = null }, .. b.Blocks.Skip(1)] }
+                : a with { Blocks = [.. a.Blocks, .. b.Blocks] })],
+    };
+
+    /// <summary>¿Sigue una tabla a la de la página anterior? Tiene sus rayas verticales en los mismos sitios.</summary>
+    private static bool Follows(TablePiece? before, TablePiece table) => before is { Spans.Count: > 0 } && table.Spans.Count > 0
         && before.Columns.Zip(table.Columns).All(c => Math.Abs(c.First.Left - c.Second.Left) < 2 && Math.Abs(c.First.Right - c.Second.Right) < 2);
 
     /// <summary>El aviso de una tabla que sigue en otra página.</summary>

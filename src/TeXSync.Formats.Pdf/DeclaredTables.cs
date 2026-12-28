@@ -30,7 +30,7 @@ internal static class DeclaredTables
             tables.RemoveAll(guesses.Contains);
 
             // Si con sus rayas ya se había leído igual, mejor esa: sabe más de cómo es.
-            tables.Add(guesses is [var only] && IsSame(only.Table, table) ? (only.Box, only.Table with { Cut = table.Cut, Heading = table.Heading }) : (table.Box, table));
+            tables.Add(guesses is [var only] && IsSame(only.Table, table) ? (only.Box, only.Table with { Cut = table.Cut, Heading = table.Heading, Ends = table.Ends, Spans = table.Spans.Any(r => r.Any(s => s != Span.One)) ? table.Spans : only.Table.Spans }) : (table.Box, table));
         }
 
         return tables;
@@ -54,8 +54,10 @@ internal static class DeclaredTables
 
         // Cada celda va en el primer hueco libre de su fila, como en HTML.
         var (cells, taken, height, heading) = (new List<Cell>(), new HashSet<(int, int)>(), 0, 0);
-        foreach (var line in Lines(table))
+        var places = new List<(int, int)>();
+        foreach (var (line, place) in Lines(table))
         {
+            places.Add(place);
             var column = 0;
             heading += heading == height && line.Children.Any(c => c?.Type == "TH") && line.Children.All(c => c?.Type != "TD") ? 1 : 0;
             foreach (var child in line.Children.Where(c => c is null || c.Type is "TD" or "TH"))
@@ -112,12 +114,12 @@ internal static class DeclaredTables
 
         // El encabezado que se repite en otra página no lleva etiqueta: son los renglones sueltos que tiene justo encima.
         var isCut = table.Children is [null, ..];
-        var repeated = isCut ? Above(box, all) : [];
+        var repeated = isCut ? Above(box, all, rules) : [];
         if (repeated.Count > 0)
         {
-            cells = [.. repeated.SelectMany((r, i) => r.Words.GroupBy(w => Math.Max(0, columns.FindLastIndex(c => c.Left <= (w.Left + w.Right) / 2))).Select(g => new Cell(i, g.Key, Span.One, [.. g]))),
-                .. cells.Select(c => c with { Row = c.Row + repeated.Count })];
-            (height, heading) = (height + repeated.Count, repeated.Count);
+            cells = [.. repeated.SelectMany(r => r.Words).GroupBy(w => Math.Max(0, columns.FindLastIndex(c => c.Left <= (w.Left + w.Right) / 2))).Select(g => new Cell(0, g.Key, Span.One, [.. g])),
+                .. cells.Select(c => c with { Row = c.Row + 1 })];
+            (height, heading) = (height + 1, 1);
             box = repeated.SelectMany(r => r.Words).Select(BoxOf).Aggregate(box, (a, b) => a.Union(b));
             down = GridFinder.JoinDown(rules.Where(r => r.IsDown && IsNear(r))).FindAll(r => r.Box.Height > 5);
         }
@@ -141,6 +143,7 @@ internal static class DeclaredTables
             Across = isRuled ? across : [],
             Sides = down,
             Cut = (isCut, table.Children is [.., null]),
+            Ends = (places[0], places[height - (repeated.Count > 0 ? 2 : 1)]),
             Heading = heading > 0 && heading < height ? heading : null,
             Spans = merges || down.Count > 0 ? [.. Enumerable.Range(0, height).Select(r => (IReadOnlyList<Span>)[.. Enumerable.Range(0, width).Select(c => cells.Find(o => o.Row == r && o.Column == c)?.Span ?? (IsCovered(r, c) ? default : Span.One))])] : [],
             Fills = [.. fills.Where(f => f.Box.Touches(box))],
@@ -149,14 +152,19 @@ internal static class DeclaredTables
         bool IsCovered(int row, int column) => cells.Exists(o => row >= o.Row && row < o.Row + o.Span.Rows && column >= o.Column && column < o.Column + o.Span.Columns);
     }
 
-    /// <summary>Los renglones sin etiqueta que hay pegados encima de una tabla, dentro de su ancho.</summary>
-    private static List<Row> Above(PdfBox box, IReadOnlyList<Word> words)
+    /// <summary>
+    /// Los renglones sin etiqueta que hay pegados encima de una tabla. Si los separa una raya que la cruza, pueden
+    /// estar algo más arriba.
+    /// </summary>
+    private static List<Row> Above(PdfBox box, IReadOnlyList<Word> words, IReadOnlyList<Rule> rules)
     {
+        const int most = 16;
         var found = new List<Row>();
         var top = box.Top;
-        foreach (var row in PageReader.Rows(words.Where(w => w.Main.Tag is null && w.Main.Baseline < box.Top + 1 && w.Right > box.Left && w.Left < box.Right)).AsEnumerable().Reverse())
+        foreach (var row in PageReader.Rows(words.Where(w => w.Main.Tag is null && w.Main.Baseline < box.Top + 1)).Where(r => r.Right > box.Left && r.Left < box.Right).Reverse())
         {
-            if (found.Count == 3 || top - row.Baseline > row.Size * 1.8)
+            var isRuled = found.Count == 0 && rules.Any(r => r.IsAcross && r.Box.Top > row.Baseline && r.Box.Bottom < box.Top + 1 && r.Box.Left < box.Left + row.Size && r.Box.Right > box.Right - row.Size);
+            if (found.Count == most || top - row.Baseline > row.Size * (isRuled ? 3 : 1.8))
             {
                 break;
             }
@@ -168,12 +176,12 @@ internal static class DeclaredTables
         return found;
     }
 
-    /// <summary>Las filas de una tabla, también las de su encabezado y su pie.</summary>
-    private static IEnumerable<PdfTag> Lines(PdfTag table) => table.Children.OfType<PdfTag>().SelectMany(c => c.Type switch
+    /// <summary>Las filas de una tabla que hay en esta página, también las de su encabezado y su pie, con su sitio en ella.</summary>
+    private static IEnumerable<(PdfTag Line, (int Part, int Row) Place)> Lines(PdfTag table) => table.Children.Index().SelectMany(c => c.Item switch
     {
-        "TR" => [c],
-        "THead" or "TBody" or "TFoot" => Lines(c),
-        _ => [],
+        { Type: "TR" } => [(c.Item, (0, c.Index))],
+        { Type: "THead" or "TBody" or "TFoot" } => c.Item.Children.Index().Where(r => r.Item?.Type == "TR").Select(r => (r.Item!, (c.Index + 1, r.Index))),
+        _ => Enumerable.Empty<(PdfTag, (int, int))>(),
     });
 
     private static PdfBox BoxOf(Word word) => new(word.Left, word.Main.Baseline - (word.Main.Size * 0.75), word.Right, word.Main.Baseline + (word.Main.Size * 0.25));
@@ -184,26 +192,45 @@ internal static class DeclaredTables
     /// </summary>
     private static List<(double Left, double Right)>? Columns(List<Cell> cells, int width, PdfBox box, List<Rule> rules, List<Rule> down)
     {
-        var edges = new List<double> { rules.Select(r => r.Box.Left).Append(box.Left).Min() };
+        // Las del principio y las del final que no tienen nada escrito también ocupan su sitio.
+        var edges = new List<double> { rules.Select(r => r.Box.Left).Append(box.Left - (cells.Where(c => c.Words.Count > 0).Min(c => c.Column) * 20)).Min() };
         var empty = width - cells.Where(c => c.Words.Count > 0).Max(c => c.Column + c.Span.Columns);
-        var last = rules.Select(r => r.Box.Right).Append(box.Right + (empty * 20)).Max(); // Las del final que no tienen nada escrito.
+        var last = rules.Select(r => r.Box.Right).Append(box.Right + (empty * 20)).Max();
         var sides = down.Select(d => (d.Box.Left + d.Box.Right) / 2).Distinct().ToList();
+        var least = edges[0];
         for (var c = 1; c < width; c++)
         {
             var before = cells.Where(o => o.Column + o.Span.Columns == c).SelectMany(o => o.Words).Select(w => w.Right).DefaultIfEmpty(double.NaN).Max();
             var after = cells.Where(o => o.Column == c).SelectMany(o => o.Words).Select(w => w.Left).DefaultIfEmpty(double.NaN).Min();
-            var (from, to) = (double.IsNaN(before) ? edges[^1] + 3 : before - 2, double.IsNaN(after) ? last - 3 : after + 2);
-            var side = sides.FindAll(s => s > from && s < to && s > edges[^1] + 3).Select(s => (double?)s).Min();
-            var edge = side ?? (double.IsNaN(before) || double.IsNaN(after) ? double.IsNaN(before) && double.IsNaN(after) ? double.NaN : double.IsNaN(after) ? before + 4 : after - 4 : (before + after) / 2);
-            if (!(edge > edges[^1] + 1 && edge < last - 1) || (!double.IsNaN(before) && !double.IsNaN(after) && before > after + 2))
+            if (double.IsNaN(before) && double.IsNaN(after))
+            {
+                edges.Add(double.NaN); // En este trozo no hay nada que diga dónde está.
+                continue;
+            }
+
+            var (from, to) = (double.IsNaN(before) ? least + 3 : before - 2, double.IsNaN(after) ? last - 3 : after + 2);
+            var side = sides.FindAll(s => s > from && s < to && s > least + 3).Select(s => (double?)s).Min();
+            var edge = side ?? (double.IsNaN(after) ? before + 4 : double.IsNaN(before) ? after - 4 : (before + after) / 2);
+            if (!(edge > least + 1 && edge < last - 1) || before > after + 2)
             {
                 return null; // Los textos de dos columnas se cruzan.
             }
 
             edges.Add(edge);
+            least = edge;
         }
 
         edges.Add(last);
+        for (var c = 1; c < width; c++)
+        {
+            // Las que no se saben se reparten el sitio que queda entre las que sí.
+            if (double.IsNaN(edges[c]))
+            {
+                var next = edges.FindIndex(c, e => !double.IsNaN(e));
+                edges[c] = edges[c - 1] + ((edges[next] - edges[c - 1]) / (next - c + 1));
+            }
+        }
+
         return [.. edges.Zip(edges.Skip(1))];
     }
 

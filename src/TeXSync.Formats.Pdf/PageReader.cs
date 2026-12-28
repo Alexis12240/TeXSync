@@ -265,8 +265,12 @@ internal static partial class PageReader
         static bool IsUnder(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && rule.Top - glyph.Baseline is > -1 and < 3.5 && (glyph.Left + glyph.Right) / 2 is var middle && rule.Left < middle && middle < rule.Right;
 
         // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
-        bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1)) && !panels.Exists(p => p.Line is not null && p.Box.Touches(rule, 1))
+        bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2) || IsCut(t.Table, rule)) && !fills.Exists(f => f.Box.Touches(rule, 1)) && !panels.Exists(p => p.Line is not null && p.Box.Touches(rule, 1))
             && !rows.Exists(r => rule.Top - r.Baseline is > -1 and < 3.5 && rule.Left > r.Left - 2 && rule.Right < r.Right + 2 && r.Cells(3).Count == 1); // La de un encabezado pasa por el hueco de en medio.
+
+        // Donde una tabla se parte entre dos páginas, su última raya puede quedar algo más allá de lo escrito.
+        static bool IsCut(TablePiece table, PdfBox rule) => rule.Left < table.Box.Right && rule.Right > table.Box.Left
+            && ((table.Cut.After && rule.Top - table.Box.Bottom is > 0 and < 40) || (table.Cut.Before && table.Box.Top - rule.Bottom is > 0 and < 40));
     }
 
     [GeneratedRegex(@"^\(([A-Za-z]?[\dIVXLC]*(?:[.\-]?\d+)*[a-z]?)\)$")]
