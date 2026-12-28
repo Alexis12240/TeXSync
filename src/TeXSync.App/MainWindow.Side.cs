@@ -407,9 +407,9 @@ public sealed partial class MainWindow
     /// <summary>Abre en su propia ventana lo que se ve al lado.</summary>
     private void OpenSideApart()
     {
-        if (_sideKind == SideKind.TexPdf && _texPdf is { } made)
+        if (_sideKind == SideKind.TexPdf)
         {
-            OpenWindow().ShowPdf(ReadPdf(made.Save()), null, Path.GetFileNameWithoutExtension(_name) + ".pdf");
+            OpenTexPdfApart();
         }
         else if (_reference?.Path is { } path)
         {

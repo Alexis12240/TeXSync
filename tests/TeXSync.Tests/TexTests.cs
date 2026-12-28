@@ -241,7 +241,7 @@ public sealed class TexTests
             File.WriteAllText(Path.Combine(folder, "parte.tex"), "Ver la sección \\ref{fin}.");
             File.WriteAllText(Path.Combine(folder, "obras.bib"), "@book{knuth, author={Donald Knuth}, title={The TeXbook}, year={1984}, publisher={AW}}");
             using var compiler = TexCompiler.Create();
-            var result = await compiler.CompileAsync(new("\\documentclass{article}\n\\begin{document}\n\\input{parte}\n\\section{Fin}\\label{fin}\n\\input{suelta}\n\\cite{knuth}\n\\bibliographystyle{plain}\n\\bibliography{obras}\n\\end{document}", [("suelta.tex", "Suelta"u8.ToArray())], folder), TestContext.Current.CancellationToken);
+            var result = await compiler.CompileAsync(new("\\documentclass{article}\n\\begin{document}\n\\input{parte}\n\\section{Fin}\\label{fin}\n\\input{suelta}\n\\cite{knuth}\n\\bibliographystyle{plain}\n\\bibliography{obras}\n\\end{document}", [("suelta.tex", "Suelta"u8.ToArray())], folder), token: TestContext.Current.CancellationToken);
 
             Assert.Empty(result.Issues);
             using var pdf = TeXSync.Pdfium.PdfFile.Open(result.Pdf!, out _)!;
@@ -294,7 +294,7 @@ public sealed class TexTests
         for (var time = 1; time <= 2; time++)
         {
             clock.Restart();
-            var result = await compiler.CompileAsync(new(code, [], null), token);
+            var result = await compiler.CompileAsync(new(code, [], null), token: token);
             output.WriteLine($"Compilado en {clock.Elapsed.TotalSeconds:0.0} s. Agregó: {string.Join(", ", result.Added)}");
             Assert.DoesNotContain(result.Issues, i => i.IsError);
             Assert.NotNull(result.Pdf);

@@ -19,6 +19,7 @@ internal static class Headless
         TeXSync.App.ProjectFile.HistoryFolder = Directory.CreateTempSubdirectory("texsync-historial-").FullName;
         TeXSync.App.MainWindow.RecoveryFolder = Directory.CreateTempSubdirectory("texsync-recuperacion-").FullName;
         TeXSync.App.MainWindow.SettingsFolder = Directory.CreateTempSubdirectory("texsync-ajustes-").FullName;
+        TeXSync.App.KeptPdfs.Folder = Directory.CreateTempSubdirectory("texsync-pdf-").FullName;
         using var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {

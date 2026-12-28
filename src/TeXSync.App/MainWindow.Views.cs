@@ -189,6 +189,10 @@ public sealed partial class MainWindow
             if (AutoCompileButton.IsChecked == true)
             {
                 _codeTimer.Start();
+                if (ShowsTexPdf)
+                {
+                    TexPdfSoon(); // No espera a que se relean las páginas.
+                }
             }
         };
         _codeTimer.Interval = TimeSpan.FromMilliseconds(300);
@@ -394,7 +398,7 @@ public sealed partial class MainWindow
     {
         SideKind.Code => _code,
         SideKind.Page when IsLatex => Pages,
-        SideKind.TexPdf => _texPdf ?? (Control)Hint("LaTeX está haciendo el PDF…"),
+        SideKind.TexPdf => _texPane,
         SideKind.Other when _reference?.Pdf is { } pdf => pdf,
         SideKind.Other or SideKind.OtherAsDocument when _reference is not null => _side,
         _ when _pdf is not null => Hint("Elige arriba qué archivo quieres ver a este lado."),

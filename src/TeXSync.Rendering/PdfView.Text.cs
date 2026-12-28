@@ -180,7 +180,7 @@ public sealed partial class PdfView
     private async void FindAll()
     {
         _searchTimer.Stop();
-        var (query, options, version) = (_query, _options, _file.Version);
+        var (query, options, file, version) = (_query, _options, _file, _file.Version);
         List<(int Page, int First, int Last, string Before, string Match, string After)> found = [];
         if (query.Length > 0)
         {
@@ -191,13 +191,13 @@ public sealed partial class PdfView
             {
                 for (var page = 0; page < count && !_disposed; page++)
                 {
-                    var letters = known.TryGetValue(page, out var own) ? own : known[page] = _file.Letters(page);
+                    var letters = known.TryGetValue(page, out var own) ? own : known[page] = file.Letters(page);
                     Find(pattern, page, letters, found);
                 }
 
                 return known;
             });
-            if (_disposed || version != _file.Version || query != _query || options != _options)
+            if (_disposed || file != _file || version != file.Version || query != _query || options != _options)
             {
                 return; // Ya se busca otra cosa.
             }

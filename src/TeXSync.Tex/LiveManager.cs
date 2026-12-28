@@ -295,6 +295,7 @@ internal sealed class LiveManager(TexDistribution tex) : TexManager(tex)
 
     private Task<(int Exit, string Output)> RunAsync(string[] arguments, TimeSpan limit, CancellationToken token)
     {
+        TexCompiler.StopReady(); // Windows no deja cambiar un programa que está abierto.
         string[] all = [.. IsOwn ? ["--repository", Repository, "--verify-repo=main"] : Array.Empty<string>(), .. arguments];
         if (!OperatingSystem.IsWindows())
         {

@@ -23,6 +23,7 @@ public sealed partial class MainWindow
         CompileButton.Click += (_, _) =>
         {
             _codePending = true;
+            AgeTexPdf(); // Pudo cambiar una imagen o una parte con otro programa.
             ReadCode();
             CheckCode();
             _code.FocusText();
