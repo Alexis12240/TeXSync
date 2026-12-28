@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using TeXSync.App;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
 using Xunit;
@@ -87,5 +88,32 @@ public sealed class LatexCheckTests
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void Primitives_that_take_an_order_leave_the_braces_alone()
+    {
+        var code = Whole("Uno {\\let\\a@b\\centering} dos {\\let\\c=\\relax} tres {\\futurelet\\d\\e x} cuatro {\\let\\f\\g}", "\\makeatletter\\pgfkeys{/a/.code={\\let\\objeto@alinea\\centering},/b/.code={\\let\\objeto@x\\@empty}}\\makeatother\n");
+        Assert.Empty(LatexCheck.Of(code));
+        Assert.Contains("Falta cerrar una llave", LatexCheck.Of(Whole("{\\let\\a\\b")).Select(p => p.Title));
+    }
+
+    /// <summary>Lo que escribe TeXSync compila: ni un aviso falso, ni un arreglo que lo cambie.</summary>
+    [Fact]
+    public void The_templates_in_LaTeX_have_nothing_to_fix()
+    {
+        Headless.Start();
+        var wrong = new List<string>();
+        foreach (var template in Templates.All)
+        {
+            var code = LatexFile.Export(template.Create("Prueba"), "figuras", DocumentFile.Painter).Tex;
+            wrong.AddRange(LatexCheck.Of(code).Where(p => p.Severity != LatexSeverity.Suggestion && !p.Title.StartsWith("No se encuentra la imagen", StringComparison.Ordinal)).Select(p => $"{template.Name} ({template.Format}), {p.Line}: {p.Title}"));
+            if (LatexCheck.FixAll(code).Code != code)
+            {
+                wrong.Add($"{template.Name} ({template.Format}): «Arreglar todo» lo cambia");
+            }
+        }
+
+        Assert.Empty(wrong);
     }
 }

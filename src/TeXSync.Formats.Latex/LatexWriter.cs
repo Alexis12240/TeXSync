@@ -115,6 +115,7 @@ internal sealed partial class LatexWriter
         var pageStyle = _isBeamer ? string.Empty : PageStyle();
 
         var tex = new StringBuilder();
+        _hasText = body.ToString();
         WritePreamble(tex, stretch);
         tex.Append(pageStyle).Append('\n');
         tex.Append("\\begin{document}\n").AppendJoin('\n', _opening).Append(_opening.Count > 0 ? "\n\n" : "\n").Append(body.ToString().TrimEnd()).Append("\n\n\\end{document}\n");
@@ -287,7 +288,7 @@ internal sealed partial class LatexWriter
         else if (_isBeamer)
         {
             tex.Append(BeamerClass(Normal.FontSize));
-            tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
+            tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n").Append(PdfSymbols()).Append("\\else\n  \\usepackage{fontspec}\n\\fi\n");
         }
         else
         {
