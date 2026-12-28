@@ -72,6 +72,31 @@ public sealed class PdfTeXBoxTests
         Assert.All(lines, l => Assert.Equal("F2F5F7", l.Format.Shading));
     }
 
+    /// <summary>Como las pone «listings»: cada letra en una casilla más ancha que ella, y los números de la letra del texto.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, true, false)]
+    public void Code_in_a_frame_keeps_it_and_its_spaces(bool isNumbered, bool hasFill, bool hasFrame)
+    {
+        const double step = 6.3;
+        string[] code = ["for i in range(3):", "    m = i", "    print(i)"];
+        IEnumerable<string> Spaced(string text, double y) => text.Index().Where(c => c.Item != ' ').Select(c => Write(c.Item is '(' or ')' ? "\\" + c.Item : c.Item.ToString(), 64 + (c.Index * step), y, "F3", 9));
+        var read = Read([.. Lines(550, 4),
+            .. hasFill ? ["0.95 0.96 0.97 rg 60 440 380 44 re f"] : Array.Empty<string>(),
+            .. hasFrame ? ["0 0 0 RG 0.4 w 60 440 m 440 440 l S", "60 484 m 440 484 l S", "60 440 m 60 484 l S", "440 440 m 440 484 l S"] : Array.Empty<string>(),
+            .. code.SelectMany((c, i) => Spaced(c, 472 - (i * 12))),
+            .. isNumbered ? code.Select((_, i) => Write((i + 1).ToString(CultureInfo.InvariantCulture), 48, 472 - (i * 12), size: 9)) : [],
+            .. Lines(410, 4)]);
+
+        var lines = read.Blocks.OfType<Paragraph>().Where(p => code.Contains(p.PlainText)).ToList();
+        Assert.Equal(code, lines.Select(l => l.PlainText));
+        Assert.All(lines, l => Assert.Equal((isNumbered, hasFill ? "F2F5F7" : null), (l.List is not null, l.Format.Shading)));
+        Assert.All(lines, l => Assert.True(l.Format.Borders is { Top: not null, Left: not null, Right: not null, Bottom: not null }));
+        Assert.All(lines.SelectMany(l => l.Inlines).OfType<TextRun>(), r => Assert.InRange(r.Format.LetterSpacing ?? 0, 0.7, 1.1));
+    }
+
     [Fact]
     public void Coloured_tiles_with_numbers_are_one_drawing_and_not_a_table()
     {

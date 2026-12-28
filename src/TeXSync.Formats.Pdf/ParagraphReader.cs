@@ -41,7 +41,7 @@ internal sealed record BoxPiece(Panel Panel, IReadOnlyList<Row> Title, IReadOnly
 /// <param name="Lines">El número de cada uno y lo que dice, sin él; <c>null</c> en uno vacío.</param>
 /// <param name="Left">Dónde empieza el código sin sangría.</param>
 /// <param name="Edge">El borde izquierdo de su columna.</param>
-internal sealed record ListingPiece(IReadOnlyList<(Row Row, PdfGlyph Number, Row? Code)> Lines, Panel? Panel, double Left, double Edge, double Right) : Piece;
+internal sealed record ListingPiece(IReadOnlyList<(Row Row, PdfGlyph? Number, Row? Code)> Lines, Panel? Panel, double Left, double Edge, double Right) : Piece;
 
 /// <summary>Una tabla: por cada fila, los renglones de cada celda.</summary>
 internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Columns, IReadOnlyList<IReadOnlyList<List<Row>>> Rows) : Piece
@@ -177,7 +177,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             else if (Listing(rows, i, column) is { } listing)
             {
                 // Las rayas de su recuadro ya van en él.
-                i += listing.Lines.Count;
+                i += listing.Lines.Count(l => l.Number is not null || l.Code is not null);
                 if (listing.Panel?.Box is { } frame)
                 {
                     pieces.RemoveAll(p => p is RulePiece { Rule.Box: var rule } && rule.Touches(frame, 2));
@@ -267,14 +267,73 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
 
     // ---------------------------------------------------------------- Código
 
-    /// <summary>El listado que empieza en este renglón: seguidos, con números que crecen en letra más pequeña que la del código.</summary>
+    /// <summary>
+    /// El listado que empieza en este renglón: seguidos, con números que crecen, en otra letra que la del código o fuera de su fondo; o
+    /// sin números, si tiene un recuadro para él.
+    /// </summary>
     private ListingPiece? Listing(List<Row> rows, int start, Column column)
     {
-        var lines = new List<(Row Row, PdfGlyph Number, Row? Code)>();
-        for (var last = 0; page.HasCode && start + lines.Count < rows.Count && rows[start + lines.Count] is { Block: null } row && int.TryParse(row.Words[0].Text, out var number); last = number)
+        if (!page.HasCode || rows[start].Block is not null)
+        {
+            return null;
+        }
+
+        var lines = Numbered(rows, start);
+        var (isNumbered, code) = (lines.Count > 0, lines.Count > 0 ? lines[0].Code! : rows[start]);
+        if (!isNumbered && !code.IsFixed)
+        {
+            return null;
+        }
+
+        // El fondo puede ir a trozos, uno por renglón: se juntan los del color que tiene detrás.
+        var color = page.Fills.LastOrDefault(f => f.Box.Contains(code.Left + 1, code.Baseline - (code.Size * 0.3))).Color;
+        lines = isNumbered ? lines : [.. rows.Skip(start).TakeWhile((r, i) => r.IsFixed && r.Words.All(w => w.Letters.All(l => Math.Abs(l.Glyph.Size - code.Size) < 0.5)) && (i == 0 || r.Baseline - rows[start + i - 1].Baseline < r.Size * 4)).Select(r => (r, (PdfGlyph?)null, (Row?)r))];
+        if (lines.Count == 0)
+        {
+            return null; // Un rótulo con letras de varios tamaños.
+        }
+
+        var body = new PdfBox(lines.Min(l => l.Number?.Left ?? l.Row.Left), lines[0].Row.Top, lines.Max(l => l.Row.Right), lines[^1].Row.Baseline);
+        var parts = page.Fills.Where(f => f.Color == color && f.Box.Touches(body)).Select(f => f.Box).ToList();
+        var panel = parts.Count > 0 ? Framed(parts.Aggregate((a, b) => a.Union(b)), color) : Framed(body, null);
+        if (panel is null ? !isNumbered || lines.Count < 2 : !isNumbered && !IsOwn(panel.Box))
+        {
+            return null;
+        }
+
+        return new ListingPiece(isNumbered ? lines : WithBlanks(lines), panel, lines.Where(l => l.Code is not null).Min(l => l.Code!.Left), column.Left, column.Right);
+
+        // Un recuadro mayor, o el de una caja con título, ya se lee como tal.
+        bool IsOwn(PdfBox box) => box.Top > lines[0].Row.Top - (code.Size * 1.5) && box.Bottom < lines[^1].Row.Baseline + (code.Size * 1.5)
+            && !page.Panels.Any(p => p.Title is not null && p.Box.Contains(code.Left + 1, code.Baseline - (code.Size * 0.3)));
+
+        // El recuadro con las rayas que tiene encima y debajo; sin fondo, hacen falta las dos.
+        Panel? Framed(PdfBox box, string? fill)
+        {
+            var reach = fill is null ? code.Size : 4;
+            var across = page.Rules.Where(r => r.IsAcross && r.Color != fill && r.Box.Width > box.Width * 0.9 && r.Box.Left < box.Left + 4 + (fill is null && isNumbered ? code.Left - box.Left : 0)).ToList();
+            var above = across.Where(r => Math.Abs(r.Box.Top - box.Top) < reach).ToList();
+            var below = across.Where(r => Math.Abs(r.Box.Bottom - box.Bottom) < reach).ToList();
+            if (fill is null && (above.Count == 0 || below.Count == 0 || above[0].Color != below[0].Color))
+            {
+                return null;
+            }
+
+            Rule? line = below.Count > 0 ? below[0] : null;
+            box = above.Concat(below).Where(r => r.Color == line?.Color).Select(r => r.Box).Aggregate(fill is null ? below[0].Box : box, (all, r) => all.Union(r));
+            var sides = page.Rules.Where(r => r.IsDown && r.Color == line?.Color && r.Box.Touches(box, 5) && (Math.Abs(r.Box.Left - box.Left) < 5 || Math.Abs(r.Box.Right - box.Right) < 5)).Select(r => r.Box).ToList();
+            return new Panel(sides.Aggregate(box, (all, r) => all.Union(r)), fill, line) { IsOpen = line is not null && sides.Count == 0 };
+        }
+    }
+
+    /// <summary>Los renglones de código que siguen, si van numerados.</summary>
+    private List<(Row Row, PdfGlyph? Number, Row? Code)> Numbered(List<Row> rows, int start)
+    {
+        var lines = new List<(Row Row, PdfGlyph? Number, Row? Code)>();
+        for (var last = 0; start + lines.Count < rows.Count && rows[start + lines.Count] is { Block: null } row && int.TryParse(row.Words[0].Text, out var number); last = number)
         {
             var (own, code) = (row.Words[0].Main, row.Words.Count > 1 ? new Row(row.Words.Skip(1)) : null);
-            if ((lines.Count > 0 && number != last + 1) || (code is null ? lines.Count == 0 || Math.Abs(own.Size - lines[0].Number.Size) > 0.1 : !code.IsFixed || own.Size > code.Size * 0.8))
+            if ((lines.Count > 0 && number != last + 1) || (code is null ? lines.Count == 0 || Math.Abs(own.Size - lines[0].Number!.Value.Size) > 0.1 : !code.IsFixed || !IsApart(own, code)))
             {
                 break;
             }
@@ -288,31 +347,29 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             lines.RemoveAt(lines.Count - 1);
         }
 
-        if (lines.Count == 0)
+        return lines;
+
+        bool IsApart(PdfGlyph number, Row code) => number.Size <= code.Size * 0.8 || !number.Font.Monospaced
+            || page.Fills.Any(f => f.Box.Contains(code.Left + 1, code.Baseline - (code.Size * 0.3)) && f.Box.Left > number.Right - 1);
+    }
+
+    /// <summary>Con los renglones en blanco, que en la página no son nada.</summary>
+    private static List<(Row Row, PdfGlyph? Number, Row? Code)> WithBlanks(List<(Row Row, PdfGlyph? Number, Row? Code)> lines)
+    {
+        var step = lines.Zip(lines.Skip(1), (a, b) => b.Row.Baseline - a.Row.Baseline).DefaultIfEmpty(0).Min();
+        var all = new List<(Row Row, PdfGlyph? Number, Row? Code)>();
+        foreach (var line in lines)
         {
-            return null;
+            while (all.Count > 0 && line.Row.Baseline - all[^1].Row.Baseline > step * 1.6)
+            {
+                var blank = line.Row.Words[0].Letters[0];
+                all.Add((new Row([new Word([blank with { Glyph = blank.Glyph with { Text = " ", Baseline = all[^1].Row.Baseline + step } }])]), null, null));
+            }
+
+            all.Add(line);
         }
 
-        // El fondo puede ir a trozos, uno por renglón: se juntan los del color que tiene detrás.
-        var body = new PdfBox(lines.Min(l => l.Number.Left), lines[0].Row.Top, lines.Max(l => l.Row.Right), lines[^1].Row.Baseline);
-        var middle = lines[0].Row.Baseline - (lines[0].Code!.Size * 0.3);
-        var color = page.Fills.LastOrDefault(f => f.Box.Contains(lines[0].Code!.Left + 1, middle)).Color;
-        var parts = page.Fills.Where(f => f.Color == color && f.Box.Touches(body)).Select(f => f.Box).ToList();
-        if (lines.Count < 2 && parts.Count == 0)
-        {
-            return null;
-        }
-
-        Panel? panel = null;
-        if (parts.Count > 0)
-        {
-            var box = parts.Aggregate((a, b) => a.Union(b));
-            var line = page.Rules.FirstOrDefault(r => r.IsAcross && r.Color != color && r.Box.Width > box.Width * 0.9 && Math.Abs(r.Box.Bottom - box.Bottom) < 4);
-            box = page.Rules.Where(r => r.IsAcross && r.Color == line.Color && r.Box.Width > box.Width * 0.9 && r.Box.Touches(box, 4)).Aggregate(box, (all, r) => all.Union(r.Box));
-            panel = new Panel(box, color, line.Color is null ? null : line);
-        }
-
-        return new ListingPiece(lines, panel, lines.Where(l => l.Code is not null).Min(l => l.Code!.Left), column.Left, column.Right);
+        return all;
     }
 
     // ---------------------------------------------------------------- Índices
@@ -382,7 +439,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         var rows = column.Rows.SelectMany(Apart).Select(Drawn).ToList();
         for (var i = 0; i < rows.Count; i++)
         {
-            if (!IsFormula(rows[i]) || rows[i].Left < column.Left + 10)
+            if (!IsFormula(rows[i]) || rows[i].Left < column.Left + 10 || (page.HasCode && rows[i].IsFixed))
             {
                 continue;
             }

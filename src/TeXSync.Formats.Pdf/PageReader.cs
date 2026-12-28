@@ -72,6 +72,30 @@ internal sealed class Row
     /// <summary>Todo en letra de máquina: en un texto que va en otra, un renglón de código.</summary>
     public bool IsFixed => Block is null && Words.SelectMany(w => w.Letters).All(l => l.Glyph.Font.Monospaced);
 
+    /// <summary>
+    /// Lo que avanza cada letra de unos renglones de código y lo que ocupa: LaTeX puede abrirlas para que vayan en columnas.
+    /// <c>null</c> si van a su paso.
+    /// </summary>
+    public static (double Pitch, double Width)? Spread(IEnumerable<Row> rows)
+    {
+        var (steps, widths) = (new List<double>(), new List<double>());
+        foreach (var letters in rows.SelectMany(r => r.Words).Select(w => w.Letters))
+        {
+            widths.AddRange(letters.Select(l => l.Glyph.Right - l.Glyph.Left));
+            steps.AddRange(letters.Zip(letters.Skip(1), (a, b) => (b.Glyph.Left + b.Glyph.Right - a.Glyph.Left - a.Glyph.Right) / 2));
+        }
+
+        if (steps.Count == 0)
+        {
+            return null;
+        }
+
+        steps.Sort();
+        widths.Sort();
+        var (pitch, width) = (steps[steps.Count / 2], widths[widths.Count / 2]);
+        return widths.Count(w => Math.Abs(w - width) < width * 0.05) > widths.Count * 0.8 && pitch > width * 1.04 && pitch < width * 2 && steps.Count(s => Math.Abs(s - pitch) < width * 0.1) > steps.Count * 0.8 ? (pitch, width) : null;
+    }
+
     /// <summary>La figura o la tabla; <c>null</c> en un renglón de texto.</summary>
     public Piece? Block { get; }
 
