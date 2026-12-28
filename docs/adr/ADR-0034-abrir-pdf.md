@@ -61,6 +61,9 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 10. **La altura de una ecuación la da quien la dibuja** (`PdfFonts.FormulaHeight`): sin ella, el espacio que la rodea se calcula mal y todo lo que sigue se mueve. `Formats.Pdf` no conoce `Rendering`, así que la app se lo pasa como la medida de las letras.
 11. **Los signos grandes de TeX se leen por su código.** Los PDF de LaTeX no dicen qué son los trozos de un corchete alto ni las rayas de una flecha; su sitio en esas letras es siempre el mismo (`TeXSymbols`), y `SymbolJoiner` los junta.
+12. **El control de viudas se quita si el original deja un renglón suelto** al final o al principio de una página, como LaTeX: con él, Word pasa ese párrafo a la siguiente y se corre todo lo demás. Los demás documentos lo conservan.
+13. **El espacio sobre una raya va detrás del texto de arriba.** Word acorta el borde de un párrafo cuyo espacio anterior toca una figura con texto alrededor.
+14. **Cada ecuación lleva su alto como interlineado mínimo.** TeXSync le deja aire arriba y abajo y Word no: sin el mínimo, lo que sigue sube unos puntos con cada una, y en una página con varias entra algún renglón más.
 
 ## Consecuencias
 

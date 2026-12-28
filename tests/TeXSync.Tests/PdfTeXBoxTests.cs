@@ -13,20 +13,28 @@ public sealed class PdfTeXBoxTests
     private const string Sentence = "Una frase inventada que ocupa casi todo el ancho de la hoja para que se lea";
 
     /// <summary>Un PDF de una página con esas órdenes de dibujo: las letras F1, F2 y F3 son Times, Times negrita y Courier.</summary>
-    private static Document Read(params string[] commands)
+    private static Document Read(params string[] commands) => Read(commands, null);
+
+    /// <summary>Lo mismo, con otra página si se le dan sus órdenes.</summary>
+    private static Document Read(string[] commands, string[]? second)
     {
-        var content = string.Join('\n', commands);
+        const string page = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 500 600]/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 7 0 R>>>>/Contents";
+        var (content, other) = (string.Join('\n', commands), string.Join('\n', second ?? []));
         return PdfImport.Load(Encoding.Latin1.GetBytes($"""
             %PDF-1.4
             1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
-            2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj
-            3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 500 600]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 7 0 R>>>>>> endobj
+            2 0 obj <</Type/Pages/Count {(second is null ? 1 : 2)}/Kids[3 0 R{(second is null ? "" : " 8 0 R")}]>> endobj
+            3 0 obj {page} 4 0 R>> endobj
             4 0 obj <</Length {content.Length}>> stream
             {content}
             endstream endobj
             5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Times-Roman>> endobj
             6 0 obj <</Type/Font/Subtype/Type1/BaseFont/Times-Bold>> endobj
             7 0 obj <</Type/Font/Subtype/Type1/BaseFont/Courier>> endobj
+            8 0 obj {page} 9 0 R>> endobj
+            9 0 obj <</Length {other.Length}>> stream
+            {other}
+            endstream endobj
             trailer <</Root 1 0 R>>
             %%EOF
             """));
@@ -118,5 +126,28 @@ public sealed class PdfTeXBoxTests
         var heading = Assert.Single(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Contains("Un apartado", StringComparison.Ordinal));
         Assert.Equal("1A4D80", heading.Inlines.OfType<TextRun>().First().Format.Highlight);
         Assert.Null(heading.Format.Shading);
+    }
+
+    [Theory]
+    [InlineData(1, 3, false)]
+    [InlineData(3, 1, false)]
+    [InlineData(2, 2, true)]
+    public void A_line_left_alone_at_the_end_of_a_page_stays_there(int before, int after, bool isControlled)
+    {
+        IEnumerable<string> Part(double y, int count) => Enumerable.Range(0, count).Select(i => Write(Sentence.ToLowerInvariant(), 60, y - (i * 13.6)));
+        var read = Read([.. Lines(550, 6), .. Part(440, before)], [.. Part(550, after), .. Lines(550 - (after * 13.6) - 14, 6)]);
+
+        Assert.Contains(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Split("una frase").Length == before + after + 1);
+        Assert.Equal(isControlled, read.Styles.DefaultParagraph.WidowControl);
+    }
+
+    [Fact]
+    public void The_space_over_a_rule_belongs_to_the_text_above()
+    {
+        var read = Read([.. Lines(550, 4), "0.2 0.4 0.6 rg 60 470 380 1.2 re f", .. Lines(440, 4)]);
+
+        var at = read.Blocks.ToList().FindIndex(b => b is Paragraph { Inlines: [], Format.Borders: not null });
+        Assert.InRange(Assert.IsType<Paragraph>(read.Blocks[at - 1]).Format.SpaceAfter ?? 0, 25, 45);
+        Assert.Null(Assert.IsType<Paragraph>(read.Blocks[at]).Format.SpaceBefore);
     }
 }

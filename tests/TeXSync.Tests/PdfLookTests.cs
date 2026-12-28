@@ -76,6 +76,9 @@ public sealed class PdfLookTests
         var at = read.Blocks.IndexOf(read.Blocks.First(b => b is Paragraph { Inlines: [Equation] }));
         Assert.Null(((Paragraph)read.Blocks[at]).Format.SpaceBefore);
         Assert.True(((Paragraph)read.Blocks[at - 1]).Format.SpaceAfter > 10);
+
+        // Word no deja aire alrededor: el alto se le da con un mínimo, que aquí no la agranda.
+        Assert.InRange(((Paragraph)read.Blocks[at]).Format.MinimumLineHeight ?? 0, 20, 45);
     }
 
     [Fact]
