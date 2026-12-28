@@ -153,6 +153,9 @@ internal sealed class FilesPanel : UserControl
 
     public Action<FileEntry>? Deleted { get; set; }
 
+    /// <summary>Añade al clic derecho de un archivo dónde está y cómo copiarlo.</summary>
+    public Action<Gallery, FileEntry>? FillPlaces { get; set; }
+
     /// <param name="place">De dónde son los archivos.</param>
     /// <param name="canAdd">Hay una carpeta donde ponerlos.</param>
     /// <param name="owned">La carpeta es del proyecto: se puede cambiar el nombre y eliminar.</param>
@@ -220,7 +223,7 @@ internal sealed class FilesPanel : UserControl
                 e.Handled = true;
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        if (Actions(entry).Any())
+        if (entry.Path is not null || Actions(entry).Any())
         {
             row.ContextFlyout = new GalleryFlyout(action => action(), menu => FillMenu(menu, entry)) { Placement = PlacementMode.Pointer };
         }
@@ -255,11 +258,17 @@ internal sealed class FilesPanel : UserControl
                 new TextBlock { Classes = { "detail" }, Text = entry.Kind == FileKind.Main ? "El documento abierto" : entry.SizeText, FontSize = 12 },
             },
         });
-        menu.Rule();
+        if (Actions(entry).Any())
+        {
+            menu.Rule();
+        }
+
         foreach (var (icon, name, act) in Actions(entry))
         {
             menu.Command(icon, name, act);
         }
+
+        FillPlaces?.Invoke(menu, entry);
     }
 
     private static Button Line(FileEntry entry, Control face, string? detail)

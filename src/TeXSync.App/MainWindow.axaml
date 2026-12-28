@@ -201,6 +201,11 @@
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="0,1,0,0" />
     </Style>
+    <Style Selector="Border.group">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
     <Style Selector="Border.segments">
       <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
       <Setter Property="CornerRadius" Value="8" />
@@ -239,9 +244,9 @@
       <Setter Property="BoxShadow" Value="0 1 2 0 #33000000" />
     </Style>
     <Style Selector="RadioButton.section">
-      <Setter Property="Height" Value="40" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12,0" />
     </Style>
     <Style Selector="RadioButton.section:pointerover, RadioButton.section:checked">
       <Setter Property="Background" Value="{DynamicResource CardBrush}" />
@@ -1034,7 +1039,7 @@
               <TextBlock x:Name="SaveStateText" Classes="wide" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <TextBlock x:Name="DocumentTitleExtension" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" FontWeight="SemiBold" LineHeight="18" VerticalAlignment="Center" />
+          <TextBlock x:Name="DocumentTitleExtension" WindowDecorationProperties.ElementRole="User" Background="Transparent" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" FontWeight="SemiBold" LineHeight="18" VerticalAlignment="Center" />
           <TextBox x:Name="DocumentTitleName" Classes="name" Margin="0,0,-2,0" MaxLength="100" AutomationProperties.Name="Nombre del documento" />
         </DockPanel>
       </Grid>
@@ -2801,17 +2806,21 @@
     </Border>
     <DockPanel Grid.Column="1">
       <Border DockPanel.Dock="Top" Height="46" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
+      <Panel x:Name="FileArea">
+      <!-- El nombre de la app, como en la animación del principio, donde el documento deja sitio. -->
+      <app:Wordmark x:Name="FileMark" Opacity="0.35" IsVisible="False" IsHitTestVisible="False" Size="84" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,46,38" TextElement.FontFamily="{StaticResource Serif}" TextElement.FontWeight="Medium" TextElement.Foreground="{DynamicResource BlueBrush}" AutomationProperties.AccessibilityView="Raw" />
       <ScrollViewer x:Name="FileScroll">
         <Grid x:Name="FileContent" ColumnDefinitions="*,Auto" Margin="38,0,38,34" MaxWidth="1120">
-          <StackPanel>
+          <StackPanel x:Name="FileMain" VerticalAlignment="Top">
             <TextBlock x:Name="FileTitle" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="32" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="1" />
             <Border Background="{DynamicResource SoftBrush}" CornerRadius="12" Padding="16,14" Margin="0,18,0,0">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
                 <Border x:Name="FileSheet" Classes="sheet big"><TextBlock x:Name="FileSheetText" /></Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                   <TextBlock x:Name="FileNameText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock x:Name="FileFolderText" Classes="detail" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                  <TextBlock x:Name="FileStateText" Classes="detail" />
+                  <SelectableTextBlock x:Name="FileFolderText" Foreground="{DynamicResource SubBrush}" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="Dónde está" />
+                  <TextBlock x:Name="FileStateText" Classes="detail" AutomationProperties.LiveSetting="Polite" />
+                  <WrapPanel x:Name="FilePlaces" Margin="-8,8,0,-4" />
                 </StackPanel>
                 <Button x:Name="SaveNowButton" Grid.Column="2" Classes="primary" Content="Guardar" VerticalAlignment="Center" />
               </Grid>
@@ -2897,6 +2906,7 @@
           </Border>
         </Grid>
       </ScrollViewer>
+      </Panel>
     </DockPanel>
   </Grid>
 

@@ -43,7 +43,9 @@ public sealed partial class MainWindow
         var extension = Path.GetExtension(_name);
         DocumentTitleName.Text = _name[..^extension.Length];
         DocumentTitleExtension.Text = extension;
-        ToolTip.SetTip(DocumentTitleName, _path ?? _name);
+        var place = _path is null ? _name : Path.GetFullPath(_path);
+        ToolTip.SetTip(DocumentTitleName, place);
+        ToolTip.SetTip(DocumentTitleExtension, place);
 
         // Con el autoguardado puesto no hay que hacer nada: solo se dice en qué va.
         var (icon, state, tip) = _saving is { IsCompleted: false } ? ("\ue627", "Guardando", "Se está guardando en el archivo")
@@ -77,6 +79,15 @@ public sealed partial class MainWindow
         if (_pdf is null)
         {
             commands.Children.Add(SettingsControls.Command("\ue889", "Historial de cambios", null, () => Run(() => OpenSidePanel(_history))));
+        }
+
+        if (_path is not null)
+        {
+            commands.Children.Add(new Avalonia.Controls.Shapes.Rectangle { Classes = { "rule" }, Margin = new Thickness(0, 6) });
+            foreach (var (icon, name, act) in PlaceCommands(() => _path))
+            {
+                commands.Children.Add(SettingsControls.Command(icon, name, null, () => Run(act)));
+            }
         }
 
         return new StackPanel

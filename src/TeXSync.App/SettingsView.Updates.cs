@@ -32,15 +32,16 @@ internal sealed partial class SettingsView
     {
         var state = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         Live(state, () => state.Content = ReleaseState(), h => Updater.Changed += h, h => Updater.Changed -= h);
-        Add(rows, state);
+        Add(Group(rows, null), state);
 
+        var arriving = Group(rows, "Cómo llegan");
         var channels = new UniformGrid { Columns = 2, ColumnSpacing = 10 };
         channels.Children.Add(Channel(UpdateChannel.Stable, "Estable", "Versiones terminadas y probadas. Llegan con menos frecuencia."));
         channels.Children.Add(Channel(UpdateChannel.Preview, "Preliminar", "Lo nuevo en cuanto sale. Puede tener fallos; guarda copia de lo importante."));
-        Add(rows, Block("Canal", channels));
-        Add(rows, SettingsControls.Row("Cuando salga una versión", "Nunca se reinicia sin preguntarte", SettingsControls.Segments([("Avisar", UpdateMode.Notify), ("Descargar", UpdateMode.Download), ("Nada", UpdateMode.Manual)], Settings.Updates, v => Settings.Updates = v, "Cuando salga una versión")));
-        Add(rows, Addresses());
-        Add(rows, SettingsControls.Command("\ue89e", "Todas las versiones, en GitHub", null, () => Browse?.Invoke(AllReleases)));
+        Add(arriving, Block("Canal", channels));
+        Add(arriving, SettingsControls.Row("Cuando salga una versión", "Nunca se reinicia sin preguntarte", SettingsControls.Segments([("Avisar", UpdateMode.Notify), ("Descargar", UpdateMode.Download), ("Nada", UpdateMode.Manual)], Settings.Updates, v => Settings.Updates = v, "Cuando salga una versión")));
+        Add(arriving, Addresses());
+        Add(arriving, SettingsControls.Command("\ue89e", "Todas las versiones, en GitHub", null, () => Browse?.Invoke(AllReleases)));
     }
 
     /// <summary>Con qué direcciones se conecta: sola elige la que rinda, y se puede fijar una.</summary>

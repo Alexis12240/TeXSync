@@ -107,6 +107,9 @@ public sealed partial class HomeView : UserControl
 
     internal Action? ClearRecent { get; set; }
 
+    /// <summary>Añade al menú de un reciente dónde está y cómo copiarlo.</summary>
+    internal Action<Gallery, string>? FillPlaces { get; set; }
+
     internal Action? Return { get; set; }
 
     /// <summary>Deja la pantalla lista para la animación al abrir la app, que empieza con <see cref="Intro.Start"/>.</summary>
@@ -376,8 +379,9 @@ public sealed partial class HomeView : UserControl
         };
         row.ContextFlyout = new GalleryFlyout(action => action(), menu =>
         {
-            menu.Command("\ue2c8", "Abrir", () => Open?.Invoke(path));
+            menu.Command("\ue89e", "Abrir", () => Open?.Invoke(path));
             menu.Command("\ue5cd", "Quitar de la lista", () => Forget?.Invoke(path));
+            FillPlaces?.Invoke(menu, path);
         }) { Placement = PlacementMode.Pointer };
         return row;
     }

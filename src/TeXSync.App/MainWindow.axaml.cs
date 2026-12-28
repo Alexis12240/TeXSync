@@ -122,6 +122,7 @@ public sealed partial class MainWindow : Window
         BuildCommentControls();
         BuildSidePanel();
         BuildFilesPanel();
+        BuildPlaces();
         BuildRevisionControls();
         BuildParagraphControls();
         BuildPictureControls();

@@ -2,24 +2,26 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="TeXSync.App.SettingsView"
              KeyboardNavigation.TabNavigation="Cycle" TextElement.Foreground="{DynamicResource InkBrush}" AutomationProperties.Name="Configuración">
-  <Border x:Name="Veil" Background="#880A1330" Padding="16,56,16,16">
-    <Border x:Name="Dialog" MaxWidth="900" MaxHeight="600" Background="{DynamicResource CardBrush}" CornerRadius="14" ClipToBounds="True" BoxShadow="0 30 80 0 #80000000">
+  <Border x:Name="Veil" Background="#880A1330" Padding="24,56,24,28">
+    <Border x:Name="Dialog" MaxWidth="1180" MaxHeight="860" Background="{DynamicResource CardBrush}" CornerRadius="16" ClipToBounds="True" BoxShadow="0 30 80 0 #80000000">
       <Grid ColumnDefinitions="Auto,*">
-        <Border x:Name="Side" Width="222" Background="{DynamicResource SoftBrush}" Padding="10,16">
-          <StackPanel Spacing="2">
-            <TextBlock Text="Configuración" FontSize="17" FontWeight="SemiBold" Margin="10,4,10,12" AutomationProperties.HeadingLevel="1" />
-            <StackPanel x:Name="Sections" Spacing="2" />
-          </StackPanel>
+        <Border x:Name="Side" Width="250" Background="{DynamicResource SoftBrush}" Padding="14,22">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Configuración" FontSize="18" FontWeight="SemiBold" Margin="12,2,12,16" AutomationProperties.HeadingLevel="1" />
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="Sections" Spacing="4" />
+            </ScrollViewer>
+          </DockPanel>
         </Border>
-        <DockPanel Grid.Column="1" Margin="26,20,14,0">
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-            <TextBlock x:Name="Title" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="25" />
+        <DockPanel x:Name="Page" Grid.Column="1" Margin="36,22,16,0">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,8,14">
+            <TextBlock x:Name="Title" FontFamily="{StaticResource Serif}" FontWeight="Medium" FontSize="30" VerticalAlignment="Center" />
             <Button x:Name="CloseButton" Grid.Column="1" Classes="line" Width="36" Height="36" Padding="0" HorizontalContentAlignment="Center" ToolTip.Tip="Cerrar (Esc)" AutomationProperties.Name="Cerrar">
               <TextBlock Classes="icon" Text="&#xe5cd;" />
             </Button>
           </Grid>
           <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="Rows" Margin="0,0,16,20" />
+            <StackPanel x:Name="Rows" Margin="0,0,20,32" />
           </ScrollViewer>
         </DockPanel>
       </Grid>

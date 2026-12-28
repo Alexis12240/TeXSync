@@ -160,7 +160,7 @@ public sealed partial class MainWindow
             {
                 menu.Command("\ue415", "Como es", () => ChooseSide(file, asDocument: false), chosen: !file.AsDocument);
                 menu.Command("\ue873", "Como documento, para copiar con formato", () => ChooseSide(file, asDocument: true), chosen: file.AsDocument);
-            }, () => CloseReference(file)));
+            }, () => CloseReference(file), file.Path));
         }
 
         LinkSidesButton.IsVisible = _pdf is null && _sideKind is SideKind.Code or SideKind.Page or SideKind.Converted;
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
     private SideKind OwnSide => IsLatex ? _texSide : _chosenSide;
 
     /// <param name="choices">Las otras formas de ver lo mismo: se abren al pulsar la pestaña ya elegida.</param>
-    private Border SideTab(string icon, string name, bool on, Action choose, Action<Gallery>? choices, Action? close = null)
+    private Border SideTab(string icon, string name, bool on, Action choose, Action<Gallery>? choices, Action? close = null, string? path = null)
     {
         var face = new StackPanel
         {
@@ -182,7 +182,16 @@ public sealed partial class MainWindow
         };
         var button = new Button { Classes = { "name" }, Content = face };
         AutomationProperties.SetName(button, on ? name + ", elegida" : name);
-        ToolTip.SetTip(button, name);
+        ToolTip.SetTip(button, path ?? name);
+        if (path is not null)
+        {
+            button.ContextFlyout = AtPointer(new GalleryFlyout(action => action(), menu =>
+            {
+                menu.Title(name);
+                FillPlaces(menu, path);
+            }));
+        }
+
         if (on && choices is not null)
         {
             face.Children.Add(new TextBlock { Classes = { "chevron" } });

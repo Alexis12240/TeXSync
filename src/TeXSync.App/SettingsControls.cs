@@ -19,11 +19,11 @@ internal static class SettingsControls
     /// <summary>Los temas, con una ventana en pequeño de cada uno.</summary>
     public static Control Themes(bool large)
     {
-        var grid = new UniformGrid { Columns = 4, ColumnSpacing = large ? 14 : 9, RowSpacing = large ? 14 : 10 };
+        var grid = new UniformGrid { Columns = 4, ColumnSpacing = large ? 20 : 9, RowSpacing = large ? 18 : 10 };
         var group = Guid.NewGuid().ToString();
         foreach (var name in new[] { AppTheme.System }.Concat(AppTheme.All.Select(t => t.Name)))
         {
-            var window = new Border { Classes = { "themeTile" }, Child = Thumbnail(name, large ? 78 : 42) };
+            var window = new Border { Classes = { "themeTile" }, Child = Thumbnail(name, large ? 96 : 42) };
             var label = new TextBlock { Text = name, FontSize = large ? 13 : 12, HorizontalAlignment = HorizontalAlignment.Center };
             grid.Children.Add(Option(new StackPanel { Spacing = 5, Children = { window, label } }, "tile", group, name, Settings.Theme == name, () => Settings.Theme = name));
         }
@@ -132,7 +132,7 @@ internal static class SettingsControls
     /// <summary>Una fila: qué es, para qué sirve y su control a la derecha.</summary>
     public static Grid Row(string title, string? detail, Control control)
     {
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Children = { new TextBlock { Text = title, FontSize = 14.5, TextWrapping = TextWrapping.Wrap } } };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Margin = new Thickness(0, 0, 24, 0), Children = { new TextBlock { Text = title, FontSize = 14.5, TextWrapping = TextWrapping.Wrap } } };
         if (detail is not null)
         {
             text.Children.Add(new TextBlock { Classes = { "detail" }, Text = detail, TextWrapping = TextWrapping.Wrap });
@@ -232,7 +232,7 @@ internal static class SettingsControls
     /// <summary>Los juegos de colores del código, cada uno con un trozo de código y un cambio pintados con él.</summary>
     public static Control CodeThemes(Action changed)
     {
-        var grid = new UniformGrid { Columns = 4, ColumnSpacing = 12, RowSpacing = 12 };
+        var grid = new UniformGrid { Columns = 4, ColumnSpacing = 16, RowSpacing = 16 };
         var group = Guid.NewGuid().ToString();
         foreach (var name in new[] { CodeColors.Automatic }.Concat(CodeColors.All.Select(t => t.Name)))
         {
@@ -245,7 +245,7 @@ internal static class SettingsControls
             }));
         }
 
-        grid.SizeChanged += (_, e) => grid.Columns = Math.Clamp((int)(e.NewSize.Width / 132), 2, 5);
+        grid.SizeChanged += (_, e) => grid.Columns = e.NewSize.Width >= 540 ? 4 : 2;
         return grid;
 
         static Border Sample(CodeTheme theme)
