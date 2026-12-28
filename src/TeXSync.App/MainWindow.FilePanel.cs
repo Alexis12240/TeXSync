@@ -221,7 +221,8 @@ public sealed partial class MainWindow
         FileTitle.Text = Path.GetFileNameWithoutExtension(_name);
         FileNameText.Text = _name;
         FileSheets.Set(FileSheet, FileSheetText, format);
-        FileFolderText.Text = _path is null ? "Todavía no tiene archivo" : Path.GetDirectoryName(Path.GetFullPath(_path));
+        FileFolderText.Text = _path is null ? "Todavía no tiene archivo" : Path.GetFullPath(_path);
+        FilePlaces.IsVisible = _path is not null;
         FileStateText.Text = !_hasFile ? "Sin guardar"
             : _path is not null && !File.Exists(_path) ? "El archivo ya no está en esa carpeta"
             : Edited ? "Tiene cambios sin guardar"
@@ -234,7 +235,6 @@ public sealed partial class MainWindow
             ? "Abre una copia con una diapositiva por sección"
             : "Abre una copia en texto seguido, con los títulos de las diapositivas como secciones";
         ConvertKindIcon.Text = article ? "\ue41b" : "\ue873";
-        ToolTip.SetTip(FileFolderText, FileFolderText.Text);
         SaveNowButton.IsVisible = HasContent && !IsOnDisk;
         ExportPdfButton.IsVisible = ThisDocument.IsVisible = _pdf is null;
         SaveButton.IsEnabled = SaveAsButton.IsEnabled = PrintButton.IsEnabled = ExportCards.IsEnabled = ConvertKindButton.IsEnabled = HasContent;

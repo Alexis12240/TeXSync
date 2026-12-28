@@ -1039,7 +1039,7 @@
               <TextBlock x:Name="SaveStateText" Classes="wide" FontSize="13" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <TextBlock x:Name="DocumentTitleExtension" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" FontWeight="SemiBold" LineHeight="18" VerticalAlignment="Center" />
+          <TextBlock x:Name="DocumentTitleExtension" WindowDecorationProperties.ElementRole="User" Background="Transparent" DockPanel.Dock="Right" Foreground="#C9D6FF" FontSize="14" FontWeight="SemiBold" LineHeight="18" VerticalAlignment="Center" />
           <TextBox x:Name="DocumentTitleName" Classes="name" Margin="0,0,-2,0" MaxLength="100" AutomationProperties.Name="Nombre del documento" />
         </DockPanel>
       </Grid>
@@ -2818,8 +2818,9 @@
                 <Border x:Name="FileSheet" Classes="sheet big"><TextBlock x:Name="FileSheetText" /></Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                   <TextBlock x:Name="FileNameText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock x:Name="FileFolderText" Classes="detail" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                  <TextBlock x:Name="FileStateText" Classes="detail" />
+                  <SelectableTextBlock x:Name="FileFolderText" Foreground="{DynamicResource SubBrush}" FontSize="13" TextWrapping="Wrap" AutomationProperties.Name="Dónde está" />
+                  <TextBlock x:Name="FileStateText" Classes="detail" AutomationProperties.LiveSetting="Polite" />
+                  <WrapPanel x:Name="FilePlaces" Margin="-8,8,0,-4" />
                 </StackPanel>
                 <Button x:Name="SaveNowButton" Grid.Column="2" Classes="primary" Content="Guardar" VerticalAlignment="Center" />
               </Grid>
