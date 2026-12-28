@@ -1009,6 +1009,8 @@
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Padding" Value="6,0" />
       <Setter Property="MinHeight" Value="22" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
   </Window.Styles>
@@ -1165,7 +1167,7 @@
               </StackPanel>
             </DockPanel>
             <Rectangle x:Name="SlideSeparator" Classes="separator" IsVisible="False" />
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe165;">
               <Grid Classes="groupFoot" ColumnDefinitions="*,Auto">
                 <TextBlock Classes="groupName" Text="Fuente" Grid.ColumnSpan="2" />
                 <Button x:Name="FontLauncher" Grid.Column="1" Classes="launcher" ToolTip.Tip="Fuente: estilo, subrayado y efectos (Ctrl+D)">
@@ -1326,7 +1328,7 @@
               </StackPanel>
             </DockPanel>
             <Rectangle x:Name="StyleSeparator" Classes="separator" />
-            <DockPanel x:Name="StyleGroup" Classes="group">
+            <DockPanel x:Name="StyleGroup" Classes="group" Tag="&#xe41d;">
               <TextBlock Classes="groupName" Text="Estilos" />
               <StackPanel Orientation="Horizontal" Spacing="3">
                 <StackPanel x:Name="StyleGallery" Orientation="Horizontal" Spacing="3" />
@@ -1406,7 +1408,7 @@
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe165;">
               <TextBlock Classes="groupName" Text="Fuente" />
               <StackPanel Orientation="Horizontal">
                 <StackPanel Classes="lines">
@@ -1460,7 +1462,7 @@
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe41d;">
               <TextBlock Classes="groupName" Text="Estilos" />
               <StackPanel Orientation="Horizontal">
                 <Button x:Name="TexSectionButton" Classes="ribbon style" Margin="1,0" ToolTip.Tip="\section">
@@ -1838,7 +1840,7 @@
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe23e;">
               <Grid Classes="groupFoot" ColumnDefinitions="*,Auto">
                 <TextBlock Classes="groupName" Text="Párrafo" Grid.ColumnSpan="2" />
                 <Button x:Name="LayoutParagraphLauncher" Grid.Column="1" Classes="launcher" ToolTip.Tip="Configuración de párrafo: sangría, espaciado e interlineado">
@@ -2362,7 +2364,7 @@
               </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe429;">
               <TextBlock Classes="groupName" Text="Opciones" />
               <StackPanel VerticalAlignment="Center" Spacing="2">
                 <CheckBox x:Name="FirstPageBox" FontSize="12" Foreground="{DynamicResource InkBrush}" Content="Primera página diferente" />
@@ -2385,7 +2387,7 @@
       <TabItem x:Name="TableDesignTab" Classes="context" Header="Diseño de tabla" IsVisible="False">
         <Border Classes="panel">
           <StackPanel Orientation="Horizontal">
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe429;">
               <TextBlock Classes="groupName" Text="Opciones de estilo de tabla" />
               <Grid ColumnDefinitions="Auto,12,Auto" RowDefinitions="Auto,Auto,Auto" VerticalAlignment="Center">
                 <CheckBox x:Name="HeaderRowBox" Content="Fila de encabezado" IsChecked="True" FontSize="12" />
@@ -2503,7 +2505,7 @@
               </Button>
             </DockPanel>
             <Rectangle Classes="separator" />
-            <DockPanel Classes="group">
+            <DockPanel Classes="group" Tag="&#xe234;">
               <TextBlock Classes="groupName" Text="Alineación" />
               <UniformGrid x:Name="CellAlignmentGrid" Rows="3" Columns="3" VerticalAlignment="Center" />
             </DockPanel>
