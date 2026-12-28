@@ -1,0 +1,97 @@
+using System.Globalization;
+using System.Text;
+using TeXSync.Formats.Pdf;
+using TeXSync.Model;
+
+namespace TeXSync.Tests;
+
+/// <summary>Lo que dibujan los paquetes de LaTeX alrededor del texto: recuadros con título, código con números y dibujos (ADR-0034).</summary>
+public sealed class PdfTeXBoxTests
+{
+    public PdfTeXBoxTests() => Headless.Start();
+
+    private const string Sentence = "Una frase inventada que ocupa casi todo el ancho de la hoja para que se lea";
+
+    /// <summary>Un PDF de una página con esas órdenes de dibujo: las letras F1, F2 y F3 son Times, Times negrita y Courier.</summary>
+    private static Document Read(params string[] commands)
+    {
+        var content = string.Join('\n', commands);
+        return PdfImport.Load(Encoding.Latin1.GetBytes($"""
+            %PDF-1.4
+            1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+            2 0 obj <</Type/Pages/Count 1/Kids[3 0 R]>> endobj
+            3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 500 600]/Contents 4 0 R/Resources<</Font<</F1 5 0 R/F2 6 0 R/F3 7 0 R>>>>>> endobj
+            4 0 obj <</Length {content.Length}>> stream
+            {content}
+            endstream endobj
+            5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Times-Roman>> endobj
+            6 0 obj <</Type/Font/Subtype/Type1/BaseFont/Times-Bold>> endobj
+            7 0 obj <</Type/Font/Subtype/Type1/BaseFont/Courier>> endobj
+            trailer <</Root 1 0 R>>
+            %%EOF
+            """));
+    }
+
+    private static string Write(string text, double left, double y, string font = "F1", double size = 11, string color = "0 0 0") =>
+        string.Create(CultureInfo.InvariantCulture, $"BT {color} rg /{font} {size} Tf {left} {y} Td ({text}) Tj ET");
+
+    /// <summary>Renglones de relleno, para que la página tenga su letra y sus márgenes.</summary>
+    private static IEnumerable<string> Lines(double y, int count) => Enumerable.Range(0, count).Select(i => Write(Sentence, 60, y - (i * 13.6)));
+
+    [Fact]
+    public void A_box_with_a_title_is_a_table_of_one_column()
+    {
+        var read = Read([.. Lines(550, 4),
+            "0.8 0.2 0.2 rg 60 379 380 91 re f", "0.98 0.95 0.95 rg 60.5 379.5 379 73 re f", "0.2 0.4 0.6 rg 60.5 452.5 379 17 re f",
+            Write("3. Un ejemplo", 68, 457, "F2", color: "1 1 1"), Write("Primero va una frase corta.", 68, 438), Write("1.", 74, 420), Write("Una cosa.", 88, 420), Write("2.", 74, 402), Write("Otra cosa.", 88, 402),
+            .. Lines(350, 4)]);
+
+        var table = Assert.Single(read.Blocks.OfType<Table>());
+        Assert.Equal(2, table.Rows.Length);
+        Assert.All(table.Rows, r => Assert.Single(r.Cells));
+        Assert.Equal(("336699", "FAF2F2"), (table.Rows[0].Cells[0].Shading, table.Rows[1].Cells[0].Shading));
+
+        // El número del título es suyo, y los de dentro son una lista.
+        var title = Assert.IsType<Paragraph>(Assert.Single(table.Rows[0].Cells[0].Blocks));
+        Assert.Equal(("3. Un ejemplo", null), (title.PlainText, title.List));
+        Assert.All(title.Inlines.OfType<TextRun>(), r => Assert.Equal("FFFFFF", r.Format.Color));
+        Assert.Equal(["Una cosa.", "Otra cosa."], table.Rows[1].Cells[0].Blocks.OfType<Paragraph>().Where(p => p.List is not null).Select(p => p.PlainText));
+    }
+
+    [Fact]
+    public void Code_with_its_numbers_keeps_a_paragraph_for_each_line()
+    {
+        string[] code = ["function y = doble(x)", "    y = 2 * x;", "end"];
+        var read = Read([.. Lines(550, 4), "0.95 0.96 0.97 rg 60 440 380 44 re f",
+            .. code.SelectMany((c, i) => new[] { Write((i + 1).ToString(CultureInfo.InvariantCulture), 52, 472 - (i * 12), "F1", 5, "0.5 0.5 0.5"), Write(c.TrimStart(), 64 + ((c.Length - c.TrimStart().Length) * 5.4), 472 - (i * 12), "F3", 9) }),
+            .. Lines(410, 4)]);
+
+        var lines = read.Blocks.OfType<Paragraph>().Where(p => code.Contains(p.PlainText)).ToList();
+        Assert.Equal(code, lines.Select(l => l.PlainText));
+        Assert.All(lines, l => Assert.NotNull(l.List));
+        Assert.All(lines, l => Assert.Equal("F2F5F7", l.Format.Shading));
+    }
+
+    [Fact]
+    public void Coloured_tiles_with_numbers_are_one_drawing_and_not_a_table()
+    {
+        var tiles = Enumerable.Range(0, 9).SelectMany(i => new[] { string.Create(CultureInfo.InvariantCulture, $"0.{9 - i} 0.8 0.9 rg {200 + (i % 3 * 24)} {440 - (i / 3 * 24)} 23 23 re f"), Write((i + 1).ToString(CultureInfo.InvariantCulture), 208 + (i % 3 * 24), 448 - (i / 3 * 24)) });
+        var read = Read([.. Lines(550, 4), .. tiles, .. Lines(350, 4)]);
+
+        Assert.Empty(read.Blocks.OfType<Table>());
+        var drawing = Assert.Single(read.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Image>());
+        Assert.InRange(drawing.Width.Points, 70, 76);
+        Assert.InRange(drawing.Height.Points, 70, 76);
+        Assert.Single(read.Resources.Ids);
+    }
+
+    [Fact]
+    public void The_square_behind_the_number_of_a_heading_stays_with_it()
+    {
+        var read = Read([.. Lines(550, 4), "0.1 0.3 0.5 rg 60 456 16 18 re f", Write("4", 64.5, 460, "F2", 14, "1 1 1"), Write("Un apartado", 86, 460, "F2", 14), .. Lines(430, 6)]);
+
+        var heading = Assert.Single(read.Blocks.OfType<Paragraph>(), p => p.PlainText.Contains("Un apartado", StringComparison.Ordinal));
+        Assert.Equal("1A4D80", heading.Inlines.OfType<TextRun>().First().Format.Highlight);
+        Assert.Null(heading.Format.Shading);
+    }
+}
