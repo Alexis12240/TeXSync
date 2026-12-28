@@ -122,7 +122,7 @@ public sealed partial class MainWindow
 
     internal async Task CopyPathAsync(string path)
     {
-        if (Clipboard is { } clipboard && await TryCopyAsync(() => clipboard.SetTextAsync(path)))
+        if (Clipboard is { } clipboard && await TryCopyAsync(clipboard, () => clipboard.SetTextAsync(path)))
         {
             SayPlace($"Ruta copiada: {path}");
         }
@@ -137,7 +137,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (Clipboard is { } clipboard && await TryCopyAsync(() => clipboard.SetFileAsync(file)))
+        if (Clipboard is { } clipboard && await TryCopyAsync(clipboard, () => clipboard.SetFileAsync(file)))
         {
             // Lo que se copia es el archivo, no lo que se ve: quien lo pega lo lee entonces del disco.
             SayPlace($"Se copió {file.Name}, listo para pegar."
@@ -146,18 +146,28 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<bool> TryCopyAsync(Func<Task> copy)
+    private async Task<bool> TryCopyAsync(IClipboard clipboard, Func<Task> copy)
     {
         try
         {
             await copy();
-            return true;
         }
         catch (Exception exception) when (exception is System.Runtime.InteropServices.COMException or TimeoutException or IOException)
         {
             SayPlace("No se pudo copiar: otro programa está usando el portapapeles. Vuelve a intentarlo.");
             return false;
         }
+
+        try
+        {
+            await clipboard.FlushAsync(); // Windows pide lo copiado al pegarlo: sin esto se perdería al cerrar TeXSync.
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // Ya está copiado: se puede pegar mientras TeXSync siga abierto.
+        }
+
+        return true;
     }
 
     /// <summary>¿Alguna ventana tiene ese archivo con cambios que aún no están en el disco?</summary>
