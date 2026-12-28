@@ -47,7 +47,7 @@ public static partial class PdfImport
             pages.ForEach(p => p.Enclose());
         }
 
-        return new DocumentBuilder(file, pages, kind, fonts).Build();
+        return new DocumentBuilder(file, pages, kind, Declared.Of(pages, file.Outline()), fonts).Build();
     }
 
     /// <summary>Un número, también los romanos de un prólogo.</summary>

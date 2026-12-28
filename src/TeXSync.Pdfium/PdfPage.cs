@@ -38,6 +38,9 @@ public readonly record struct PdfGlyph(string Text, double Left, double Right, d
     /// <c>null</c> en los demás.
     /// </summary>
     public (double Top, double Bottom)? Ink { get; init; }
+
+    /// <summary>Lo que dice de ella la estructura del archivo; <c>null</c> si nada.</summary>
+    public PdfTag? Tag { get; init; }
 }
 
 public enum PdfObjectKind
@@ -204,6 +207,7 @@ public sealed unsafe class PdfPage : IDisposable
         {
             var fonts = new Dictionary<(string, int), PdfFont>();
             var glyphs = new List<PdfGlyph>();
+            var tags = Tags();
             var (afterSpace, isGuessed) = (false, false);
             var count = Native.FPDFText_CountChars(text);
             for (var i = 0; i < count; i++)
@@ -288,7 +292,11 @@ public sealed unsafe class PdfPage : IDisposable
                 double left, right, bottom, top;
                 var ink = font.IsExtension && Native.FPDFText_GetCharBox(text, i, &left, &right, &bottom, &top) != 0
                     ? FromUser(new Native.Rect { Left = (float)left, Bottom = (float)bottom, Right = (float)right, Top = (float)top }) : default;
-                glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, font, color, afterSpace) { Ink = ink.Height > 0 ? (ink.Top, ink.Bottom) : null });
+                glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, font, color, afterSpace)
+                {
+                    Ink = ink.Height > 0 ? (ink.Top, ink.Bottom) : null,
+                    Tag = tags.Count > 0 ? tags.GetValueOrDefault(Native.FPDFText_GetTextObject(text, i)) : null,
+                });
                 (afterSpace, isGuessed) = (false, false);
             }
 
@@ -298,6 +306,27 @@ public sealed unsafe class PdfPage : IDisposable
         {
             Native.FPDFText_ClosePage(text);
         }
+    }
+
+    /// <summary>
+    /// La etiqueta de cada texto de la página. Los de un dibujo incluido no cuentan: sus trozos llevan números propios, que se
+    /// confundirían con los de ella.
+    /// </summary>
+    private Dictionary<nint, PdfTag> Tags()
+    {
+        const int text = 1;
+        var found = new Dictionary<nint, PdfTag>();
+        var marks = PdfTag.Read(_page);
+        for (var i = 0; i < Native.FPDFPage_CountObjects(_page) && marks.Count > 0; i++)
+        {
+            var item = Native.FPDFPage_GetObject(_page, i);
+            if (Native.FPDFPageObj_GetType(item) == text && marks.TryGetValue(Native.FPDFPageObj_GetMarkedContentID(item), out var tag))
+            {
+                found[item] = tag;
+            }
+        }
+
+        return found;
     }
 
     private static PdfFont FontOf(nint text, int index, Dictionary<(string, int), PdfFont> known)

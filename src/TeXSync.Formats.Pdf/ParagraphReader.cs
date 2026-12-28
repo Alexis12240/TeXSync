@@ -57,6 +57,12 @@ internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Col
     /// <summary>Lo que ocupa cada celda, si se sabe por las rayas; vacío si cada una ocupa la suya.</summary>
     public IReadOnlyList<IReadOnlyList<Span>> Spans { get; init; } = [];
 
+    /// <summary>Si el archivo dice que viene de la página anterior y que sigue en la siguiente.</summary>
+    public (bool Before, bool After) Cut { get; init; }
+
+    /// <summary>Las filas de su encabezado, si lo dice el archivo.</summary>
+    public int? Heading { get; init; }
+
     /// <summary>Lo que ocupa una celda.</summary>
     public Span SpanOf(int row, int column) => Spans.Count == 0 ? Span.One : Spans[row][column];
 
@@ -93,7 +99,7 @@ internal sealed partial record TextPiece(List<Row> Rows, double Left, double Rig
     private static partial Regex Caption { get; }
 
     /// <summary>El pie de una figura o el título de una tabla, que van con ella a donde quepa.</summary>
-    public bool IsCaption => Caption.IsMatch(Rows[0].Text);
+    public bool IsCaption => Rows[0].Tag is { Type: "Caption" } or { Name: "Caption" } || Caption.IsMatch(Rows[0].Text);
 
     /// <summary>El borde derecho de su columna; <see cref="Right"/> es donde acaban sus renglones.</summary>
     public double Edge { get; init; } = Right;
@@ -123,8 +129,46 @@ internal sealed partial record TextPiece(List<Row> Rows, double Left, double Rig
 /// <param name="Pattern">El texto del número, con <c>#</c> en su sitio: <c>(#)</c>.</param>
 internal sealed partial record Marker(int Number, NumberFormat Format, string Pattern)
 {
+    /// <summary>El nivel que dice el archivo; <c>null</c> si hay que deducirlo de su sangría.</summary>
+    public int? Level { get; init; }
+
+    /// <summary>El archivo dice que es el de una lista: lo es aunque no empiece en 1.</summary>
+    public bool IsDeclared { get; init; }
+
     [GeneratedRegex(@"^(\(?)(\d{1,3}|[a-z])([.)])$")]
     private static partial Regex Numbered { get; }
+
+    [GeneratedRegex(@"^(\(?)((?:\d{1,3}\.)*)(\d{1,3}|[a-zA-Z]|[ivxl]+|[IVXL]+)([.):]?)$")]
+    private static partial Regex Label { get; }
+
+    /// <summary>
+    /// El de una etiqueta que el archivo dice que es de una lista, sea la que sea: números romanos, «1.2.» o una viñeta con
+    /// cualquier dibujo.
+    /// </summary>
+    public static Marker? Labelled(string text)
+    {
+        if (Label.Match(text) is not { Success: true } match)
+        {
+            return text.Any(char.IsLetterOrDigit) || text.Length > 2 ? null : new Marker(0, NumberFormat.Bullet, text[0] is >= '\uE000' and <= '\uF8FF' ? "•" : text);
+        }
+
+        var own = match.Groups[3].Value;
+        var pattern = match.Groups[1].Value + match.Groups[2].Value + "#" + match.Groups[4].Value;
+        return own switch
+        {
+            [>= '0' and <= '9', ..] => new Marker(int.Parse(own, CultureInfo.InvariantCulture), NumberFormat.Arabic, pattern),
+            "i" or [_, _, ..] when char.IsLower(own[0]) => new Marker(Roman(own), NumberFormat.LowerRoman, pattern),
+            "I" or [_, _, ..] => new Marker(Roman(own), NumberFormat.UpperRoman, pattern),
+            [>= 'a', ..] => new Marker(own[0] - 'a' + 1, NumberFormat.LowerLetter, pattern),
+            _ => new Marker(own[0] - 'A' + 1, NumberFormat.UpperLetter, pattern),
+        };
+
+        static int Roman(string text)
+        {
+            var values = text.ToLowerInvariant().Select(c => c switch { 'i' => 1, 'v' => 5, 'x' => 10, _ => 50 }).ToList();
+            return values.Select((v, i) => i + 1 < values.Count && values[i + 1] > v ? -v : v).Sum();
+        }
+    }
 
     /// <summary>El marcador que es la primera palabra de un renglón, si va seguida de texto.</summary>
     public static Marker? Of(Row row)
@@ -159,8 +203,9 @@ internal sealed partial record Marker(int Number, NumberFormat Format, string Pa
 /// <summary>Reparte los renglones de una columna en párrafos, tablas y figuras.</summary>
 /// <param name="pitch">Distancia entre renglones de un párrafo, en veces su letra.</param>
 /// <param name="page">La página, con las rayas de sus fórmulas.</param>
+/// <param name="declared">Lo que el archivo dice de su contenido.</param>
 /// <param name="cut">Saca un trozo de la página como figura.</param>
-internal sealed partial class ParagraphReader(double pitch, PageContent page, Func<PdfBox, byte[]?> cut)
+internal sealed partial class ParagraphReader(double pitch, PageContent page, Declared declared, Func<PdfBox, byte[]?> cut)
 {
     public List<Piece> Read(Column column)
     {
@@ -191,17 +236,20 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
                 pieces.AddRange(entries);
                 i += entries.Count;
             }
-            else if (Table(rows, i) is { } table)
+            else if (declared.TitleAt(page, rows, i) is > 0 and var lines)
+            {
+                pieces.Add(new TextPiece(rows.GetRange(i, lines), column.Left, column.Right) { Gap = GapOf(i), Edge = column.Right });
+                i += lines;
+            }
+            else if (Table(UntilTitle(i), i) is { } table)
             {
                 pieces.Add(table.Piece);
                 i = table.End;
             }
             else
             {
-                var isFirst = pieces.TrueForAll(p => p is FigurePiece { IsFormula: false } or TablePiece or TextPiece { IsCaption: true });
-                var gap = isFirst ? -1 : rows[i - 1].Block is null ? Math.Max(0, ((rows[i].Baseline - rows[i - 1].Baseline) / rows[i].Size) - pitch) : 0;
-                var text = new TextPiece([rows[i]], column.Left, RightOf(rows, i, column)) { Marker = Marker.Of(rows[i]), Gap = gap, Edge = column.Right };
-                for (i++; i < rows.Count && rows[i].Block is null && Continues(text, rows[i]) && Table(rows, i) is null; i++)
+                var text = new TextPiece([rows[i]], column.Left, RightOf(rows, i, column)) { Marker = declared.MarkerOf(rows[i], i > 0 ? rows[i - 1] : null), Gap = GapOf(i), Edge = column.Right };
+                for (i++; i < rows.Count && rows[i].Block is null && declared.TitleAt(page, rows, i) == 0 && Continues(text, rows[i]) && Table(UntilTitle(i), i) is null; i++)
                 {
                     text.Rows.Add(rows[i]);
                 }
@@ -219,6 +267,21 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         }
 
         return pieces;
+
+        double GapOf(int at) => pieces.TrueForAll(p => p is FigurePiece { IsFormula: false } or TablePiece or TextPiece { IsCaption: true }) ? -1
+            : rows[at - 1].Block is null ? Math.Max(0, ((rows[at].Baseline - rows[at - 1].Baseline) / rows[at].Size) - pitch) : 0;
+
+        // Un título no es una fila de la tabla que tiene encima.
+        List<Row> UntilTitle(int at)
+        {
+            var end = at + 1;
+            while (end < rows.Count && rows[end].Block is null && declared.TitleAt(page, rows, end) == 0)
+            {
+                end++;
+            }
+
+            return end < rows.Count && rows[end].Block is null ? rows.GetRange(0, end) : rows;
+        }
 
         static (double Top, double Bottom)? SpanOf(Piece piece) => piece switch
         {
@@ -530,9 +593,6 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         }
     }
 
-    [GeneratedRegex(@"^\(([A-Za-z]?[\dIVXLC]*(?:[.\-]?\d+)*[a-z]?)\)$")]
-    private static partial Regex EquationNumber { get; }
-
     /// <summary>Los recuadros de cuatro rayas que ciñen un trozo de fórmula.</summary>
     private List<PdfBox> Frames()
     {
@@ -552,7 +612,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     {
         var words = rows.SelectMany(r => r.Words).ToList();
         string? number = null;
-        if (words.MaxBy(w => w.Right) is { } last && last.Right > column.Right - 3 && EquationNumber.Match(last.Text) is { Success: true } match && words.Where(w => w != last).All(w => w.Right < last.Left - (last.Main.Size * 1.5)))
+        if (words.MaxBy(w => w.Right) is { } last && last.Right > column.Right - 3 && PageReader.EquationNumber.Match(last.Text) is { Success: true } match && words.Where(w => w != last).All(w => w.Right < last.Left - (last.Main.Size * 1.5)))
         {
             number = match.Groups[1].Value;
             words.Remove(last);
@@ -594,7 +654,12 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             return false; // Cada renglón de código es suyo.
         }
 
-        if (Math.Abs(row.Size - last.Size) > last.Size * 0.08 || row.Baseline - last.Baseline > last.Size * ((pitch * 1.25) + 0.1) || (Marker.Of(row) is { } marker && !IsInText(marker)))
+        if (declared.Continues(last, row, text.Right) is { } follows)
+        {
+            return follows;
+        }
+
+        if (Math.Abs(row.Size - last.Size) > last.Size * 0.08 || row.Baseline - last.Baseline > last.Size * ((pitch * 1.25) + 0.1) || (declared.MarkerOf(row, last) is { } marker && !IsInText(marker)))
         {
             return false;
         }
@@ -646,9 +711,14 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     /// <summary>La tabla que empieza en este renglón: varios seguidos con trozos que caen en las mismas columnas.</summary>
     private (TablePiece Piece, int End)? Table(List<Row> rows, int start)
     {
-        if (rows[start].Block is not null || (page.HasCode && rows[start].IsFixed) || rows[start].Cells().Count < 2 || Marker.Of(rows[start]) is not null)
+        if (rows[start].Block is not null || (page.HasCode && rows[start].IsFixed) || rows[start].Cells().Count < 2 || declared.MarkerOf(rows[start], start > 0 ? rows[start - 1] : null) is not null)
         {
             return null;
+        }
+
+        if (rows[start].Tag is { } tag && (tag.Type is "TOCI" or "Caption" || Declared.ItemOf(tag) is not null))
+        {
+            return null; // El archivo dice que es otra cosa.
         }
 
         var columns = new List<(double Left, double Right)>();

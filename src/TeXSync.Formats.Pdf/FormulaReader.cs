@@ -27,17 +27,20 @@ internal sealed partial class FormulaReader
         ["⟹"] = "Longrightarrow", ["⟸"] = "Longleftarrow", ["⊙"] = "odot", ["⋮"] = "vdots", ["⋱"] = "ddots", ["∖"] = "setminus", ["≺"] = "prec", ["≻"] = "succ",
     }.ToFrozenDictionary();
 
-    private static readonly FrozenDictionary<string, string> Operators = new Dictionary<string, string>
+    internal static readonly FrozenDictionary<string, string> Operators = new Dictionary<string, string>
     {
         ["∑"] = "sum", ["∏"] = "prod", ["∐"] = "coprod", ["∫"] = "int", ["∮"] = "oint", ["⋃"] = "bigcup", ["⋂"] = "bigcap",
     }.ToFrozenDictionary();
+
+    /// <summary>Las órdenes de todos los signos que se conocen.</summary>
+    internal static IEnumerable<string> Names => Symbols.Values.Concat(Operators.Values);
 
     private static readonly FrozenDictionary<char, string> Accents = new Dictionary<char, string>
     {
         ['˙'] = "dot", ['\u0307'] = "dot", ['¨'] = "ddot", ['\u0308'] = "ddot", ['ˆ'] = "hat", ['\u0302'] = "hat", ['˜'] = "tilde", ['\u0303'] = "tilde", ['¯'] = "bar", ['ˉ'] = "bar", ['\u0304'] = "bar", ['⃗'] = "vec",
     }.ToFrozenDictionary();
 
-    private static readonly FrozenSet<string> Functions = FrozenSet.ToFrozenSet(["sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "log", "ln", "exp", "lim", "max", "min", "sup", "inf", "det", "arg", "dim", "ker", "gcd"]);
+    internal static readonly FrozenSet<string> Functions = FrozenSet.ToFrozenSet(["sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "log", "ln", "exp", "lim", "max", "min", "sup", "inf", "det", "arg", "dim", "ker", "gcd"]);
 
     [GeneratedRegex("CMEX|MathExtension|Size[1-4]", RegexOptions.IgnoreCase)]
     internal static partial Regex Extension { get; }
@@ -470,6 +473,49 @@ internal sealed partial class FormulaReader
 
     private static bool IsRoman(Atom atom) => atom.Glyph is { } glyph && atom.Text.Length > 0 && atom.Text.All(char.IsLetter) && (atom.Text[0] < 0x250) && !glyph.Font.Italic
         && (glyph.Font.Name.StartsWith("KaTeX_Main", StringComparison.OrdinalIgnoreCase) || !ParagraphReader.MathFont.IsMatch(glyph.Font.Name));
+
+    /// <summary>Un signo en LaTeX, también las letras que Unicode guarda ya cursivas, negritas o huecas; <c>null</c> si no se conoce.</summary>
+    public static string? LatexOf(Rune rune)
+    {
+        var text = rune.ToString();
+        if (rune.Value is >= 0x1D400 and <= 0x1D7FF || (rune.Value is >= 0x2102 and <= 0x2134 && text.Normalize(NormalizationForm.FormKC) != text))
+        {
+            var plain = text.Normalize(NormalizationForm.FormKC);
+            var letter = plain is [>= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9'] ? plain : Symbols.GetValueOrDefault(plain) is { } greek ? $"\\{greek} " : null;
+            return letter is null ? null : rune.Value switch
+            {
+                >= 0x1D400 and <= 0x1D433 or >= 0x1D6A8 and <= 0x1D6E1 or >= 0x1D7CE and <= 0x1D7D7 => $"\\mathbf{{{letter.Trim()}}}",
+                >= 0x1D434 and <= 0x1D467 or >= 0x1D6E2 and <= 0x1D71B or 0x210E => letter,
+                >= 0x1D468 and <= 0x1D49B or >= 0x1D71C and <= 0x1D755 => $"\\boldsymbol{{{letter.Trim()}}}",
+                >= 0x1D49C and <= 0x1D503 or 0x210B or 0x2110 or 0x2112 or 0x211B or 0x212C or 0x2130 or 0x2131 or 0x2133 or 0x212F or 0x210A or 0x2134 => $"\\mathcal{{{letter}}}",
+                >= 0x1D504 and <= 0x1D537 or >= 0x1D56C and <= 0x1D59F or 0x212D or 0x210C or 0x2111 or 0x211C or 0x2128 => $"\\mathfrak{{{letter}}}",
+                >= 0x1D538 and <= 0x1D56B or >= 0x1D7D8 and <= 0x1D7E1 or 0x2102 or 0x210D or 0x2115 or 0x2119 or 0x211A or 0x211D or 0x2124 => $"\\mathbb{{{letter}}}",
+                >= 0x1D5A0 and <= 0x1D66F => $"\\mathsf{{{letter}}}",
+                >= 0x1D670 and <= 0x1D6A3 or >= 0x1D7F6 => $"\\mathtt{{{letter}}}",
+                _ => letter,
+            };
+        }
+
+        return text switch
+        {
+            "−" or "–" => "-",
+            "∗" => "\\ast ",
+            "′" => "'",
+            "″" => "''",
+            "µ" => "\\mu ",
+            "~" => "\\sim ",
+            "&" or "$" or "_" => "\\" + text,
+            "\\" => "\\backslash ",
+            "‖" => "\\| ",
+            "°" => "^{\\circ}",
+            "\u2009" or "\u202F" => "\\,",
+            " " or "\u00A0" => "\\ ",
+            "\u2061" or "\u2062" or "\u2063" or "\u2064" or "\u200B" or "\u200A" => string.Empty, // Se leen, pero no se ven.
+            [>= '!' and <= '~'] when !Symbols.ContainsKey(text) => text,
+            [>= 'À' and <= 'ɏ'] => $"\\text{{{text}}}",
+            _ => (Symbols.GetValueOrDefault(text) ?? Operators.GetValueOrDefault(text)) is { } name ? char.IsLetter(name[0]) ? $"\\{name} " : $"\\{name}" : null,
+        };
+    }
 
     /// <summary>Un símbolo en LaTeX.</summary>
     private string Symbol(Atom atom)

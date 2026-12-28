@@ -14,6 +14,7 @@ internal sealed partial class DocumentBuilder
     private readonly PdfFile _file;
     private readonly IReadOnlyList<PageContent> _pages;
     private readonly DocumentKind _kind;
+    private readonly Declared _declared;
 
     /// <summary>La página de la parte que se está leyendo: las verticales y las apaisadas de un PDF tienen cada una la suya.</summary>
     private PageSetup _page;
@@ -69,9 +70,9 @@ internal sealed partial class DocumentBuilder
     private bool _leavesWidows;
     private int _openAt;
 
-    public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind, PdfFonts? fonts = null)
+    public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind, Declared declared, PdfFonts? fonts = null)
     {
-        (_file, _pages, _kind, _parts) = (file, pages, kind, PartsOf(pages, kind));
+        (_file, _pages, _kind, _declared, _parts) = (file, pages, kind, declared, PartsOf(pages, kind));
         var letters = pages.SelectMany(p => p.Texts).SelectMany(r => r.Words).SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
         _fonts = new FontMatcher(fonts, letters);
         var usual = Most(letters.Select(g => Math.Round(g.Size * 2) / 2), 11);
@@ -273,12 +274,12 @@ internal sealed partial class DocumentBuilder
             Right: _kind == DocumentKind.Article ? g.First().Width - SetupOf(g.First()).Margins.Right.Points : g.Select(p => p.Rows.Max(r => r.Right)).Order().ElementAt(g.Count() * 4 / 5)));
         var pages = _pages.Select((page, i) => (Number: i + 1, page.IsPicture, Page: page, Pieces: PageReader.Columns(page.Rows,
                 LeftOf(page, edges.GetValueOrDefault(_parts[page]).Left - ShiftOf(page)), RightOf(page, edges.GetValueOrDefault(_parts[page]).Right - ShiftOf(page)), page.HasCode)
-            .SelectMany((column, at) => new ParagraphReader(_pitch, page, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
+            .SelectMany((column, at) => new ParagraphReader(_pitch, page, _declared, box => _file.Extract(i + 1, box)).Read(column).Select(p => p with { Column = at, Lane = _kind == DocumentKind.Article ? column.Lane : null })).ToList())).ToList();
         foreach (var (i, page) in _pages.Index())
         {
             foreach (var box in page.Rows.Select(r => r.Block).OfType<BoxPiece>())
             {
-                _readers[box.Panel] = new ParagraphReader(_pitch, page, cut => _file.Extract(i + 1, cut)).Read;
+                _readers[box.Panel] = new ParagraphReader(_pitch, page, _declared, cut => _file.Extract(i + 1, cut)).Read;
             }
         }
 
@@ -286,7 +287,7 @@ internal sealed partial class DocumentBuilder
         _gap = Common(gaps, 0.3) ?? gaps.DefaultIfEmpty(0).Min();
         FindPanels(pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (p.Page, t))));
         MeasureSpace(pages.SelectMany(p => p.Pieces).OfType<TextPiece>());
-        FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number)))]);
+        FindHeadings([.. pages.SelectMany(p => p.Pieces.OfType<TextPiece>().Select(t => (t, p.Number, _declared.LevelOf(p.Page, t))))]);
         var isBlank = false; // La página anterior no tiene nada.
         var room = 0d; // Lo que quedó en blanco al final de la página anterior.
         for (var i = 0; i < pages.Count; i++)
@@ -341,7 +342,9 @@ internal sealed partial class DocumentBuilder
             var from = _blocks.Count;
             Fit(pieces);
             _isTop = true;
+            _table = _table is { } cut && !IsLast(cut) ? cut with { Cut = default } : _table;
             _pageTop = _kind == DocumentKind.Article ? _page.Margins.Top.Points : null;
+            bool IsLast(TablePiece table) => i > 0 && pages[i - 1].Pieces is [.., TablePiece end] && end.Box == table.Box;
             Piece? previous = null;
             foreach (var piece in pieces)
             {
@@ -542,11 +545,26 @@ internal sealed partial class DocumentBuilder
     /// Da su estilo a cada título. El nivel sale del tamaño de letra y, entre los del mismo tamaño, de su número (2.1): un
     /// «1» en letra pequeña dentro de un capítulo no es un capítulo.
     /// </summary>
-    private void FindHeadings(List<(TextPiece Piece, int Page)> pieces)
+    private void FindHeadings(List<(TextPiece Piece, int Page, int? Level)> pieces)
     {
+        // Lo que el archivo dice que es un título manda; de lo demás solo lo es lo que se ve igual que uno de ellos.
+        // Un mismo título puede estar también en una frase de su página: el de verdad es el que más destaca.
+        var told = pieces.Where(p => p.Level is not null).ToList();
+        var twins = _declared.HasTitles ? [] : told.GroupBy(p => (p.Page, p.Level, Declared.KeyOf(p.Piece.Text))).Where(g => g.Count() > 1)
+            .SelectMany(g => g.OrderByDescending(p => p.Piece.Size + (p.Piece.IsBold ? 1 : 0)).Skip(1)).Select(p => p.Piece).ToHashSet<TextPiece>(ReferenceEqualityComparer.Instance);
+        told.RemoveAll(p => twins.Contains(p.Piece));
+        pieces.RemoveAll(p => twins.Contains(p.Piece));
+        var looks = told.Select(p => (Math.Round(p.Piece.Size, 1), p.Piece.IsBold, LookOf(p.Piece).Color)).ToHashSet();
+        bool IsKnown((TextPiece Piece, int Page, int? Level) p) => p.Level is not null
+            || (!_declared.HasTitles && IsHeading(p.Piece) && (!_declared.HasOutline || told.Count < 3 || (p.Piece.Text.Length > 3 && looks.Contains((Math.Round(p.Piece.Size, 1), p.Piece.IsBold, LookOf(p.Piece).Color)))));
+
         // El título del documento es lo más grande de la primera página: va centrado o es el único de su tamaño.
-        var headings = pieces.Where(p => IsHeading(p.Piece)).ToList();
-        if (_kind == DocumentKind.Article && headings.Where(p => p.Page == 1).Select(p => p.Piece).MaxBy(p => p.Size) is { } title && DepthOf(title) == 0
+        var headings = pieces.Where(p => p.Level is not null || IsHeading(p.Piece)).ToList();
+        if (told.Find(p => p.Level == 0).Piece is { } named)
+        {
+            _titles[named] = "Title";
+        }
+        else if (_kind == DocumentKind.Article && headings.Where(p => p.Page == 1).Select(p => p.Piece).MaxBy(p => p.Size) is { } title && DepthOf(title) == 0 && !told.Exists(p => p.Piece == title)
             && (title.IsCentered || (headings.Count(p => p.Piece.Size > title.Size * (1 - Tolerance)) == 1 && headings.Count > 1)))
         {
             _titles[title] = "Title";
@@ -557,6 +575,7 @@ internal sealed partial class DocumentBuilder
             headings.RemoveAll(p => front.Contains(p.Piece));
         }
 
+        headings.RemoveAll(p => _titles.ContainsKey(p.Piece) || !IsKnown(p));
         var sizes = new List<List<TextPiece>>();
         foreach (var piece in headings.Select(h => h.Piece).OrderByDescending(p => p.Size))
         {
@@ -578,6 +597,11 @@ internal sealed partial class DocumentBuilder
             }
 
             level += depths.Count;
+        }
+
+        if (told.Count > 0)
+        {
+            Level(headings);
         }
 
         // El aspecto de un estilo es el de la mayoría de sus títulos.
@@ -602,6 +626,17 @@ internal sealed partial class DocumentBuilder
                 SpaceBefore = 0,
                 KeepWithNext = style.Key != "Title",
             };
+        }
+
+        // El nivel que dice el archivo; los que se ven igual que uno de ellos llevan el suyo.
+        void Level(List<(TextPiece Piece, int Page, int? Level)> all)
+        {
+            var known = all.Where(p => p.Level is > 0).ToList();
+            foreach (var (piece, _, own) in all)
+            {
+                var like = known.Where(p => Math.Abs(p.Piece.Size - piece.Size) < 0.1 && p.Piece.IsBold == piece.IsBold).GroupBy(p => p.Level).MaxBy(g => g.Count())?.Key;
+                _titles[piece] = own == 0 ? "Title" : (own ?? like) is { } told ? $"Heading{Math.Clamp(told, 1, 6)}" : _titles[piece];
+            }
         }
 
         static PdfGlyph LookOf(TextPiece piece) => piece.Rows[0].Words[^1].Main;
@@ -732,9 +767,12 @@ internal sealed partial class DocumentBuilder
                 var read = TableOf(table);
                 var heading = Math.Max(1, read.Rows.TakeWhile(r => r.RepeatHeader).Count());
                 var (last, isFirst) = (_table, _isTop && _blocks.Count > 0 && _blocks[^1] is Table);
+
+                // Solo sigue en la página siguiente, no en otra de la suya.
+                last = last is not null && last.Box.Bottom < table.Box.Top && last.Cut.After ? last with { Cut = default } : last;
                 _table = table;
                 if (isFirst && _blocks[^1] is Table before && before.Grid.Length == read.Grid.Length
-                    && (before.Rows.Take(heading).Select(r => r.PlainText).SequenceEqual(read.Rows.Take(heading).Select(r => r.PlainText)) is var repeats && repeats || Follows(last, table)))
+                    && (((last is { Cut.After: true } && table is { Cut.Before: true, Heading: not null }) || before.Rows.Take(heading).Select(r => r.PlainText).SequenceEqual(read.Rows.Take(heading).Select(r => r.PlainText))) is var repeats && repeats || Follows(last, table)))
                 {
                     // El aire de la tabla es el de su primera página; si aquí se ve otro, lo llevan sus celdas.
                     read = read.Margins == before.Margins ? read : read with { Rows = [.. read.Rows.Select(r => r with { Cells = [.. r.Cells.Select(c => c with { Margins = read.Margins })] })] };
@@ -771,8 +809,8 @@ internal sealed partial class DocumentBuilder
         static double? Indent(double points) => Math.Abs(points) < 2 ? null : Math.Round(points);
     }
 
-    /// <summary>¿Sigue una tabla a la de la página anterior? Tiene sus rayas verticales en los mismos sitios.</summary>
-    private static bool Follows(TablePiece? before, TablePiece table) => before is { Spans.Count: > 0 } && table.Spans.Count > 0
+    /// <summary>¿Sigue una tabla a la de la página anterior? Lo dice el archivo o tiene sus rayas verticales en los mismos sitios.</summary>
+    private static bool Follows(TablePiece? before, TablePiece table) => (before is { Cut.After: true } && table.Cut.Before) || before is { Spans.Count: > 0 } && table.Spans.Count > 0
         && before.Columns.Zip(table.Columns).All(c => Math.Abs(c.First.Left - c.Second.Left) < 2 && Math.Abs(c.First.Right - c.Second.Right) < 2);
 
     /// <summary>El aviso de una tabla que sigue en otra página.</summary>
@@ -1002,7 +1040,7 @@ internal sealed partial class DocumentBuilder
     private ListItem? ItemOf(Marker marker, TextPiece text)
     {
         var left = text.Rows[0].Left;
-        var level = _list == 0 ? 0 : _levels.FindIndex(l => Math.Abs(l.Left - left) < text.Size * 0.6);
+        var level = _list == 0 ? 0 : marker.Level is { } told ? Math.Min(told, _levels.Count) : _levels.FindIndex(l => Math.Abs(l.Left - left) < text.Size * 0.6);
 
         // En otra columna o página la misma sangría queda en otro sitio.
         if (level < 0 && text.Gap < 0)
@@ -1020,7 +1058,13 @@ internal sealed partial class DocumentBuilder
         var changes = isKnown && (Look(level).Format != marker.Format || (marker.Number > 0 && Look(level).Text != TextOf(marker, level)));
         if (marker.Number > 0 && marker.Number != (isKnown && !changes ? _levels[level].Last + 1 : 1))
         {
-            return null;
+            if (!marker.IsDeclared)
+            {
+                return null;
+            }
+
+            changes = isKnown;
+            (_list, level) = level == 0 ? (0, 0) : (_list, level);
         }
 
         if (_list == 0 || (changes && level == 0))
@@ -1035,7 +1079,7 @@ internal sealed partial class DocumentBuilder
         if (!isKnown || changes)
         {
             var definition = _lists[_list];
-            var own = marker.Number > 0 ? new ListLevel(marker.Format, TextOf(marker, level)) : definition.Level(level)!;
+            var own = marker.Number > 0 ? new ListLevel(marker.Format, TextOf(marker, level), Math.Max(marker.Number, 1)) : definition.Level(level)!;
             var step = 22 * Math.Min(_scale * _size / 11, 1.2);
             var words = text.Rows[0].Words;
             own = _kind == DocumentKind.Article && (text.Column == 0 || text.Lane is not null)
@@ -1089,7 +1133,7 @@ internal sealed partial class DocumentBuilder
 
         // El encabezado es la primera fila, o las que ocupe si alguna de sus celdas baja más.
         var heading = Enumerable.Range(0, table.Columns.Count).Max(c => table.SpanOf(0, c).Rows);
-        heading = isRuled && table.Rows.Count > Math.Max(2, heading) && heading <= 3 && table.Lines[heading] is not null ? heading : 0;
+        heading = table.Heading ?? (isRuled && table.Rows.Count > Math.Max(2, heading) && heading <= 3 && table.Lines[heading] is not null ? heading : 0);
         var edges = new List<double> { table.Columns[0].Left - (isRuled ? 0 : 6) };
         edges.AddRange(table.Columns.Zip(table.Columns.Skip(1), (a, b) => (a.Right + b.Left) / 2));
         edges.Add(table.Columns[^1].Right + (isRuled ? 0 : 6));
@@ -1466,6 +1510,15 @@ internal sealed partial class DocumentBuilder
 
                 foreach (var (at, letter) in word.Letters.Index())
                 {
+                    if (letter.Latex is { } latex)
+                    {
+                        text.Append(space && text.Length + line.Count > 0 ? " " : string.Empty);
+                        Flush();
+                        line.Add(new Equation(latex) { Color = letter.Glyph.Color == _color ? null : letter.Glyph.Color });
+                        space = false;
+                        continue;
+                    }
+
                     // TeX escribe el grado con el círculo pequeño de las matemáticas, subido.
                     var glyph = letter.Glyph;
                     if (glyph.Text is "◦" or "∘" && glyph.Size < row.Size * 0.85 && row.Baseline - glyph.Baseline > row.Size * 0.08)

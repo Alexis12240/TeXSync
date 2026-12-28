@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using TeXSync.Model;
 using TeXSync.Pdfium;
 
@@ -8,6 +9,9 @@ namespace TeXSync.Formats.Pdf;
 /// <param name="IsUnderlined">Un vínculo con una raya debajo, como los de Word.</param>
 internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Back = null, bool IsUnderlined = false)
 {
+    /// <summary>La fórmula que hay en su sitio, si es una y no una letra (<see cref="DeclaredFormulas"/>).</summary>
+    public string? Latex { get; init; }
+
     /// <summary>Lleva una raya encima, como la de una media: «x̄».</summary>
     public bool IsOverlined { get; init; }
 }
@@ -111,6 +115,10 @@ internal sealed class Row
 
     public string Text => string.Join(' ', Words.Select(w => w.Text));
 
+    /// <summary>La etiqueta del párrafo o el título que es, la de casi todas sus letras; <c>null</c> si el archivo no la lleva.</summary>
+    public PdfTag? Tag => field ??= Words.SelectMany(w => w.Letters).Any(l => l.Glyph.Tag is not null)
+        ? Words.SelectMany(w => w.Letters).GroupBy(l => Declared.BlockOf(l.Glyph.Tag)).MaxBy(g => g.Count())!.Key : null;
+
     /// <summary>Trozos separados por un hueco mayor que un espacio, como las celdas de una tabla.</summary>
     /// <param name="gap">El hueco, en veces la letra.</param>
     public List<List<Word>> Cells(double gap = 1.08)
@@ -205,7 +213,7 @@ internal sealed record PageContent(double Width, double Height, List<Row> Rows, 
 }
 
 /// <summary>Junta las letras de una página en palabras y renglones, y separa sus figuras.</summary>
-internal static class PageReader
+internal static partial class PageReader
 {
     public static PageContent Read(PdfFile file, int number, PdfPage page)
     {
@@ -230,16 +238,22 @@ internal static class PageReader
         var bands = PanelFinder.Stack([.. shapes.Where(o => o.Fill is not null && !frames.Contains(o)).Select(o => (o.Box, o.Fill!))]);
         var labels = Labels(bands, glyphs);
         var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
+        var formulas = DeclaredFormulas.Collapse(glyphs, rules);
         AddBullets(glyphs, shapes);
         var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), labels)
             .Select(g => new Letter(g, links.FirstOrDefault(l => l.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Target,
-                labels.LastOrDefault(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color) { IsOverlined = rules.Exists(r => IsOver(r.Box, g)) }))
+                labels.LastOrDefault(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))).Color) 
+                {
+                    IsOverlined = rules.Exists(r => IsOver(r.Box, g)),
+                    Latex = g.Text == DeclaredFormulas.Mark && g.Tag is { } tag ? formulas.GetValueOrDefault(tag) : null,
+                }))
             // La raya se corta en las letras que bajan, como la «g»: cuenta la palabra entera.
             .Select(w => w.Letters.Any(l => l.Link is not null && rules.Exists(r => IsUnder(r.Box, l.Glyph))) ? new Word([.. w.Letters.Select(l => l with { IsUnderlined = true })]) : w).ToList();
-        var tables = TableFinder.Find(page, [.. rules, .. frames.SelectMany(SidesOf)], fills, words);
+        List<Rule> drawn = [.. rules, .. frames.SelectMany(SidesOf)];
+        var tables = DeclaredTables.Correct(page, TableFinder.Find(page, drawn, fills, words), drawn, fills, words);
         var panels = PanelFinder.Find(page, [.. bands.Except(labels)], frames, rules, [.. tables.Select(t => t.Box), .. figures.Select(f => f.Box)]);
         words.RemoveAll(w => tables.Exists(t => t.Box.Contains((w.Left + w.Right) / 2, w.Main.Baseline)));
-        var rows = Rows(words);
+        var rows = Displayed(Rows(words));
         return new PageContent(page.Width, page.Height,
             [
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
@@ -253,6 +267,37 @@ internal static class PageReader
         // Una raya suelta: ni de una tabla, ni el borde de un recuadro, ni el subrayado de un renglón.
         bool IsLoose(PdfBox rule) => rule.Height < TableFinder.Thin && rule.Width > 6 && !tables.Exists(t => t.Box.Touches(rule, 2)) && !fills.Exists(f => f.Box.Touches(rule, 1)) && !panels.Exists(p => p.Line is not null && p.Box.Touches(rule, 1))
             && !rows.Exists(r => rule.Top - r.Baseline is > -1 and < 3.5 && rule.Left > r.Left - 2 && rule.Right < r.Right + 2 && r.Cells(3).Count == 1); // La de un encabezado pasa por el hueco de en medio.
+    }
+
+    [GeneratedRegex(@"^\(([A-Za-z]?[\dIVXLC]*(?:[.\-]?\d+)*[a-z]?)\)$")]
+    internal static partial Regex EquationNumber { get; }
+
+    /// <summary>Saca a su propio renglón las fórmulas que van solas y centradas, con el número que lleven al margen.</summary>
+    private static List<Row> Displayed(List<Row> rows)
+    {
+        if (!rows.Exists(r => r.Words[0].Letters[0].Latex is not null))
+        {
+            return rows;
+        }
+
+        var (left, right) = (rows.Min(r => r.Left), rows.Max(r => r.Right));
+        return rows.ConvertAll(row =>
+        {
+            if (row.Words is not [{ Letters: [{ Latex: { } latex, Glyph: var glyph }] } formula, ..] || row.Words.Count > 2 || rows.Exists(r => r != row && r.Tag is not null && r.Tag == row.Tag))
+            {
+                return row;
+            }
+
+            var number = row.Words.Count > 1 ? EquationNumber.Match(row.Words[1].Text) : null;
+            var isCentered = Math.Abs(formula.Left - left - (right - formula.Right)) < Math.Max(12, glyph.Size * 1.5) || number is not null;
+            if (number is { Success: false } || !isCentered || formula.Left < left + glyph.Size)
+            {
+                return row;
+            }
+
+            var box = new PdfBox(formula.Left, glyph.Ink!.Value.Top, formula.Right, glyph.Ink.Value.Bottom);
+            return new Row(box, new EquationPiece(latex, number?.Groups[1].Value, box));
+        });
     }
 
     /// <summary>
