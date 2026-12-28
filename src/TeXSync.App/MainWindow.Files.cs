@@ -348,7 +348,7 @@ public sealed partial class MainWindow
     // Recuperación.
 
     /// <summary>Escribe la copia de recuperación si hay cambios sin guardar; si no hay, la borra.</summary>
-    private void WriteRecovery()
+    internal void WriteRecovery()
     {
         if (!Edited)
         {
@@ -581,6 +581,17 @@ public sealed partial class MainWindow
         {
             var kept = Directory.Exists(UnopenedFolder) ? Directory.EnumerateFiles(UnopenedFolder).MaxBy(File.GetLastWriteTimeUtc) : null;
             ShowInFolder(kept ?? Path.Combine(RecoveryFolder, "copia"));
+        }
+    }
+
+    /// <summary>Algo falló y se sigue: se dice sin tapar lo que se estaba haciendo.</summary>
+    internal void SayFault()
+    {
+        const string Text = "Algo falló y no se completó. Tu documento sigue abierto; guárdalo con Ctrl+S.";
+        Status.Text = HasContent ? Text : "Algo falló y no se completó.";
+        if (HasContent && !Banner.IsVisible)
+        {
+            ShowBanner("\ue000", "Algo falló y no se completó. ", "Tu documento sigue abierto. Guárdalo y, si algo se ve mal, vuelve a abrir TeXSync.", "Entendido", () => Banner.IsVisible = false);
         }
     }
 

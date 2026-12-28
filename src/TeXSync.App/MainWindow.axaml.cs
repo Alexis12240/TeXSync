@@ -184,7 +184,11 @@ public sealed partial class MainWindow : Window
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(() => _ = SaveAsAsync()) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.P, KeyModifiers.Control), Command = new Command(Print) });
         SyncRibbon();
+        IsBuilt = true;
     }
+
+    /// <summary>Ya tiene la cinta y lo demás; antes, solo la animación de abrir.</summary>
+    internal bool IsBuilt { get; private set; }
 
     private static string Points(double size) => size.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
 

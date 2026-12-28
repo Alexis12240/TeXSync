@@ -19,6 +19,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             FrameLog.Moment("Avalonia lista");
+            Faults.Watch(desktop);
             Settings.Load();
             TexSettings.Start();
             AppTheme.Follow(this);
