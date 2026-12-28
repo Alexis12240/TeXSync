@@ -559,7 +559,10 @@ internal sealed partial class DocumentBuilder
             .SelectMany(g => g.OrderByDescending(p => p.Piece.Size + (p.Piece.IsBold ? 1 : 0)).Skip(1)).Select(p => p.Piece).ToHashSet<TextPiece>(ReferenceEqualityComparer.Instance);
         told.RemoveAll(p => twins.Contains(p.Piece));
         pieces.RemoveAll(p => twins.Contains(p.Piece));
-        var looks = told.Select(p => (Math.Round(p.Piece.Size, 1), p.Piece.IsBold, LookOf(p.Piece).Color)).ToHashSet();
+
+        // Muchos marcadores solo llevan los capítulos: un apartado con su número (2.1) también es un título.
+        bool IsNumbered(TextPiece piece) => DepthOf(piece) > 1 && IsHeading(piece);
+        var looks = told.Select(p => p.Piece).Concat(told.Count < 3 ? [] : pieces.Select(p => p.Piece).Where(IsNumbered)).Select(p => (Math.Round(p.Size, 1), p.IsBold, LookOf(p).Color)).ToHashSet();
         bool IsKnown((TextPiece Piece, int Page, int? Level) p) => p.Level is not null
             || (!_declared.HasTitles && IsHeading(p.Piece) && (!_declared.HasOutline || told.Count < 3 || (p.Piece.Text.Length > 3 && looks.Contains((Math.Round(p.Piece.Size, 1), p.Piece.IsBold, LookOf(p.Piece).Color)))));
 
@@ -636,6 +639,9 @@ internal sealed partial class DocumentBuilder
         // El nivel que dice el archivo; los que se ven igual que uno de ellos llevan el suyo.
         void Level(List<(TextPiece Piece, int Page, int? Level)> all)
         {
+            // Los que no están entre sus marcadores, por su número, contando desde el de los que sí.
+            var first = all.Where(p => p.Level is > 0 && DepthOf(p.Piece) > 0).GroupBy(p => p.Level!.Value - DepthOf(p.Piece)).MaxBy(g => g.Count())?.Key ?? 0;
+            all = all.ConvertAll(p => p.Level is null && DepthOf(p.Piece) > 1 ? p with { Level = Math.Max(1, DepthOf(p.Piece) + first) } : p);
             var known = all.Where(p => p.Level is > 0).ToList();
             foreach (var (piece, _, own) in all)
             {
