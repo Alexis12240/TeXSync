@@ -59,7 +59,12 @@ public static partial class Fields
                     old.RemoveAt(0);
                 }
 
-                var entries = code.Name == FieldCode.Index ? IndexEntries(document, code, field, old, pageOf) : Entries(document.Styles, index, code, field, old, pageOf);
+                var entries = code.Name == FieldCode.Index ? IndexEntries(document, code, field, old, pageOf) : Entries(document, index, code, field, old, pageOf);
+                if (entries.Count > 0 && old.Count > 0 && old[^1] is Paragraph { Section: { } section } && entries[^1] is Paragraph { Section: null } last)
+                {
+                    entries[^1] = last with { Section = section }; // La sección que acababa en el índice sigue acabando en él.
+                }
+
                 changed |= entries.Count != old.Count || entries.Where((e, i) => !ReferenceEquals(e, old[i])).Any();
                 blocks.AddRange(entries);
                 moved.Add((b, end, start));
@@ -236,9 +241,9 @@ public static partial class Fields
     // ---------------------------------------------------------------- Índice
 
     /// <summary>Entradas del índice que pide el campo; las que siguen igual son los mismos objetos de antes.</summary>
-    private static List<Block> Entries(StyleSheet styles, ReferenceIndex index, FieldCode code, string field, List<Block> old, Func<int, string?>? pageOf)
+    private static List<Block> Entries(Document document, ReferenceIndex index, FieldCode code, string field, List<Block> old, Func<int, string?>? pageOf)
     {
-        var entries = new List<Block>();
+        var (entries, styles) = (new List<Block>(), document.Styles);
         var sequence = code.Value('c');
         var deepest = code.Value('o')?.Split('-') is [.., var last] && int.TryParse(last, NumberStyles.Integer, CultureInfo.InvariantCulture, out var levels) ? levels : sequence is null ? 3 : 0;
         var source = sequence is null ? index.Headings : index.Captions.GetValueOrDefault(sequence) ?? [];
@@ -255,34 +260,41 @@ public static partial class Fields
             var page = PageText(block, pageOf) ?? previous?.Inlines.LastOrDefault()?.PlainText ?? string.Empty;
             var depth = Math.Min(level, 9).ToString(CultureInfo.InvariantCulture);
             var style = sequence is null ? BuiltIn(styles, "toc " + depth, "TOC" + depth) : BuiltIn(styles, "table of figures", "TableofFigures");
-            var entry = Entry(style, caption: sequence is not null, field, mark, number, heading, page);
+
+            // En LaTeX el número tiene su hueco, salvo que el documento diga cómo es la entrada y no se lo dé: va entera, como en Word.
+            var whole = !document.LiveFields || (styles.Paragraphs.GetValueOrDefault(style)?.Tabs is { IsEmpty: false } stops && stops.All(t => t.Alignment == TabAlignment.Right));
+            var separator = whole && (source[h].Joined || document.LiveFields) ? " " : "\t";
+            var entry = Entry(style, caption: sequence is not null, asLatex: !whole, field, mark, number, separator, heading, page);
             entries.Add(previous is not null && previous.Fingerprint == entry.Fingerprint ? previous : entry);
         }
 
         return entries;
     }
 
-    private static Paragraph Entry(string style, bool caption, string field, string mark, string? number, Paragraph heading, string page)
+    /// <summary>Una entrada, que lleva a su sitio sin verse como un vínculo.</summary>
+    /// <param name="asLatex">Como en LaTeX: el número sin punto final y, de una leyenda, sin su palabra. Word pone la leyenda entera.</param>
+    /// <param name="separator">Lo que va entre el número y el título: en Word, lo mismo que en el título.</param>
+    private static Paragraph Entry(string style, bool caption, bool asLatex, string field, string mark, string? number, string separator, Paragraph heading, string page)
     {
-        var link = new Wrapper(Wrapper.Link) { Target = "#" + mark };
+        var link = new Wrapper(Wrapper.Link) { Target = "#" + mark, IsPlain = true };
         var inlines = ImmutableArray.CreateBuilder<Inline>();
         void Add(Inline inline) => inlines.Add(inline with { Wrapper = link });
-        if (!string.IsNullOrEmpty(number))
+        if (!string.IsNullOrEmpty(number) && (asLatex || !caption))
         {
-            Add(new TextRun(number.TrimEnd('.')));
-            Add(new TextRun("\t"));
+            Add(new TextRun(asLatex ? number.TrimEnd('.') : number));
+            Add(new TextRun(separator));
         }
 
-        var afterNumber = !caption; // De una leyenda, lo que sigue a «Figura 1: ».
+        var afterNumber = !caption || !asLatex; // De una leyenda, lo que sigue a «Figura 1: ».
         for (var i = 0; i < heading.Inlines.Length; i++)
         {
             var inline = heading.Inlines[i];
             if (!afterNumber)
             {
                 afterNumber = FieldCode.Parse(inline.Field)?.Name == "SEQ";
-                if (afterNumber && heading.Inlines.Skip(i + 1).FirstOrDefault(x => x is not Bookmark) is { } separator and (PreservedInline or TextRun { Text.Length: <= 2 }))
+                if (afterNumber && heading.Inlines.Skip(i + 1).FirstOrDefault(x => x is not Bookmark) is { } after and (PreservedInline or TextRun { Text.Length: <= 2 }))
                 {
-                    i = heading.Inlines.IndexOf(separator, i + 1);
+                    i = heading.Inlines.IndexOf(after, i + 1);
                 }
 
                 continue;

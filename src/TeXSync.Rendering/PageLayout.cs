@@ -3136,6 +3136,7 @@ internal sealed partial class PageLayout
         private void AddLine(
             List<Chunk> chunks, TextLine line, int offset, double left, ImmutableArray<(int Position, int Length)> objects, double? label = null, int? length = null, Primitive? extra = null, double? box = null)
         {
+            var edge = left;
             if (RightToLeft)
             {
                 left = Mirror(line, left, box);
@@ -3188,8 +3189,10 @@ internal sealed partial class PageLayout
 
             if (label is { } at && _label is { } mark)
             {
+                // En un párrafo centrado o a la derecha, el número va con su texto y no en el margen.
                 var layout = mark.Layout;
-                var place = RightToLeft ? width - LabelLeft(at) - layout.WidthIncludingTrailingWhitespace : LabelLeft(_tight ? Math.Min(at, _left) + line.Start : at);
+                var beside = alignment is ParagraphAlignment.Center or ParagraphAlignment.Right ? left - edge + line.Start : 0;
+                var place = RightToLeft ? width - LabelLeft(at) - layout.WidthIncludingTrailingWhitespace : LabelLeft(_tight ? Math.Min(at, _left) + line.Start : at + beside);
                 items.Add(new LabelPrimitive(new Rect(place, line.Baseline - layout.Baseline, layout.WidthIncludingTrailingWhitespace, layout.Height), layout));
             }
 
