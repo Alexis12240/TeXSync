@@ -566,13 +566,13 @@ internal sealed partial class DocumentBuilder
         bool IsKnown((TextPiece Piece, int Page, int? Level) p) => p.Level is not null
             || (!_declared.HasTitles && IsHeading(p.Piece) && (!_declared.HasOutline || told.Count < 3 || (p.Piece.Text.Length > 3 && looks.Contains((Math.Round(p.Piece.Size, 1), p.Piece.IsBold, LookOf(p.Piece).Color)))));
 
-        // El título del documento es lo más grande de la primera página: va centrado o es el único de su tamaño.
+        // El título del documento es lo más grande de la primera página: va centrado o es el único de su tamaño. Va antes que los que dice el archivo.
         var headings = pieces.Where(p => p.Level is not null || IsHeading(p.Piece)).ToList();
         if (told.Find(p => p.Level == 0).Piece is { } named)
         {
             _titles[named] = "Title";
         }
-        else if (_kind == DocumentKind.Article && headings.Where(p => p.Page == 1).Select(p => p.Piece).MaxBy(p => p.Size) is { } title && DepthOf(title) == 0 && !told.Exists(p => p.Piece == title)
+        else if (_kind == DocumentKind.Article && headings.Where(p => p.Page == 1).Select(p => p.Piece).MaxBy(p => p.Size) is { } title && DepthOf(title) == 0 && (told.Count == 0 || pieces.FindIndex(p => p.Piece == title) < pieces.FindIndex(p => p.Level is not null))
             && (title.IsCentered || (headings.Count(p => p.Piece.Size > title.Size * (1 - Tolerance)) == 1 && headings.Count > 1)))
         {
             _titles[title] = "Title";

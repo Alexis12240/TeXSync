@@ -1,6 +1,6 @@
 # ADR-0034: Abrir un PDF como documento
 
-- **Estado:** Vigente. Amplía la [ADR-0028](ADR-0028-figuras-en-pdf-con-pdfium.md) y la [ADR-0030](ADR-0030-exportar-a-pdf-e-imprimir.md).
+- **Estado:** Vigente. Amplía la [ADR-0028](ADR-0028-figuras-en-pdf-con-pdfium.md) y la [ADR-0030](ADR-0030-exportar-a-pdf-e-imprimir.md). Lo que el propio archivo declara, si es de fiar, manda sobre lo que aquí se deduce ([ADR-0045](ADR-0045-lo-que-el-pdf-declara.md)).
 - **Fecha:** 2026-12-22
 
 ## Contexto
