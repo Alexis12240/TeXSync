@@ -124,8 +124,8 @@ internal sealed class FilesPanel : UserControl
     private IReadOnlyList<FileEntry> _entries = [];
     private string? _picked;
 
-    /// <summary>La última fila donde se hizo clic.</summary>
-    private (Button Row, FileEntry Entry)? _clicked;
+    /// <summary>El archivo donde cayó el primer clic: si llega el segundo, es el que se abre.</summary>
+    private FileEntry? _pressed;
     private bool _owned;
 
     public FilesPanel()
@@ -145,11 +145,21 @@ internal sealed class FilesPanel : UserControl
         AddHandler(PointerPressedEvent, (_, e) =>
         {
             pressing = true;
-            // El primer clic saca la ficha, que puede tapar la fila o moverla: el segundo cae en otra cosa, y sigue siendo de la fila.
-            if (e.ClickCount == 2 && _clicked is var (row, entry) && KeyOf(entry) == _picked && e.Source is Visual at && at != row && !row.IsVisualAncestorOf(at))
+            if (!e.Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            // Cuenta dónde se pulsó, no dónde se soltó ni dónde cae el segundo clic: entre medias la lista puede rehacerse o moverse, y la
+            // ficha del primer clic puede tapar la fila. Con DoubleTapped o el clic del botón, los dos se perdían.
+            if (e.ClickCount % 2 != 0)
+            {
+                _pressed = (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true)?.DataContext is FileEntry { Kind: not FileKind.Folder } entry ? entry : null;
+            }
+            else if (_pressed is { } twice)
             {
                 e.Handled = true;
-                Opened?.Invoke(entry);
+                Opened?.Invoke(twice);
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(this, true);
@@ -243,11 +253,9 @@ internal sealed class FilesPanel : UserControl
         AutomationProperties.SetHelpText(row, "Intro lo abre");
         row.Click += (_, _) =>
         {
-            _clicked = (row, entry);
             Pick(entry);
             Dispatcher.UIThread.Post(() => row.BringIntoView(), DispatcherPriority.Background);
         };
-        row.DoubleTapped += (_, _) => Opened?.Invoke(entry);
         row.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Enter)

@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using TeXSync.Rendering;
 
 namespace TeXSync.Tests;
@@ -44,7 +47,28 @@ internal static class Headless
 
     private static readonly List<Window> Opened = [];
 
+    private static readonly MouseDevice Mouse = new();
+
     public static void Start() => _ = Platform.Value;
+
+    /// <summary>
+    /// Un clic con su hora, como los de Windows, que lleva la de cuando se pulsó. <c>MouseDown</c> le pone la de cuando se
+    /// atiende: en una máquina cargada, los dos clics seguidos de una prueba dejaban de ser un doble clic.
+    /// </summary>
+    /// <param name="time">En milisegundos.</param>
+    /// <param name="held">Lo que pasa antes de soltar.</param>
+    public static void Click(Window window, Point at, ulong time, Action? held = null)
+    {
+        Send(RawPointerEventType.LeftButtonDown);
+        held?.Invoke();
+        Send(RawPointerEventType.LeftButtonUp);
+
+        void Send(RawPointerEventType type)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.PlatformImpl!.Input!(new RawPointerEventArgs(Mouse, time, (IInputRoot)window.GetPresentationSource()!, type, at, RawInputModifiers.None));
+        }
+    }
 
     /// <summary>Ejecuta una prueba con controles en el hilo de interfaz.</summary>
     public static void Run(Action test)
