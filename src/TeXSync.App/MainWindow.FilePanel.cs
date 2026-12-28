@@ -46,6 +46,7 @@ public sealed partial class MainWindow
             FilePageCard.IsVisible = e.NewSize.Width >= 760;
             ExportCards.Columns = e.NewSize.Width >= 480 ? 2 : 1;
         };
+        FileArea.LayoutUpdated += (_, _) => PlaceFileMark();
 
         // Esc vuelve; un atajo de la ventana, como Ctrl+S, también, para que se vea lo que hizo.
         FilePanel.KeyDown += (_, e) =>
@@ -60,6 +61,22 @@ public sealed partial class MainWindow
                 CloseFilePanel();
             }
         };
+    }
+
+    /// <summary>El nombre de la app solo se ve si cabe entero abajo sin acercarse a nada: ni al documento ni a su página.</summary>
+    private void PlaceFileMark()
+    {
+        if (!FilePanel.IsVisible || FileArea.Bounds is not { Width: > 0 } area)
+        {
+            return;
+        }
+
+        const double apart = 40;
+        FileMark.Size = Math.Clamp(area.Width * 0.055, 56, 92);
+        var width = FileMark.Size * 3.6;
+        var place = new Rect(area.Width - FileMark.Margin.Right - width, area.Height - FileMark.Margin.Bottom - (FileMark.Size * 1.3), width, FileMark.Size * 1.3).Inflate(apart);
+        FileMark.IsVisible = FileScroll.Extent.Height <= FileScroll.Viewport.Height + 0.5
+            && new Control[] { FileMain, FilePageCard }.All(c => !c.IsVisible || c.TranslatePoint(default, FileArea) is not { } corner || !new Rect(corner, c.Bounds.Size).Intersects(place));
     }
 
     /// <summary>Abre el panel; con <paramref name="export"/>, con el foco ya en los formatos para exportar.</summary>

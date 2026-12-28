@@ -516,6 +516,15 @@ public sealed partial class PdfView
 
         // La hoja es blanca con cualquier tema: el cuadro también.
         var light = new ThemeVariantScope { RequestedThemeVariant = ThemeVariant.Light, Child = control };
+
+        // Lo que se señala o tiene el foco toma además los colores del tema de la app, que no miran esa variante.
+        foreach (var state in new[] { string.Empty, "PointerOver", "Focused" })
+        {
+            light.Resources["TextControlBackground" + state] = Brushes.White;
+            light.Resources["TextControlForeground" + state] = Brushes.Black;
+            light.Resources["TextControlPlaceholderForeground" + state] = Brushes.DimGray;
+        }
+
         _sheets.Put(light, page, box);
         control.LostFocus += (_, _) =>
         {
@@ -564,6 +573,7 @@ public sealed partial class PdfView
             CaretBrush = Brushes.Black,
             CornerRadius = default,
         };
+
         AutomationProperties.SetName(box, label);
         box.AddHandler(KeyDownEvent, (_, e) =>
         {

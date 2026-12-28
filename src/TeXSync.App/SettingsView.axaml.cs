@@ -13,11 +13,11 @@ namespace TeXSync.App;
 /// <summary>Toda la configuración, por secciones. Cada cambio se aplica y se guarda al momento: no hay botón de aceptar.</summary>
 internal sealed partial class SettingsView : UserControl
 {
-    private static readonly (string Name, string Keys)[] Shortcuts =
+    private static readonly (string Title, (string Name, string Keys)[] Keys)[] Shortcuts =
     [
-        ("Guardar", "Ctrl+S"), ("Buscar", "Ctrl+F"), ("Reemplazar", "Ctrl+H"), ("Deshacer", "Ctrl+Z"), ("Cambiar el nombre", "F2"), ("Nuevo comentario", "Ctrl+Alt+M"),
-        ("Recoger o mostrar la cinta", "Ctrl+F1"), ("Configuración", "Ctrl+,"), ("Negrita", "Ctrl+B"), ("Cursiva", "Ctrl+I"), ("Presentar", "F5"),
-        ("Editar, dividida o vista previa", "Ctrl+1, 2, 3"), ("Acercar o alejar", "Ctrl+rueda"), ("Zoom al 100 %", "Ctrl+0"),
+        ("Documento", [("Guardar", "Ctrl+S"), ("Cambiar el nombre", "F2"), ("Presentar", "F5"), ("Configuración", "Ctrl+,")]),
+        ("Escribir", [("Deshacer", "Ctrl+Z"), ("Negrita", "Ctrl+B"), ("Cursiva", "Ctrl+I"), ("Buscar", "Ctrl+F"), ("Reemplazar", "Ctrl+H"), ("Nuevo comentario", "Ctrl+Alt+M")]),
+        ("Vistas", [("Editar, dividida o vista previa", "Ctrl+1, 2, 3"), ("Acercar o alejar", "Ctrl+rueda"), ("Zoom al 100 %", "Ctrl+0"), ("Recoger o mostrar la cinta", "Ctrl+F1")]),
     ];
 
     public const string UpdatesName = "Actualizaciones";
@@ -29,8 +29,8 @@ internal sealed partial class SettingsView : UserControl
         InitializeComponent();
         _sections =
         [
-            ("\ue40a", "Apariencia", Appearance), ("\ue262", "Escritura y fuentes", Writing), ("\uf675", "Editor y vistas", Views),
-            ("\ue86f", "LaTeX", Latex), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue923", UpdatesName, Releases), ("\ue312", "Atajos", Keyboard),
+            ("\ue40a", "Apariencia", Appearance), ("\ue262", "Escritura", Writing), ("\uf675", "Editor y vistas", Views),
+            ("\ue86f", "LaTeX", Latex), ("\ue243", "Código", Code), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue923", UpdatesName, Releases), ("\ue312", "Atajos", Keyboard),
         ];
         foreach (var (section, i) in _sections.Select((s, i) => (s, i)))
         {
@@ -67,7 +67,14 @@ internal sealed partial class SettingsView : UserControl
                 e.Handled = true;
             }
         }, RoutingStrategies.Bubble);
-        SizeChanged += (_, e) => Side.Width = e.NewSize.Width < 820 ? 180 : 222;
+        SizeChanged += (_, e) =>
+        {
+            // En una ventana pequeña, el aire se quita de los bordes y no de los ajustes.
+            var tight = e.NewSize.Width < 900;
+            Side.Width = tight ? 196 : 250;
+            Side.Padding = tight ? new Thickness(8, 18, 4, 12) : new Thickness(14, 22);
+            Page.Margin = tight ? new Thickness(20, 16, 6, 0) : new Thickness(36, 22, 16, 0);
+        };
     }
 
     /// <summary>Se cerró: el teclado vuelve a donde estaba.</summary>
@@ -108,13 +115,29 @@ internal sealed partial class SettingsView : UserControl
         Scroll.Offset = default;
     }
 
-    /// <summary>Cada ajuste, separado del anterior por una raya.</summary>
-    private static void Add(StackPanel rows, Control control)
+    /// <summary>Los ajustes que van juntos, en su recuadro y con su título.</summary>
+    /// <returns>Donde se añaden con <see cref="Add"/>.</returns>
+    private static StackPanel Group(StackPanel rows, string? title)
     {
-        rows.Children.Add(new Border { Classes = { rows.Children.Count == 0 ? "first" : "setting" }, Padding = new Thickness(0, 13), Child = control });
+        var group = new StackPanel();
+        var whole = new StackPanel { Spacing = 10, Margin = new Thickness(0, rows.Children.Count == 0 ? 0 : 26, 0, 0) };
+        if (title is not null)
+        {
+            var heading = new TextBlock { Text = title, FontSize = 15.5, FontWeight = FontWeight.SemiBold };
+            AutomationProperties.SetHeadingLevel(heading, 2);
+            whole.Children.Add(heading);
+        }
+
+        whole.Children.Add(new Border { Classes = { "group" }, Child = group });
+        rows.Children.Add(whole);
+        return group;
     }
 
-    private static StackPanel Block(string title, Control control) => new() { Spacing = 10, Children = { new TextBlock { Text = title, FontSize = 14.5 }, control } };
+    /// <summary>Cada ajuste, separado del anterior por una raya.</summary>
+    private static void Add(StackPanel group, Control control) =>
+        group.Children.Add(new Border { Classes = { group.Children.Count == 0 ? "first" : "setting" }, Padding = new Thickness(20, 16), Child = control });
+
+    private static StackPanel Block(string title, Control control) => new() { Spacing = 14, Children = { new TextBlock { Text = title, FontSize = 14.5 }, control } };
 
     private static void Toggle(StackPanel rows, string title, string? detail, bool on, Action<bool> change) =>
         Add(rows, SettingsControls.Row(title, detail, SettingsControls.Switch(on, change, title)));
@@ -135,21 +158,23 @@ internal sealed partial class SettingsView : UserControl
 
     private static void Appearance(StackPanel rows)
     {
-        Add(rows, Block("Tema", SettingsControls.Themes(large: true)));
-        Add(rows, Block("Color de la app", SettingsControls.Accents()));
-        Add(rows, SettingsControls.Row("Hoja en los temas oscuros", "El archivo se imprime y se exporta igual", SettingsControls.Segments([("Blanca", false), ("Oscura", true)], Settings.DarkPage, v => Settings.DarkPage = v, "Hoja en los temas oscuros")));
-        Add(rows, SettingsControls.Row("Tamaño de los botones", null, SettingsControls.Density()));
-        Add(rows, SettingsControls.Row("Animación al abrir", "Un clic la salta", SettingsControls.Segments([("Completa", IntroLength.Full), ("Breve", IntroLength.Short), ("Ninguna", IntroLength.None)], Settings.Intro, v => Settings.Intro = v, "Animación al abrir")));
-        Add(rows, SettingsControls.Row("Movimiento del fondo", "La curva del inicio y la barra de arriba. Quieto gasta menos batería", SettingsControls.Segments([("En movimiento", true), ("Quieto", false)], Settings.MovingCurve, v => Settings.MovingCurve = v, "Movimiento del fondo")));
+        var colors = Group(rows, "Tema y color");
+        Add(colors, SettingsControls.Themes(large: true));
+        Add(colors, Block("Color de la app", SettingsControls.Accents()));
+        Add(colors, SettingsControls.Row("Hoja en los temas oscuros", "El archivo se imprime y se exporta igual", SettingsControls.Segments([("Blanca", false), ("Oscura", true)], Settings.DarkPage, v => Settings.DarkPage = v, "Hoja en los temas oscuros")));
+
+        var window = Group(rows, "Ventana y movimiento");
+        Add(window, SettingsControls.Row("Tamaño de los botones", null, SettingsControls.Density()));
+        Add(window, SettingsControls.Row("Animación al abrir", "Un clic la salta", SettingsControls.Segments([("Completa", IntroLength.Full), ("Breve", IntroLength.Short), ("Ninguna", IntroLength.None)], Settings.Intro, v => Settings.Intro = v, "Animación al abrir")));
+        Add(window, SettingsControls.Row("Movimiento del fondo", "La curva del inicio y la barra de arriba. Quieto gasta menos batería", SettingsControls.Segments([("En movimiento", true), ("Quieto", false)], Settings.MovingCurve, v => Settings.MovingCurve = v, "Movimiento del fondo")));
     }
 
     private static void Writing(StackPanel rows)
     {
-        Add(rows, SettingsControls.Row("Letra del código", null, Choice("Letra del código", [.. SettingsControls.CodeFonts().Select(f => (f, f))], Settings.CodeFont, v => Settings.CodeFont = v)));
-        Add(rows, SettingsControls.Row("Tamaño del código", null, SettingsControls.Segments([.. CodeSizes.Select(s => (s.ToString(CultureInfo.CurrentCulture), s))], Settings.CodeSize, v => Settings.CodeSize = v, "Tamaño del código")));
-        Toggle(rows, "Marcar faltas de ortografía", "Subraya mientras escribes, sin internet", Settings.Spelling, v => Settings.Spelling = v);
-        Add(rows, SettingsControls.Row("Idioma", "Para los documentos nuevos", Choice("Idioma de los documentos nuevos", [("El de este equipo", string.Empty), ("Español (México)", "es-MX"), ("Español (España)", "es-ES"), ("English (US)", "en-US")], Settings.Language, v => Settings.Language = v)));
-        Toggle(rows, "Barra al seleccionar texto", "Negrita, resaltar y comentar junto a la selección", Settings.SelectionBar, v => Settings.SelectionBar = v);
+        var language = Group(rows, "Idioma y ortografía");
+        Add(language, SettingsControls.Row("Idioma", "Para los documentos nuevos", Choice("Idioma de los documentos nuevos", [("El de este equipo", string.Empty), ("Español (México)", "es-MX"), ("Español (España)", "es-ES"), ("English (US)", "en-US")], Settings.Language, v => Settings.Language = v)));
+        Toggle(language, "Marcar faltas de ortografía", "Subraya mientras escribes, sin internet", Settings.Spelling, v => Settings.Spelling = v);
+        Toggle(Group(rows, "Al seleccionar"), "Barra al seleccionar texto", "Negrita, resaltar y comentar junto a la selección", Settings.SelectionBar, v => Settings.SelectionBar = v);
     }
 
     private static readonly int[] CodeSizes = [13, 14, 16, 18];
@@ -157,36 +182,49 @@ internal sealed partial class SettingsView : UserControl
     private static void Views(StackPanel rows)
     {
         (string, bool)[] ways = [("Editor", false), ("Dividida", true)];
-        Toggle(rows, "Guardar solo", "Guarda cada cambio en este equipo", Settings.AutoSave, v => Settings.AutoSave = v);
-        Add(rows, SettingsControls.Row("Al abrir Word o PowerPoint", null, SettingsControls.Segments(ways, Settings.SplitPages, v => Settings.SplitPages = v, "Al abrir Word o PowerPoint")));
-        Add(rows, SettingsControls.Row("Al abrir LaTeX", null, SettingsControls.Segments(ways, Settings.SplitCode, v => Settings.SplitCode = v, "Al abrir LaTeX")));
-        Toggle(rows, "Mover los dos lados juntos", "La vista previa sigue lo que lees", Settings.LinkSides, v => Settings.LinkSides = v);
-        Add(rows, SettingsControls.Row("Cinta", null, SettingsControls.RibbonShape()));
+        var opening = Group(rows, "Al abrir un documento");
+        Add(opening, SettingsControls.Row("Word o PowerPoint", null, SettingsControls.Segments(ways, Settings.SplitPages, v => Settings.SplitPages = v, "Al abrir Word o PowerPoint")));
+        Add(opening, SettingsControls.Row("LaTeX", null, SettingsControls.Segments(ways, Settings.SplitCode, v => Settings.SplitCode = v, "Al abrir LaTeX")));
+
+        var working = Group(rows, "Mientras trabajas");
+        Toggle(working, "Guardar solo", "Guarda cada cambio en este equipo", Settings.AutoSave, v => Settings.AutoSave = v);
+        Toggle(working, "Mover los dos lados juntos", "La vista previa sigue lo que lees", Settings.LinkSides, v => Settings.LinkSides = v);
+        Add(working, SettingsControls.Row("Cinta", null, SettingsControls.RibbonShape()));
     }
 
     private void Latex(StackPanel rows)
     {
-        Add(rows, LatexEngine());
-        Toggle(rows, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
-        Toggle(rows, "Revisar el código", "Señala llaves, entornos, referencias y paquetes que faltan", Settings.Check, v => Settings.Check = v);
-        Toggle(rows, "Comprobar también con LaTeX", "Al dejar de escribir compila el documento y señala lo que falle. No ejecuta otros programas", Settings.CheckWithTex, v => Settings.CheckWithTex = v);
-        Toggle(rows, "Mostrar también sugerencias", "Comillas, puntos suspensivos y detalles que no detienen la compilación", Settings.CheckSuggestions, v => Settings.CheckSuggestions = v);
-        Toggle(rows, "Colores por nivel", "Cada sección y cada entorno, del color de su nivel", Settings.CodeLevels, v => Settings.CodeLevels = v);
-        Toggle(rows, "Guías de sangría", "Una raya fina por cada entorno, y la del cursor más visible", Settings.CodeGuides, v => Settings.CodeGuides = v);
+        Add(Group(rows, "Con qué se hace"), LatexEngine());
+
+        var writing = Group(rows, "Mientras escribes");
+        Toggle(writing, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
+        Toggle(writing, "Revisar el código", "Señala llaves, entornos, referencias y paquetes que faltan", Settings.Check, v => Settings.Check = v);
+        Toggle(writing, "Comprobar también con LaTeX", "Al dejar de escribir compila el documento y señala lo que falle. No ejecuta otros programas", Settings.CheckWithTex, v => Settings.CheckWithTex = v);
+        Toggle(writing, "Mostrar también sugerencias", "Comillas, puntos suspensivos y detalles que no detienen la compilación", Settings.CheckSuggestions, v => Settings.CheckSuggestions = v);
+    }
+
+    /// <summary>Cómo se ve el código: su letra, sus ayudas y sus colores.</summary>
+    private static void Code(StackPanel rows)
+    {
+        var letters = Group(rows, "Letra y ayudas");
+        Add(letters, SettingsControls.Row("Letra del código", null, Choice("Letra del código", [.. SettingsControls.CodeFonts().Select(f => (f, f))], Settings.CodeFont, v => Settings.CodeFont = v)));
+        Add(letters, SettingsControls.Row("Tamaño del código", null, SettingsControls.Segments([.. CodeSizes.Select(s => (s.ToString(CultureInfo.CurrentCulture), s))], Settings.CodeSize, v => Settings.CodeSize = v, "Tamaño del código")));
+        Toggle(letters, "Colores por nivel", "Cada sección y cada entorno, del color de su nivel", Settings.CodeLevels, v => Settings.CodeLevels = v);
+        Toggle(letters, "Guías de sangría", "Una raya fina por cada entorno, y la del cursor más visible", Settings.CodeGuides, v => Settings.CodeGuides = v);
 
         var sample = new CodeEditor { ReadOnly = true, Height = 252, IsHitTestVisible = false, Focusable = false };
         sample.Show("\\section{Resultados}\nEl nivel llega a $h_0$. % medido dos veces\n\\subsection{Prueba}\n\\begin{itemize}\n  \\item Subida: 42 s\n  \\begin{equation}\n    u = K_p e\n  \\end{equation}\n\\end{itemize}\n\\subsection{Error}\nDe 0.3 cm.", fresh: true);
         var changes = new CodeEditor { ReadOnly = true, Height = 132, IsHitTestVisible = false, Focusable = false };
         changes.ShowChanges("El nivel llega en 51 segundos.\nEl error es de 0.3 cm.\n% falta la gráfica", "El nivel llega en 42 segundos.\nEl error es de 0.3 cm.\n\\includegraphics{respuesta}");
-        var colors = new StackPanel { Spacing = 12 };
+        var colors = new StackPanel { Spacing = 18 };
         FillColors();
         AppTheme.Follow(colors, FillColors); // El juego «Como la app» toma los suyos del tema.
-        Add(rows, colors);
+        Add(Group(rows, "Colores"), colors);
 
         void FillColors()
         {
             colors.Children.Clear();
-            colors.Children.Add(Block("Colores del código", SettingsControls.CodeThemes(FillColors)));
+            colors.Children.Add(SettingsControls.CodeThemes(FillColors));
             var dots = new WrapPanel { ItemSpacing = 14, LineSpacing = 8 };
             for (var i = 0; i < CodeColors.Levels + CodeColors.Parts.Length; i++)
             {
@@ -212,11 +250,12 @@ internal sealed partial class SettingsView : UserControl
     }
 
     private static void Exporting(StackPanel rows) =>
-        Add(rows, SettingsControls.Row("Original dentro del PDF", "Para volver a editarlo completo", SettingsControls.Segments([("Preguntar", PdfOriginalChoice.Ask), ("Siempre", PdfOriginalChoice.Always), ("Nunca", PdfOriginalChoice.Never)], Settings.PdfOriginal, v => Settings.PdfOriginal = v, "Original dentro del PDF")));
+        Add(Group(rows, "PDF"), SettingsControls.Row("Original dentro del PDF", "Para volver a editarlo completo", SettingsControls.Segments([("Preguntar", PdfOriginalChoice.Ask), ("Siempre", PdfOriginalChoice.Always), ("Nunca", PdfOriginalChoice.Never)], Settings.PdfOriginal, v => Settings.PdfOriginal = v, "Original dentro del PDF")));
 
     private static void People(StackPanel rows)
     {
-        Add(rows, new StackPanel
+        var people = Group(rows, null);
+        Add(people, new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
@@ -229,14 +268,18 @@ internal sealed partial class SettingsView : UserControl
             Settings.UserName = name.Text is { } text && text.Trim() is { Length: > 0 } trimmed ? trimmed : Environment.UserName;
             name.Text = Settings.UserName;
         };
-        Add(rows, SettingsControls.Row("Tu nombre", "Aparece en los comentarios", name));
+        Add(people, SettingsControls.Row("Tu nombre", "Aparece en los comentarios", name));
     }
 
     private static void Keyboard(StackPanel rows)
     {
-        foreach (var (name, keys) in Shortcuts)
+        foreach (var (title, shortcuts) in Shortcuts)
         {
-            Add(rows, SettingsControls.Row(name, null, new TextBlock { Classes = { "detail" }, Text = keys }));
+            var group = Group(rows, title);
+            foreach (var (name, keys) in shortcuts)
+            {
+                Add(group, SettingsControls.Row(name, null, new TextBlock { Classes = { "detail" }, Text = keys }));
+            }
         }
     }
 }

@@ -23,7 +23,7 @@ internal sealed partial class SettingsView
 
     private StackPanel LatexEngine()
     {
-        var panel = new StackPanel { Spacing = 18 };
+        var panel = new StackPanel { Spacing = 26 };
         void Changed() => Dispatcher.UIThread.Post(Fill);
         Live(panel, Fill, h => LatexChanged += h, h => LatexChanged -= h);
 
@@ -45,7 +45,7 @@ internal sealed partial class SettingsView
                     panel.Children.Add(ForDocument(document, all));
                 }
 
-                panel.Children.Add(new StackPanel { Spacing = 12, Children = { new TextBlock { Text = all.Count == 1 ? "En este equipo hay uno" : $"En este equipo hay {all.Count}", FontSize = 14.5 } } });
+                panel.Children.Add(new StackPanel { Spacing = 18, Children = { new TextBlock { Text = all.Count == 1 ? "En este equipo hay uno" : $"En este equipo hay {all.Count}", FontSize = 14.5, FontWeight = Avalonia.Media.FontWeight.SemiBold } } });
                 var list = (StackPanel)panel.Children[^1];
                 foreach (var tex in all)
                 {
