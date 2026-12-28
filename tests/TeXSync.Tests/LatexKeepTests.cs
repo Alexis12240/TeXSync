@@ -52,6 +52,7 @@ public sealed class LatexKeepTests : IDisposable
     [InlineData("\\title{Redes}\\author{Ana}\\date{}")]
     [InlineData("\\title{\\includegraphics{logo}\\\\ Redes}")]
     [InlineData("\\title{Redes $x^2$}")]
+    [InlineData("\\title{Redes\\label{redes} y \\cite{otra}}")]
     public void Every_line_of_the_title_can_be_edited(string preamble)
     {
         var tex = "\\documentclass{article}\n" + preamble + "\n\\begin{document}\n\\maketitle\nFinal.\n\\end{document}\n";

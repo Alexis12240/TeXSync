@@ -112,8 +112,11 @@ internal sealed partial class LatexReader
             (first, last) = (0, items.Count - 1);
         }
 
-        Insert(block, last + 1, last == items.Count - 1 ? Math.Max(block.Start, block.End) : items[last].End, new Bookmark(key, IsEnd: true));
-        Insert(block, first, first == 0 ? block.Start : items[first].Start, new Bookmark(key));
+        // El texto de un título está donde se define, y no en su \maketitle.
+        var start = block.Remote is { } range ? items.Count > 0 ? items[0].Start : LatexLexer.Blank(_s, range.Start.Value, range.End.Value) : block.Start;
+        var end = block.Remote is null ? Math.Max(block.Start, block.End) : items.Count > 0 ? items[^1].End : start;
+        Insert(block, last + 1, last == items.Count - 1 ? end : items[last].End, new Bookmark(key, IsEnd: true));
+        Insert(block, first, first == 0 ? start : items[first].Start, new Bookmark(key));
     }
 
     /// <summary>Un número contado: el campo de la secuencia, con el del título que la reinicia delante.</summary>
