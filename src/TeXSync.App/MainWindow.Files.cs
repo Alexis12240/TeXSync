@@ -544,8 +544,7 @@ public sealed partial class MainWindow
             }
             else if (window is not null)
             {
-                window._closing = true;
-                window.Close();
+                window.CloseWithoutAsking();
             }
 
             return false;
@@ -615,6 +614,13 @@ public sealed partial class MainWindow
 
     // Al cerrar.
 
+    /// <summary>Cierra la ventana sin preguntar por los cambios sin guardar, y con ella borra su copia de recuperación.</summary>
+    internal void CloseWithoutAsking()
+    {
+        _closing = true;
+        Close();
+    }
+
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         FlushCode();
@@ -644,8 +650,7 @@ public sealed partial class MainWindow
         // Con el autoguardado puesto y un archivo donde guardar no hay nada que preguntar, salvo que no se pueda. Un PDF no se guarda solo.
         if (_pdf is null && Settings.AutoSave && _path is not null && await SaveAsync())
         {
-            _closing = true;
-            Close();
+            CloseWithoutAsking();
             return;
         }
 
@@ -653,8 +658,7 @@ public sealed partial class MainWindow
         {
             case true when await SaveAsync():
             case false:
-                _closing = true;
-                Close();
+                CloseWithoutAsking();
                 break;
             default:
                 Updater.CancelRestart();
