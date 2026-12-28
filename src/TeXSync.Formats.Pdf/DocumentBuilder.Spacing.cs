@@ -377,6 +377,12 @@ internal sealed partial class DocumentBuilder
             {
                 gap = usual;
             }
+            else if (_blocks[i] is Paragraph { Inlines: [], Format.Borders: not null } && place.PageTop is null && i > 0 && _blocks[i - 1] is Paragraph { StyleId: null } text)
+            {
+                // Una raya: Word la acorta si el espacio que lleva encima toca una figura de al lado. Detrás del texto, no.
+                gap = Twips(gap);
+                _blocks[i - 1] = text with { Format = text.Format with { SpaceAfter = gap } };
+            }
             else if (_blocks[i] is Paragraph paragraph && (gap >= before || own > 0) && !(IsFormula(paragraph) && place.PageTop is null && i > 0 && _blocks[i - 1] is Paragraph))
             {
                 gap = Twips(gap);

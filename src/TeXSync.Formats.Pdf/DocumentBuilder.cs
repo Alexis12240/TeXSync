@@ -64,6 +64,9 @@ internal sealed partial class DocumentBuilder
 
     /// <summary>El último párrafo de texto normal, por si sigue en la columna o la página siguiente.</summary>
     private TextPiece? _open;
+
+    /// <summary>El original deja un renglón suelto al final de una página o al empezarla: si aquí no se dejara, pasaría a la otra.</summary>
+    private bool _leavesWidows;
     private int _openAt;
 
     public DocumentBuilder(PdfFile file, IReadOnlyList<PageContent> pages, DocumentKind kind, PdfFonts? fonts = null)
@@ -478,6 +481,7 @@ internal sealed partial class DocumentBuilder
         Text = WidthOf(_font),
         SpaceAfter = _kind == DocumentKind.Presentation ? 4 : 6,
         LineSpacing = _spacing,
+        WidowControl = !_leavesWidows,
         Language = Language(),
         Quick = true,
         Priority = 1,
@@ -689,7 +693,9 @@ internal sealed partial class DocumentBuilder
                 Put(new Paragraph(null, [new Equation(equation.Latex, Display: true) { Numbers = equation.Number is { } own ? [new EquationNumber(own) { Automatic = false }] : [] }])
                 {
                     Alignment = ParagraphAlignment.Center,
-                    Format = ParagraphFormat.None with { LineSpacing = 1 },
+
+                    // Word no deja aire sobre una fórmula ni debajo: sin un mínimo, lo que sigue subiría unos puntos con cada una.
+                    Format = ParagraphFormat.None with { MinimumLineHeight = Math.Floor(HeightOf(equation) * 20) / 20 },
                 });
                 break;
             case RulePiece { Rule: var rule }:
@@ -861,6 +867,8 @@ internal sealed partial class DocumentBuilder
             // Las palabras se parten en los dos trozos o en ninguno.
             var keeps = previous.Format.SuppressHyphenation == true && !text.Rows.SkipLast(1).Any(EndsInHyphen) ? true : (bool?)null;
             _blocks[_openAt] = previous with { Inlines = whole.Inlines, Format = previous.Format with { SuppressHyphenation = keeps }, Breaks = whole.Ends.IsEmpty ? null : new LineBreaks(_textWidth, whole.Ends) };
+
+            _leavesWidows |= open.Rows.Count == 1 || text.Rows.Count == 1;
 
             // Lo que venga detrás se mide desde aquí, y ya no es lo primero de la página.
             _places[^1] = _places[^1] with { End = Extent(text).Bottom };
