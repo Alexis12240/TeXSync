@@ -31,6 +31,7 @@ internal sealed partial class SettingsView : UserControl
         [
             ("\ue40a", "Apariencia", Appearance), ("\ue262", "Escritura", Writing), ("\uf675", "Editor y vistas", Views),
             ("\ue86f", "LaTeX", Latex), ("\ue243", "Código", Code), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue923", UpdatesName, Releases), ("\ue312", "Atajos", Keyboard),
+            .. FaultReports.AreSetUp ? [("\ue868", "Reportes", Reports)] : Array.Empty<(string, string, Action<StackPanel>)>(),
         ];
         foreach (var (section, i) in _sections.Select((s, i) => (s, i)))
         {

@@ -92,6 +92,11 @@ public sealed partial class MainWindow
     {
         ShowHome();
         RecoverDocuments();
+        if (FaultReports.MustAsk)
+        {
+            WhenShown(() => _ = AskAboutReportsAsync()); // El fallo de la otra vez cerró TeXSync.
+        }
+
         if (path is null)
         {
             PlayIntro(resumed);
