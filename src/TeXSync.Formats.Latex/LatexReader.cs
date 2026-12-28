@@ -334,7 +334,27 @@ internal sealed partial class LatexReader
                 format = format with { LeftIndent = (format.LeftIndent ?? _leftSkip) + hang, FirstLineIndent = (format.FirstLineIndent ?? _parIndent) - hang };
             }
 
+            if (Fills(paragraph) is { Length: > 0 } fills)
+            {
+                format = format with { Tabs = fills };
+            }
+
             return paragraph with { Alignment = aligned, Format = Spread(format, frame), List = item };
+        }
+
+        // Lo que empuja \hfill llega al margen derecho; con dos, lo de en medio queda centrado.
+        ImmutableArray<TabStop> Fills(Paragraph paragraph)
+        {
+            var leaders = paragraph.Inlines.OfType<PreservedInline>()
+                .Where(i => i.Kind is "hfill" or "dotfill" or "hrulefill")
+                .Select(i => i.Kind switch { "dotfill" => TabLeader.Dot, "hrulefill" => TabLeader.Underscore, _ => TabLeader.None })
+                .ToList();
+            return leaders switch
+            {
+                [var only] => [new TabStop(LineWidth, TabAlignment.Right, only)],
+                [var first, var second] => [new TabStop(LineWidth / 2, TabAlignment.Center, first), new TabStop(LineWidth, TabAlignment.Right, second)],
+                _ => [],
+            };
         }
 
         static ParagraphFormat BreakBefore(bool breaks) => breaks ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None;

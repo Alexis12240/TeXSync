@@ -476,10 +476,10 @@ internal sealed partial class LatexReader
             return width is > 0.5 and < 2000 && isGap && _kind != DocumentKind.Presentation ? Gap(name, width.Value, format, ruled: name == "rule" && Measure(_s[given[2]!.Value]) > 0) : new PreservedInline(name, string.Empty);
         }
 
-        if (name is "hfill" or "hfil")
+        if (name is "hfill" or "hfil" or "dotfill" or "hrulefill")
         {
             next = AfterCommand(next, end);
-            return new PreservedInline("hfill", "\t") { Format = format };
+            return new PreservedInline(name == "hfil" ? "hfill" : name, "\t") { Format = format };
         }
 
         if (IsInvisible(name, out var signature))

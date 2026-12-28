@@ -63,4 +63,18 @@ public class WordLikeLatexTests
         Assert.Equal(2, entries.Count);
         Assert.Equal([null, section], entries.Select(e => e.Section));
     }
+
+    [Fact]
+    public void What_a_tab_pushes_to_the_right_margin_comes_back_there()
+    {
+        var page = PageSetup.Default;
+        var width = page.TextWidth().Points;
+        var dated = Text("Puesto\t2024") with { Format = new ParagraphFormat { Tabs = [new TabStop(width, TabAlignment.Right)] } };
+
+        var back = Assert.Single(Back(Word(dated)).Blocks.OfType<Paragraph>());
+
+        var stop = Assert.Single(back.Format.Tabs);
+        Assert.Equal((TabAlignment.Right, TabLeader.None), (stop.Alignment, stop.Leader));
+        Assert.Equal(width, stop.Position, 0);
+    }
 }
