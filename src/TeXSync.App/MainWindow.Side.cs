@@ -130,7 +130,7 @@ public sealed partial class MainWindow
     /// <summary>Lo que se puede ver al lado de este mismo documento; de un PDF, nada.</summary>
     private List<(SideKind Kind, string Icon, string Name)> OwnSides()
     {
-        var converted = (SideKind.Converted, "\ue41b", Pages.HasSlides ? "Como páginas" : "Como diapositivas");
+        var converted = Pages.Document?.Kind == DocumentKind.Presentation ? (SideKind.Converted, "\ue873", "Como páginas") : (SideKind.Converted, "\ue41b", "Como diapositivas");
         return _pdf is not null ? []
             : IsLatex ? [(SideKind.Page, "\ue873", "Páginas"), (SideKind.TexPdf, "\ue8f4", "Cómo queda en PDF"), converted]
             : [(SideKind.Page, "\ue8f4", "Cómo queda en PDF"), (SideKind.Code, "\ue86f", "Código LaTeX"), (SideKind.Apart, "\ue8f1", "Otra parte de este archivo"), converted];

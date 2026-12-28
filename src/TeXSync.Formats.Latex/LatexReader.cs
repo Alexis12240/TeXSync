@@ -999,6 +999,7 @@ internal sealed partial class LatexReader
                     var file = LatexLexer.Arguments(_s, ref next, end, signature) is [{ } argument, ..] ? _s[argument] : string.Empty;
                     if (Contents(name, file) is var (title, field))
                     {
+                        title = _kind == DocumentKind.Presentation ? string.Empty : title; // El título es el de la diapositiva.
                         BeginChapter(title.Length > 0 ? _source.HeadingCommands[0] : string.Empty, inBody);
                         Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field, Format = BreakBefore(pageBreak) }, at, next, frame.Scope);
                     }
