@@ -1,20 +1,38 @@
+using System.Collections.Concurrent;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using TeXSync.Model;
+using TeXSync.Rendering;
+using Border = Avalonia.Controls.Border;
 
 namespace TeXSync.App;
 
 /// <summary>
-/// Proyecto nuevo: el formato, el nombre y la plantilla, con su primera página al lado, y dónde se guardará. Crea el
-/// archivo en esa carpeta; nunca escribe sobre uno que ya existe.
+/// Proyecto nuevo: el formato, las plantillas por grupos con su primera página, y al lado las páginas de la elegida, el nombre
+/// y dónde se guardará. Crea el archivo en esa carpeta; nunca escribe sobre uno que ya existe. También guarda las plantillas
+/// propias.
 /// </summary>
 public sealed partial class NewProjectView : UserControl
 {
     private string _format = DocumentFile.Word;
-    private Template _template = Templates.For(DocumentFile.Word)[0];
+    private Template _template = Templates.All[0];
+
+    /// <summary>Las miniaturas ya maquetadas, por formato y nombre. Las de las propias se olvidan al cambiar la carpeta.</summary>
+    private static readonly ConcurrentDictionary<(string Format, string Name), PrintSheet> Thumbs = [];
+
+    /// <summary>Cambia al enseñar otro formato: las miniaturas que faltaban del anterior ya no se maquetan.</summary>
+    private int _shelf;
+
+    private IReadOnlyList<PrintSheet> _pages = [];
+    private int _page;
+    private string _pagesDetail = string.Empty;
 
     /// <summary>La plantilla y el título de la vista previa que se pidió la última: si llega otra antes, no se enseña.</summary>
     private (Template Template, string Title) _asked;
@@ -68,7 +86,17 @@ public sealed partial class NewProjectView : UserControl
                 e.Handled = true;
             }
         };
-        SizeChanged += (_, e) => Side.IsVisible = e.NewSize.Width >= 720;
+        RenameButton.Click += (_, _) => _ = RenameAsync(_template);
+        RemoveButton.Click += (_, _) => _ = RemoveAsync(_template);
+        PreviousButton.Click += (_, _) => TurnTo(_page - 1);
+        NextButton.Click += (_, _) => TurnTo(_page + 1);
+        SizeChanged += (_, e) =>
+        {
+            // En una ventana baja, primero el nombre y Crear: la vista grande sobra, porque ya están las miniaturas.
+            Showcase.IsVisible = e.NewSize.Height >= 600;
+            About.IsVisible = e.NewSize.Height >= 500;
+            Side.Width = e.NewSize.Width >= 900 ? 340 : 280;
+        };
     }
 
     /// <summary>Dónde se guardan los proyectos: la última carpeta elegida o, si no, Documentos, TeXSync.</summary>
@@ -118,7 +146,7 @@ public sealed partial class NewProjectView : UserControl
         }
     }
 
-    private void ChooseFormat(string format)
+    private void ChooseFormat(string format, string? template = null)
     {
         _format = format;
         foreach (var chip in Formats.Children.OfType<RadioButton>())
@@ -126,25 +154,224 @@ public sealed partial class NewProjectView : UserControl
             chip.IsChecked = Equals(chip.Tag, format);
         }
 
+        FillShelf(template);
+        Shelf.Offset = default;
+        ShowPlace();
+    }
+
+    /// <summary>Enseña las plantillas del formato, por grupos, y elige una: la de ese nombre o la primera.</summary>
+    private void FillShelf(string? chosen = null)
+    {
+        var templates = Templates.For(_format);
         Choices.Children.Clear();
-        foreach (var template in Templates.For(format))
+        var waiting = new List<(Template Template, SheetPreview Thumb)>();
+        foreach (var group in templates.GroupBy(t => t.Category))
         {
-            Choices.Children.Add(Chip("plantilla", template.Name, template, () => ChooseTemplate(template)));
+            var tiles = new WrapPanel();
+            foreach (var template in group)
+            {
+                var thumb = new SheetPreview { FillsWidth = true, Sheet = Thumbs.GetValueOrDefault((template.Format, template.Name)) };
+                tiles.Children.Add(Tile(template, thumb));
+                if (thumb.Sheet is null)
+                {
+                    waiting.Add((template, thumb));
+                }
+            }
+
+            if (group.Key == Templates.Start)
+            {
+                tiles.Children.Add(AddTile());
+            }
+
+            Choices.Children.Add(new TextBlock { Classes = { "group" }, Text = group.Key, [AutomationProperties.HeadingLevelProperty] = 2 });
+            Choices.Children.Add(tiles);
         }
 
-        ChooseTemplate(Templates.For(format)[0]);
-        ShowPlace();
+        ChooseTemplate(templates.FirstOrDefault(t => t.Name == chosen) ?? templates[0]);
+        _ = FillThumbsAsync(waiting, ++_shelf);
+    }
+
+    /// <summary>Maqueta las miniaturas que faltan, una tras otra y sin hacer esperar a la pantalla.</summary>
+    private async Task FillThumbsAsync(List<(Template Template, SheetPreview Thumb)> waiting, int shelf)
+    {
+        foreach (var (template, thumb) in waiting)
+        {
+            var sheet = await Task.Run(() => FirstPage(template));
+            if (sheet is not null)
+            {
+                Thumbs[(template.Format, template.Name)] = sheet;
+                thumb.Sheet = sheet;
+            }
+
+            if (shelf != _shelf)
+            {
+                return;
+            }
+        }
+
+        static PrintSheet? FirstPage(Template template) => PagesOf(template, template.IsMine || template.IsBlank ? "Título" : template.Name, 1) is { Sheets: [var first, ..] } ? first : null;
+    }
+
+    /// <summary>Las páginas de una plantilla; <c>null</c> si es propia y ya no se puede leer.</summary>
+    private static FilePreview? PagesOf(Template template, string title, int most)
+    {
+        try
+        {
+            return FilePreview.Of(template.Create(title), most);
+        }
+        catch (Exception exception) when (template.IsMine && FileErrors.IsOpening(exception))
+        {
+            return null;
+        }
+    }
+
+    private RadioButton Tile(Template template, SheetPreview thumb)
+    {
+        var slides = template.Format == DocumentFile.PowerPoint;
+        var content = new StackPanel
+        {
+            Spacing = 7,
+            Width = slides ? 168 : 116,
+            Children =
+            {
+                new Border { Classes = { "thumb" }, Height = slides ? 95 : 150, Child = thumb },
+                new TextBlock { Text = template.Name, FontSize = 13, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
+            },
+        };
+        var tile = new RadioButton { Classes = { "tile" }, GroupName = "plantilla", Content = content, Tag = template };
+        AutomationProperties.SetName(tile, template.Name);
+        AutomationProperties.SetHelpText(tile, template.Detail);
+        tile.Click += (_, _) => ChooseTemplate(template);
+        tile.DoubleTapped += (_, _) => Create();
+        return tile;
+    }
+
+    /// <summary>El sitio para agregar una plantilla propia, después de las que haya.</summary>
+    private Button AddTile()
+    {
+        var slides = _format == DocumentFile.PowerPoint;
+        var icon = new TextBlock { Classes = { "icon" }, Text = "\ue145", FontSize = 34, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        icon[!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("BlueBrush");
+        var tile = new Button
+        {
+            Classes = { "tile" },
+            Content = new StackPanel
+            {
+                Spacing = 7,
+                Width = slides ? 168 : 116,
+                Children =
+                {
+                    new Border { Classes = { "thumb", "add" }, Height = slides ? 95 : 150, Child = icon },
+                    new TextBlock { Text = "Agregar un archivo", FontSize = 13, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap },
+                },
+            },
+        };
+        AutomationProperties.SetName(tile, "Agregar una plantilla");
+        ToolTip.SetTip(tile, "Usar como plantilla un archivo tuyo, como el Word de un profesor");
+        tile.Click += (_, _) => _ = AddAsync();
+        return tile;
     }
 
     private void ChooseTemplate(Template template)
     {
         _template = template;
-        foreach (var chip in Choices.Children.OfType<RadioButton>())
+        foreach (var tile in Tiles)
         {
-            chip.IsChecked = Equals(chip.Tag, template);
+            tile.IsChecked = ReferenceEquals(tile.Tag, template);
         }
 
+        TemplateName.Text = template.Name;
+        TemplateDetail.Text = template.Detail;
+        MineActions.IsVisible = template.IsMine;
+        _page = 0;
         ShowPreview();
+    }
+
+    internal IEnumerable<RadioButton> Tiles => Choices.Children.OfType<WrapPanel>().SelectMany(p => p.Children).OfType<RadioButton>();
+
+    // ---- Plantillas propias ----
+
+    /// <summary>Pide un archivo y lo guarda como plantilla.</summary>
+    private async Task AddAsync()
+    {
+        if (TopLevel.GetTopLevel(this) is not Window window)
+        {
+            return;
+        }
+
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Agregar una plantilla", FileTypeFilter = DocumentFile.OpenTypes });
+        if (files is not [var file, ..] || file.TryGetLocalPath() is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            var document = await Task.Run(() => DocumentFile.Load(path));
+            var format = DocumentFile.FormatOf(DocumentFile.IsPdf(path) || ProjectFile.IsProject(path) ? string.Empty : path, document);
+            if (await AskNameAsync(window, Path.GetFileNameWithoutExtension(path)) is { } name)
+            {
+                await Task.Run(() => MyTemplates.Add(document, name, format));
+                ChooseFormat(format, name);
+                Tiles.FirstOrDefault(t => t.IsChecked == true)?.BringIntoView();
+            }
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            ShowProblem($"No se pudo agregar: {FileErrors.ExplainOpening(exception)}");
+        }
+    }
+
+    /// <summary>El nombre de una plantilla nueva; <c>null</c> si se canceló.</summary>
+    internal static Task<string?> AskNameAsync(Window window, string proposal) => Prompt.TextAsync(
+        window,
+        "¿Cómo se llama la plantilla?",
+        "Saldrá arriba en Proyecto nuevo, junto a En blanco. Donde escribas [Título], [Autor] o [Fecha], cada proyecto llevará los suyos.",
+        MyTemplates.Suggest(proposal),
+        "Guardar",
+        name => MyTemplates.IsFree(name),
+        "Ese nombre ya lo tiene otra plantilla o lleva \\ / : * ? \" < > |.");
+
+    private async Task RenameAsync(Template template)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window window
+            || await Prompt.TextAsync(window, "Nuevo nombre de la plantilla", "Los proyectos que hiciste con ella no cambian.", template.Name, "Cambiar", name => MyTemplates.IsFree(name, template.Name), "Ese nombre ya lo tiene otra plantilla o lleva \\ / : * ? \" < > |.") is not { } name)
+        {
+            return;
+        }
+
+        Change(template, () => MyTemplates.Rename(template.Name, name), name);
+    }
+
+    private async Task RemoveAsync(Template template)
+    {
+        if (TopLevel.GetTopLevel(this) is Window window
+            && await Prompt.ChooseAsync(window, $"¿Quitar la plantilla «{template.Name}»?", "Se borra de este equipo. Los proyectos que hiciste con ella no cambian.", [("Quitar", true)]) == true)
+        {
+            Change(template, () => MyTemplates.Remove(template.Name), null);
+        }
+    }
+
+    private void Change(Template template, Action change, string? chosen)
+    {
+        try
+        {
+            change();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ShowProblem($"No se pudo cambiar la plantilla: {FileErrors.Explain(exception, null)}");
+            return;
+        }
+
+        Thumbs.TryRemove((template.Format, template.Name), out _);
+        FillShelf(chosen);
+    }
+
+    private void ShowProblem(string text)
+    {
+        Problem.Text = text;
+        Problem.IsVisible = true;
     }
 
     private static RadioButton Chip(string group, string name, object tag, Action choose)
@@ -160,7 +387,7 @@ public sealed partial class NewProjectView : UserControl
         FileSheets.Set(Sheet, SheetText, Kind);
         FileText.Text = ProjectName + Kind;
         KindText.Text = _project ? "Un solo archivo con texto, imágenes, referencias y versiones." : $"Solo el archivo {_format}. Sus versiones se quedan en este equipo.";
-        KindButton.Content = _project ? $"Guardar solo como {_format}" : "Guardar como proyecto .tsync";
+        KindButton.Content = _project ? $"Solo el {_format}" : "Como proyecto .tsync";
         PlaceText.Text = $"Se guardará en {FileSheets.ShortFolder(Target)}";
         ToolTip.SetTip(PlaceText, Folder);
         var problem = ProblemWithName();
@@ -185,11 +412,27 @@ public sealed partial class NewProjectView : UserControl
         }
 
         _asked = asked;
-        var preview = await Task.Run(() => FilePreview.Of(asked._template.Create(asked.Item2)));
-        if (_asked == asked)
+        var preview = await Task.Run(() => PagesOf(asked._template, asked.Item2, 40));
+        if (_asked != asked)
         {
-            Preview.Sheet = preview.Sheets.Count > 0 ? preview.Sheets[0] : null;
+            return;
         }
+
+        _pages = preview?.Sheets ?? [];
+        _pagesDetail = preview?.Detail ?? "No se puede leer: quítala y vuelve a agregarla";
+        TurnTo(Math.Min(_page, Math.Max(_pages.Count - 1, 0)));
+    }
+
+    /// <summary>Enseña esa página de la plantilla elegida.</summary>
+    private void TurnTo(int page)
+    {
+        _page = page;
+        Preview.Sheet = page < _pages.Count ? _pages[page] : null;
+        Page.Width = Preview.Sheet is { Size: { } size } && size.Width > size.Height ? 300 : 224;
+        PageText.Text = _pages.Count > 1 ? $"{page + 1} de {_pagesDetail}" : _pagesDetail;
+        PreviousButton.IsVisible = NextButton.IsVisible = _pages.Count > 1;
+        PreviousButton.IsEnabled = page > 0;
+        NextButton.IsEnabled = page < _pages.Count - 1;
     }
 
     private async Task ChooseFolderAsync()
@@ -228,8 +471,7 @@ public sealed partial class NewProjectView : UserControl
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Problem.Text = $"No se pudo crear: {FileErrors.Explain(exception, Target)}";
-            Problem.IsVisible = true;
+            ShowProblem($"No se pudo crear: {FileErrors.Explain(exception, Target)}");
             return;
         }
 

@@ -139,7 +139,11 @@ public sealed record ReferenceTarget(Paragraph Paragraph, int Block, string? Lab
 
 /// <summary>Título o leyenda, para componer un índice.</summary>
 /// <param name="Level">Nivel del título; 0 en una leyenda.</param>
-public sealed record OutlineEntry(int Level, string? Number, Paragraph Paragraph, int Block);
+public sealed record OutlineEntry(int Level, string? Number, Paragraph Paragraph, int Block)
+{
+    /// <summary>El número va separado del título por un espacio, y no por una tabulación.</summary>
+    public bool Joined { get; init; }
+}
 
 /// <summary>
 /// Numeración de un documento en una pasada: secuencias, ecuaciones, marcadores, títulos y leyendas. Con
@@ -237,7 +241,7 @@ public sealed class ReferenceIndex
 
             if (!paragraph.Unlisted)
             {
-                Headings.Add(new OutlineEntry(level, label, paragraph, _block));
+                Headings.Add(new OutlineEntry(level, label, paragraph, _block) { Joined = next?.Level.Suffix == ListSuffix.Space });
             }
         }
 

@@ -19,21 +19,24 @@ public static class PdfExport
     private const float PointsPerUnit = 72f / 96f;
 
     /// <summary>Escribe el documento como PDF.</summary>
-    /// <param name="title">Título de las propiedades del PDF.</param>
+    /// <param name="title">Título de las propiedades del PDF, si el documento no tiene el suyo.</param>
     /// <param name="pages">Páginas que exportar, por su índice desde 0 y en ese orden; las que no existen se saltan. <c>null</c> = todas.</param>
     /// <returns>Número de páginas escritas.</returns>
     public static Task<int> WriteAsync(Document document, Stream output, string? title = null, IReadOnlyCollection<int>? pages = null) =>
-        WriteAsync(PrintSheet.Arrange(document, pages, 1), output, title, document.Kind);
+        WriteAsync(PrintSheet.Arrange(document, pages, 1), output, title, document.Kind, document.Info);
 
     /// <summary>Escribe hojas ya dispuestas (<see cref="PrintSheet.Arrange(Document, IReadOnlyCollection{int}?, int)"/>) como PDF, una por página.</summary>
     /// <param name="kind">Queda en las propiedades del PDF, para que al abrirlo se sepa qué era (ADR-0034).</param>
     /// <returns>Número de páginas del PDF.</returns>
-    public static async Task<int> WriteAsync(IReadOnlyList<PrintSheet> sheets, Stream output, string? title = null, DocumentKind kind = DocumentKind.Article)
+    public static async Task<int> WriteAsync(IReadOnlyList<PrintSheet> sheets, Stream output, string? title = null, DocumentKind kind = DocumentKind.Article, DocumentInfo? info = null)
     {
         ArgumentNullException.ThrowIfNull(sheets);
         var metadata = new SKDocumentPdfMetadata
         {
-            Title = title ?? string.Empty,
+            Title = info?.Title is { Length: > 0 } own ? own : title ?? string.Empty,
+            Author = info?.Author ?? string.Empty,
+            Subject = info?.Subject ?? string.Empty,
+            Keywords = info?.Keywords ?? string.Empty,
             Creator = kind == DocumentKind.Presentation ? "TeXSync (presentación)" : "TeXSync",
             Producer = "TeXSync",
             Creation = DateTime.Now,

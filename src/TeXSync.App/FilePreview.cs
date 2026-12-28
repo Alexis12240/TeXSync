@@ -37,7 +37,8 @@ internal sealed record FilePreview(IReadOnlyList<PrintSheet> Sheets, byte[]? Pic
         }
     }
 
-    public static FilePreview Of(Document document)
+    /// <param name="most">Cuántas páginas se maquetan para enseñarlas, como mucho.</param>
+    public static FilePreview Of(Document document, int most = 4)
     {
         var pages = PrintPages.Of(document);
         var slides = document.Kind == DocumentKind.Presentation;
@@ -48,6 +49,6 @@ internal sealed record FilePreview(IReadOnlyList<PrintSheet> Sheets, byte[]? Pic
             (false, 1) => "1 página",
             (false, var count) => $"{count} páginas",
         };
-        return new FilePreview(pages.Arrange([0, 1, 2, 3], 1), null, detail);
+        return new FilePreview(pages.Arrange([.. Enumerable.Range(0, most)], 1), null, detail);
     }
 }

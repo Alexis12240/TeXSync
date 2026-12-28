@@ -25,3 +25,7 @@ obj/
 Thumbs.db
 .vscode/
 .idea/
+
+# Python (tools/plantillas)
+__pycache__/
+/tools/plantillas/word/

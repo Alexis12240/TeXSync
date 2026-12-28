@@ -19,9 +19,6 @@ internal sealed partial class LatexWriter
     /// <summary>Etiquetas por defecto de <c>enumerate</c> en cada nivel: solo se escribe la etiqueta si es otra.</summary>
     private static readonly string[] DefaultLabels = [@"\arabic*.", @"(\alph*)", @"\roman*.", @"\Alph*."];
 
-    /// <summary>Separación de columna de LaTeX (<c>\tabcolsep</c>) a cada lado de una celda, en puntos.</summary>
-    private const double CellPadding = 6;
-
     /// <summary>Marca interna de tabulación en encabezados y pies, para repartir el texto en izquierda, centro y derecha.</summary>
     private const string TabMark = "\u0001";
 
@@ -46,7 +43,9 @@ internal sealed partial class LatexWriter
 
     public LatexWriter(Document document, string figureFolder, LatexPainter? painter = null)
     {
+        var given = document;
         document = document.AsFlow(); // LaTeX no coloca objetos: una presentación de PowerPoint se escribe seguida.
+        _fromTop = !ReferenceEquals(given, document);
         _painter = painter;
         _document = document;
         _isBeamer = document.Kind == DocumentKind.Presentation;
@@ -204,6 +203,13 @@ internal sealed partial class LatexWriter
 
     private void WritePreamble(StringBuilder tex, double stretch)
     {
+        if (_document.Info is var info && info != DocumentInfo.Empty)
+        {
+            UseLinks();
+            var parts = new[] { ("title", info.Title), ("author", info.Author), ("subject", info.Subject), ("keywords", info.Keywords) }.Where(p => p.Item2.Length > 0);
+            Define("\\hypersetup{" + string.Join(",", parts.Select(p => $"pdf{p.Item1}={{{Escape(p.Item2)}}}")) + "}");
+        }
+
         // Los títulos y el interlineado también piden paquetes y fuentes.
         var headings = new StringBuilder();
         if (!_isBeamer)
@@ -300,7 +306,7 @@ internal sealed partial class LatexWriter
     /// </summary>
     private static (string Options, string File)? Babel(string? language) => language?.Split('-', '_')[0].ToLowerInvariant() switch
     {
-        "es" => ("spanish,es-noshorthands,es-lcroman", "spanish"),
+        "es" => ("spanish,es-noshorthands,es-lcroman,es-nolayout", "spanish"),
         "fr" => ("french", "french"),
         "de" => ("ngerman", "ngerman"),
         "it" => ("italian", "italian"),
@@ -337,7 +343,15 @@ internal sealed partial class LatexWriter
                 {
                     Close(0);
                     _emptyLines = 0;
-                    tex.Append(NextSection(section));
+                    var next = NextSection(section);
+                    _startsPage = Sections[section + 1].Start != SectionStart.Continuous;
+                    if (!_startsPage && InColumns && next.IndexOf("\\begin{multicols", StringComparison.Ordinal) is >= 0 and var columns && written + 1 < blocks.Count)
+                    {
+                        next = next.Insert(columns, ApproachColumns(blocks, written + 1));
+                        available = _textWidth;
+                    }
+
+                    tex.Append(next);
                     available = _textWidth;
                 }
             }
@@ -351,6 +365,7 @@ internal sealed partial class LatexWriter
             {
                 Close(0);
                 OpenSlide(tex, block);
+                available = _textWidth; // La diapositiva anterior pudo acabar en una columna.
                 if (block is Paragraph { StyleId: Slides.TitleStyle })
                 {
                     continue;
@@ -430,7 +445,7 @@ internal sealed partial class LatexWriter
                     var depth = open.Count;
                     var opensItem = depth < level;
                     var isNumbered = depth == level ? numbered : definition?.IsNumbered(depth) ?? false;
-                    tex.Append(isNumbered ? "\\begin{enumerate}" + EnumerateOptions(definition, item.List, depth) + "\n" : "\\begin{itemize}\n");
+                    tex.Append(isNumbered ? "\\begin{enumerate}" + EnumerateOptions(definition, item.List, depth) + "\n" : "\\begin{itemize}" + ItemizeOptions(definition, depth) + "\n");
                     tex.Append(isNumbered ? BeamerStart(definition, item.List, depth) : string.Empty);
                     open.Add(isNumbered);
                     if (opensItem)
@@ -460,7 +475,7 @@ internal sealed partial class LatexWriter
                 case Table table:
                     if (spaced)
                     {
-                        ApproachTable(tex, table);
+                        ApproachTable(tex, blocks, at);
                     }
 
                     WriteTable(tex, table, inTable, available);
@@ -527,6 +542,31 @@ internal sealed partial class LatexWriter
 
         Use("enumitem");
         return "[" + string.Join(',', options) + "]";
+    }
+
+    /// <summary>La viñeta de una lista, si no es la que LaTeX pone en ese nivel.</summary>
+    private string ItemizeOptions(ListDefinition? definition, int depth)
+    {
+        if (!ImitatesWord || definition?.Level(depth) is not { Text: [var mark] })
+        {
+            return string.Empty;
+        }
+
+        var bullet = mark switch
+        {
+            '•' or '●' or '\uF0B7' => "\\textbullet",
+            'o' or '◦' or '○' => "\\textopenbullet",
+            '▪' or '■' or '\uF0A7' or '\uF06E' => "\\rule[0.2ex]{0.8ex}{0.8ex}",
+            '–' or '-' or '—' => "\\textendash",
+            _ => null,
+        };
+        if (bullet is null || (depth == 0 && bullet == "\\textbullet") || (depth == 1 && bullet == "\\textendash"))
+        {
+            return string.Empty;
+        }
+
+        Use("enumitem");
+        return "[label={" + bullet + "}]";
     }
 
     /// <summary>Etiqueta de enumitem a partir del patrón de Word (<c>%1.</c>, <c>%1.%2</c>, <c>(%2)</c>).</summary>
@@ -598,18 +638,18 @@ internal sealed partial class LatexWriter
             return;
         }
 
-        if (style.Shading is not null || style.Borders.Top is { IsVisible: true } || style.Borders.Bottom is { IsVisible: true }
-            || style.Borders.Left is { IsVisible: true } || style.Borders.Right is { IsVisible: true })
+        if (HeadingOf(paragraph) is null && !(ImitatesWord && !inTable))
         {
-            Warn("sombreado o bordes de párrafo: en LaTeX el párrafo va sin ellos");
+            Warn(style);
         }
 
         if (!inTable && (paragraph.Format.PageBreakBefore ?? style.PageBreakBefore))
         {
             tex.Append(InColumns ? "\\newpage\n" : "\\clearpage\n"); // En multicols, \clearpage solo cambia de columna.
+            (_emptyLines, _startsPage) = (0, true);
         }
 
-        if (!inTable && Source is null && (WriteCaption(tex, paragraph, style, available) || WriteNumberedEquation(tex, paragraph.Inlines)))
+        if (!inTable && Source is null && (WriteCaption(tex, blocks, at, style, available) || WriteNumberedEquation(tex, paragraph.Inlines, ImitatesWord ? () => Approach(tex, blocks, at, display: true) : null)))
         {
             return;
         }
@@ -631,11 +671,17 @@ internal sealed partial class LatexWriter
 
         if (ImitatesWord)
         {
-            if (Inlines(paragraph.Inlines, Uniform(paragraph), heading: false, available).Trim() is { Length: > 0 } text)
+            var text = Inlines(paragraph.Inlines, Uniform(paragraph), heading: false, available, TabOf(style, available)).Trim();
+            text = text.Length == 0 && !inTable && IsFramed(style) ? "\\mbox{}" : text; // Un párrafo vacío con borde es una línea de lado a lado.
+            if (text.Length > 0)
             {
                 if (!inTable)
                 {
-                    Approach(tex, blocks, at);
+                    Approach(tex, blocks, at, display: text.StartsWith("\\[", StringComparison.Ordinal));
+                }
+                else if (_cell is not null)
+                {
+                    ApproachInCell(tex, blocks, at);
                 }
 
                 if (!inTable && text.StartsWith("\\newpage", StringComparison.Ordinal) && EndsWithBreak(tex))
@@ -643,8 +689,10 @@ internal sealed partial class LatexWriter
                     tex.Append("\\null\n"); // Dos saltos seguidos dejan una página en blanco; en LaTeX, solo si tiene algo.
                 }
 
+                tex.Append(inTable ? string.Empty : OpenFrame(blocks, at));
                 var free = !inTable && Normal.FirstLineIndent > 0 && style.FirstLineIndent == 0 && AlignmentOf(paragraph) == Normal.Alignment;
                 tex.Append(free ? "\\noindent " : string.Empty).Append(Declared(paragraph, text, inTable)).Append("\n\n");
+                tex.Append(inTable ? string.Empty : CloseFrame(blocks, at));
                 tex.Append(!inTable && style.KeepWithNext ? "\\nopagebreak\n" : string.Empty);
             }
 
@@ -652,6 +700,16 @@ internal sealed partial class LatexWriter
         }
 
         var title = !inTable && style.Id is "Title" or "Subtitle";
+        var sized = string.Empty;
+        if (_isBeamer && !inTable && !title && Source is null && paragraph.Inlines.All(i => i is TextRun)
+            && paragraph.Inlines.OfType<TextRun>().Select(r => r.Format.Size).Distinct().ToList() is [{ } size] && size > style.FontSize)
+        {
+            // El tamaño va en el párrafo entero, y no en su texto, para que el interlineado sea el suyo.
+            _tall = _openColumn is null ? 0 : Math.Round(1.2 * (size - style.FontSize), 1);
+            style = style with { FontSize = size };
+            sized = "{\\fontsize{" + Number(size) + "}{" + Number(size * 1.2) + "}\\selectfont ";
+        }
+
         if (Inlines(paragraph.Inlines, style, title, available).Trim() is not { Length: > 0 } content)
         {
             return;
@@ -679,9 +737,16 @@ internal sealed partial class LatexWriter
 
         var (space, declarations) = inTable || _isBeamer ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format, paragraph.Alignment ?? style.Alignment);
         tex.Append(space).Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n")
-            .Append(declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
+            .Append(sized.Length > 0 ? sized + content + "\\par}" + (_tall > 0 ? "\\vspace{" + Number(_tall) + "pt}" : string.Empty) : declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
             .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
     }
+
+    /// <summary>Lo que un renglón de letra grande pasa del normal: <c>columns</c> con T sube la columna un renglón normal, y lo de debajo se le encimaría.</summary>
+    private double _tall;
+
+    /// <summary>Una tabulación: si la única parada alinea a la derecha del todo, empuja el resto hasta el margen.</summary>
+    private static string TabOf(ParagraphStyle style, double available) =>
+        style.Tabs is [{ Alignment: TabAlignment.Right, Position: var stop, Leader: var leader }] && Math.Abs(stop - available) < 6 ? leader == TabLeader.Dot ? "\\dotfill{}" : "\\hfill{}" : "\\quad{}";
 
     private static bool EndsWithBreak(StringBuilder tex) => tex.ToString(Math.Max(0, tex.Length - 16), Math.Min(16, tex.Length)).TrimEnd().EndsWith("\\newpage", StringComparison.Ordinal);
 
@@ -689,195 +754,6 @@ internal sealed partial class LatexWriter
     private string Declared(Paragraph paragraph, string content, bool inTable) =>
         ImitatesWord && content.Length > 0 && Declarations(paragraph, Uniform(paragraph), inTable) is { Length: > 0 } declarations
             ? "{" + declarations + " " + content + (inTable ? "\\endgraf}" : "\\par}") : content;
-
-    // ---------------------------------------------------------------- Tablas
-
-    private void WriteTable(StringBuilder tex, Table table, bool inTable, double available)
-    {
-        var columns = Math.Max(table.Grid.Length, table.Rows.Select(r => r.Cells.Sum(c => Math.Max(1, c.GridSpan))).DefaultIfEmpty(0).Max());
-        if (columns == 0)
-        {
-            return;
-        }
-
-        var widths = table.Grid.Length == columns && table.Grid.All(w => w.Emu > 0)
-            ? table.Grid.Select(w => w.Points).ToArray()
-            : Enumerable.Repeat(available / columns, columns).ToArray();
-        if (widths.Sum() > available)
-        {
-            var factor = available / widths.Sum();
-            widths = [.. widths.Select(w => w * factor)];
-        }
-
-        var styleBorders = table.StyleId is { } id ? _styles.TableBorders.GetValueOrDefault(id) : default;
-        var borders = table.Borders.Or(styleBorders);
-        static bool Visible(Border? border) => border is { IsVisible: true };
-
-        // Las celdas de LaTeX justifican su texto y lo ponen arriba; las de Word, lo que diga cada una.
-        var cells = table.Rows.SelectMany(r => r.Cells).Where(c => c.PlainText.Trim().Length > 0).ToList();
-        var ragged = Source is null && cells.SelectMany(c => c.Blocks).OfType<Paragraph>().Count(p => AlignmentOf(p) == ParagraphAlignment.Justify) * 2 < cells.Count;
-        var middle = cells.Count(c => c.VerticalAlignment == CellAlignment.Center) * 2 > cells.Count;
-        if (ragged || (middle && Source is null))
-        {
-            Use("array");
-        }
-
-        string Spec(int start, int span)
-        {
-            var column = Source is not null ? "p{" : middle ? "m{" : "p{";
-            var width = Math.Max(10, widths.Skip(start).Take(span).Sum() - (2 * CellPadding));
-            return (start == 0 && Visible(borders.Left) ? "|" : string.Empty) + (ragged ? ">{\\raggedright\\arraybackslash}" : string.Empty) + column + Number(width) + "pt}"
-                + (start + span == columns ? Visible(borders.Right) ? "|" : string.Empty : Visible(borders.InsideVertical) ? "|" : string.Empty);
-        }
-
-        // longtable no funciona dentro de multicols ni en una diapositiva, que no tiene salto de página que partir.
-        var whole = inTable || InColumns || _isBeamer;
-        var centered = _isBeamer && !inTable;
-        tex.Append(centered ? "\\begin{center}\n" : string.Empty);
-        var environment = whole ? "tabular" : "longtable";
-        var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1)));
-        if (whole)
-        {
-            tex.Append("\\begin{tabular}{").Append(spec).Append("}\n");
-        }
-        else
-        {
-            Use("longtable");
-            var position = table.Alignment switch { ParagraphAlignment.Center => "c", ParagraphAlignment.Right => "r", _ => "l" };
-            tex.Append("\\begin{longtable}[").Append(position).Append("]{").Append(spec).Append("}\n");
-        }
-
-        if (Visible(borders.Top))
-        {
-            tex.Append("\\hline\n");
-        }
-
-        var heads = whole ? 0 : table.Rows.TakeWhile(r => r.RepeatHeader).Count();
-        for (var r = 0; r < table.Rows.Length; r++)
-        {
-            var texts = new List<string>();
-            var column = 0;
-            foreach (var cell in table.Rows[r].Cells)
-            {
-                var span = Math.Min(Math.Max(1, cell.GridSpan), columns - column);
-                if (span <= 0)
-                {
-                    Warn("fila con más celdas que columnas: se omiten las sobrantes");
-                    break;
-                }
-
-                var content = cell.Merge == VerticalMerge.Continue ? string.Empty : CellContent(cell, widths.Skip(column).Take(span).Sum() - (2 * CellPadding));
-                if (cell.Shading is { } shading && cell.Merge != VerticalMerge.Continue && IsColor(shading))
-                {
-                    Use("xcolor", "table");
-                    content = "\\cellcolor[HTML]{" + shading.ToUpperInvariant() + "}" + content;
-                }
-
-                texts.Add(span > 1 || (column == 0 && cell.Shading is not null)
-                    ? Invariant($"\\multicolumn{{{span}}}{{{Spec(column, span)}}}{{{content}}}")
-                    : content);
-                column += span;
-            }
-
-            tex.Append(string.Join(" & ", texts)).Append(" \\\\").Append(RowSpace(table.Rows[r])).Append('\n');
-            if (r < table.Rows.Length - 1)
-            {
-                if (Visible(borders.InsideHorizontal))
-                {
-                    tex.Append(RuleBelow(table.Rows[r + 1], columns));
-                }
-            }
-            else if (Visible(borders.Bottom))
-            {
-                tex.Append("\\hline\n");
-            }
-
-            if (r == heads - 1 && heads < table.Rows.Length)
-            {
-                tex.Append("\\endhead\n"); // Estas filas se repiten arriba de cada página.
-            }
-        }
-
-        tex.Append("\\end{").Append(environment).Append(centered ? "}\n\\end{center}\n\n" : "}\n\n");
-    }
-
-    /// <summary>
-    /// Línea bajo una fila: <c>\hline</c>, o <c>\cline</c> por tramos si la fila siguiente continúa una combinación
-    /// vertical (la línea no debe cruzar la celda combinada).
-    /// </summary>
-    private static string RuleBelow(TableRow next, int columns)
-    {
-        var continues = new bool[columns];
-        var at = 0;
-        foreach (var cell in next.Cells)
-        {
-            var span = Math.Max(1, cell.GridSpan);
-            for (var c = at; c < Math.Min(columns, at + span); c++)
-            {
-                continues[c] = cell.Merge == VerticalMerge.Continue;
-            }
-
-            at += span;
-        }
-
-        if (!continues.Contains(true))
-        {
-            return "\\hline\n";
-        }
-
-        var rules = new StringBuilder();
-        for (var c = 0; c < columns; c++)
-        {
-            if (continues[c])
-            {
-                continue;
-            }
-
-            var end = c;
-            while (end + 1 < columns && !continues[end + 1])
-            {
-                end++;
-            }
-
-            rules.Append(Invariant($"\\cline{{{c + 1}-{end + 1}}}"));
-            c = end;
-        }
-
-        return rules.Append('\n').ToString();
-    }
-
-    /// <summary>Lo que falta a una fila de una línea para medir lo que en Word: su alto mínimo o el espacio de sus párrafos.</summary>
-    private string RowSpace(TableRow row)
-    {
-        if (Source is not null)
-        {
-            return string.Empty;
-        }
-
-        var space = row.MinHeight.Points - (_stretch * BaseLine);
-        foreach (var cell in row.Cells)
-        {
-            var paragraphs = cell.Blocks.OfType<Paragraph>().Select(_styles.Resolve).ToList();
-            space = paragraphs.Count > 0 ? Math.Max(space, paragraphs[0].SpaceBefore + paragraphs[^1].SpaceAfter) : space;
-        }
-
-        return space > Unnoticed ? Invariant($"[{Number(space)}pt]") : string.Empty;
-    }
-
-    /// <summary>El último bloque con texto de la celda que se escribe: los párrafos vacíos que lo preceden ocupan su línea.</summary>
-    private Block? _lastInCell;
-
-    private string CellContent(TableCell cell, double width)
-    {
-        var inner = new StringBuilder();
-        var (outer, last) = (_lastInCell, cell.Blocks.LastOrDefault(b => b.PlainText.Trim().Length > 0));
-        _lastInCell = last;
-        WriteBlocks(inner, cell.Blocks, inTable: true, Math.Max(10, width));
-        _lastInCell = outer;
-        var paragraphs = inner.ToString().Trim().Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        // \endgraf es \par con otro nombre: \multicolumn no admite \par en su argumento.
-        return string.Join("\\endgraf\n", paragraphs);
-    }
 
     // ---------------------------------------------------------------- Texto en línea
 
@@ -934,7 +810,8 @@ internal sealed partial class LatexWriter
             {
                 case TextRun { Field: not null } run when Field(run, string.Concat(inlines.Skip(at).TakeWhile(i => i.Field == run.Field && i is TextRun).Select(i => i.PlainText)), tab, heading) is { } field:
                     Flush();
-                    tex.Append(Styled(field, run.Format with { Font = null, Size = null, Color = null }, style.FontSize));
+                    tex.Append(Styled(field, ImitatesWord && !heading ? run.Format with { Font = null, Color = run.Format.Color ?? basis.Color, Bold = run.Format.Bold || basis.Bold, Italic = run.Format.Italic || basis.Italic }
+                        : run.Format with { Font = null, Size = null, Color = null }, style.FontSize));
 
                     // Los demás fragmentos del mismo resultado ya están.
                     while (at + 1 < inlines.Count && inlines[at + 1] is TextRun next && next.Field == run.Field)
@@ -1040,7 +917,8 @@ internal sealed partial class LatexWriter
     {
         if (format.Size is { } size && Math.Abs(size - baseSize) > 0.25)
         {
-            text = Invariant($"{{\\fontsize{{{Number(size)}}}{{{Number(size * 1.2)}}}\\selectfont{(text is [' ', ..] ? "{}" : " ")}{text}}}");
+            var unit = ImitatesWord ? "bp" : string.Empty;
+            text = Invariant($"{{\\fontsize{{{Number(size)}{unit}}}{{{Number(size * 1.2)}{unit}}}\\selectfont{(text is [' ', ..] ? "{}" : " ")}{text}}}");
         }
 
         if (format.Font is { } font)

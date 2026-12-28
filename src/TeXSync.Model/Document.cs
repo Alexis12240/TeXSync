@@ -63,6 +63,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
     public ResourceSet Resources { get; init; } = ResourceSet.Empty;
 
+    /// <summary>Título, autor, asunto y palabras clave del archivo.</summary>
+    public DocumentInfo Info { get; init; } = DocumentInfo.Empty;
+
     /// <summary>Texto plano del documento, un párrafo por línea.</summary>
     public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
 

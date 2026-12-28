@@ -174,6 +174,39 @@ internal static class OfficePackage
         return output.ToArray();
     }
 
+    /// <summary>
+    /// El paquete con cada marca cambiada por su texto en todas sus partes de texto. Una marca partida entre dos trozos con
+    /// distinto formato se queda como está.
+    /// </summary>
+    public static byte[] Fill(byte[] package, IReadOnlyDictionary<string, string> marks)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(marks);
+        var output = new MemoryStream();
+        output.Write(package);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            foreach (var name in zip.Entries.Select(e => e.FullName).Where(n => n.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && n != ContentTypes).ToList())
+            {
+                string text;
+                using (var reader = new StreamReader(zip.GetEntry(name)!.Open()))
+                {
+                    text = reader.ReadToEnd();
+                }
+
+                var filled = marks.Aggregate(text, (xml, mark) => xml.Replace(System.Security.SecurityElement.Escape(mark.Key), System.Security.SecurityElement.Escape(mark.Value), StringComparison.Ordinal));
+                if (filled != text)
+                {
+                    zip.GetEntry(name)!.Delete();
+                    using var writer = new StreamWriter(zip.CreateEntry(name, CompressionLevel.Optimal).Open());
+                    writer.Write(filled);
+                }
+            }
+        }
+
+        return output.ToArray();
+    }
+
     private static XElement Read(ZipArchiveEntry entry)
     {
         using var stream = entry.Open();

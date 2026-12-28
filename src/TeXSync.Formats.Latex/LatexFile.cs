@@ -50,6 +50,17 @@ public static class LatexFile
         return LatexReader.Import(content, directory, name);
     }
 
+    /// <summary>Un documento nuevo a partir de una plantilla: cada marca, como <c>[Título]</c>, sale como su texto.</summary>
+    /// <param name="files">Sus imágenes, por su nombre, si no están en <paramref name="directory"/>: se escriben junto al documento al guardarlo.</param>
+    public static Document LoadTemplate(byte[] content, string? directory, IReadOnlyDictionary<string, string> marks, Dictionary<string, ReadOnlyMemory<byte>>? files = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(marks);
+        var (text, encoding) = LatexReader.Decode(content);
+        text = marks.Aggregate(text, (tex, mark) => tex.Replace(mark.Key, LatexWriter.Escape(mark.Value), StringComparison.Ordinal));
+        return LatexReader.Import(text, EncodingOf(encoding, text), directory, name: null, files ?? []);
+    }
+
     /// <summary>¿El documento se leyó de un código de LaTeX?</summary>
     public static bool IsSourceOf(Document document)
     {

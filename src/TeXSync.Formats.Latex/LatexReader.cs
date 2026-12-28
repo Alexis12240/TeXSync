@@ -112,7 +112,7 @@ internal sealed partial class LatexReader
         new LatexReader(text, encoding, directory, loose).Read(name);
 
     /// <summary>UTF-8 (con o sin marca) o, si no es válido, Latin-1, que usan muchos <c>.tex</c> antiguos.</summary>
-    private static (string Text, Encoding Encoding) Decode(byte[] bytes)
+    internal static (string Text, Encoding Encoding) Decode(byte[] bytes)
     {
         var bom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
         try
@@ -154,6 +154,7 @@ internal sealed partial class LatexReader
             Works = _works,
             Hyphenation = _kind == DocumentKind.Presentation || KeepsWords().IsMatch(_s) ? Hyphenation.Off : Hyphenation.Off with { Automatic = true },
             CitationStyle = CitationStyleOf(),
+            Info = Info(),
         };
         _source.FontCommands[_monoFont ?? LatexWriter.MonospaceFont] = "\\ttfamily";
         _source.FontCommands[_sansFont ?? LatexWriter.SansFont] = "\\sffamily";
@@ -228,6 +229,13 @@ internal sealed partial class LatexReader
                 var read = ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true);
                 Add(new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]) { Alignment = ParagraphAlignment.Center }, from, to, frames.Peek().Scope, default, read.Inlines, remote: range);
                 from = to;
+            }
+
+            if (spaced && HasPlainTitle)
+            {
+                var center = SkipsAt(1);
+                skips.Reset(center.Top + center.Extra);
+                skips.Around(1.5 * NormalSize);
             }
         }
 
@@ -334,7 +342,33 @@ internal sealed partial class LatexReader
                 format = format with { LeftIndent = (format.LeftIndent ?? _leftSkip) + hang, FirstLineIndent = (format.FirstLineIndent ?? _parIndent) - hang };
             }
 
+            if (Fills(paragraph) is { Length: > 0 } fills)
+            {
+                format = format with { Tabs = fills };
+            }
+
+            if (_lineRule is { } rule)
+            {
+                format = format with { Borders = new BorderSet { Bottom = rule } };
+                _lineRule = null;
+            }
+
             return paragraph with { Alignment = aligned, Format = Spread(format, frame), List = item };
+        }
+
+        // Lo que empuja \hfill llega al margen derecho; con dos, lo de en medio queda centrado.
+        ImmutableArray<TabStop> Fills(Paragraph paragraph)
+        {
+            var leaders = paragraph.Inlines.OfType<PreservedInline>()
+                .Where(i => i.Kind is "hfill" or "dotfill" or "hrulefill")
+                .Select(i => i.Kind switch { "dotfill" => TabLeader.Dot, "hrulefill" => TabLeader.Underscore, _ => TabLeader.None })
+                .ToList();
+            return leaders switch
+            {
+                [var only] => [new TabStop(LineWidth, TabAlignment.Right, only)],
+                [var first, var second] => [new TabStop(LineWidth / 2, TabAlignment.Center, first), new TabStop(LineWidth, TabAlignment.Right, second)],
+                _ => [],
+            };
         }
 
         static ParagraphFormat BreakBefore(bool breaks) => breaks ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None;
@@ -362,10 +396,10 @@ internal sealed partial class LatexReader
 
         // Lo que muestra un entorno sin que esté escrito: «Resumen», «Referencias».
         void Title(string text, string? style, int position, Scope? scope) =>
-            Add(new Paragraph(style, [new PreservedInline("title", text) { Format = new RunFormat(Bold: style is null) }])
+            Add(new Paragraph(style, [new PreservedInline("title", text) { Format = new RunFormat(Bold: style is null, Size: style is null ? frames.Peek().Format.Size : null) }])
             {
                 Alignment = style is null ? ParagraphAlignment.Center : null,
-                Format = style is null ? new ParagraphFormat(FirstLineIndent: 0) { KeepWithNext = true } : ParagraphFormat.None,
+                Format = style is null ? Spread(new ParagraphFormat(FirstLineIndent: 0) { KeepWithNext = true }, frames.Peek()) : ParagraphFormat.None,
                 Unlisted = true,
             }, position, position, scope, generated: true);
 
@@ -378,7 +412,7 @@ internal sealed partial class LatexReader
             var inner = LatexLexer.Blank(_s, open + 1, close);
             var read = ReadInlines(inner, close, look, single: true);
             var paragraph = new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]);
-            if (style == "Caption" && !_centeredCaptions && WidthOf(paragraph) * (_captionSize / NormalSize) > LineWidth * 0.86)
+            if (style == "Caption" && !_centeredCaptions && _captionLook is null && WidthOf(paragraph) * (_captionSize / NormalSize) > LineWidth * 0.86)
             {
                 paragraph = paragraph with { Alignment = ParagraphAlignment.Justify }; // Con el nombre y el número pasa de un renglón: no va centrada.
             }
@@ -625,6 +659,7 @@ internal sealed partial class LatexReader
                             else if (theorem is not null || environment is "center" or "flushleft" or "flushright" or "proof" or "quote" or "quotation" or "verse")
                             {
                                 var around = SkipsAt(ListDepth(frame.Scope) + 1);
+                                around = around with { Top = _topSep ?? around.Top, Extra = _parTopSep ?? around.Extra };
                                 OpenSkips(frames.Peek(), environment switch { "quote" or "verse" => around, "quotation" => around with { Paragraph = 0 }, _ => around with { Paragraph = frame.ParSkip ?? _parSkip } }, begins, frame.ParSkip ?? _parSkip, skips);
                             }
 
@@ -646,7 +681,15 @@ internal sealed partial class LatexReader
                             }
                             else if (environment == "abstract")
                             {
+                                var (top, extra) = (SkipsAt(1).Top - BySize(4, 3, 1), BySize(2, 3, 3)); // Las de \small.
+                                skips.AtLeast(top + extra);
                                 Title(Word("abstractname", Words.Abstract), null, at, frame.Scope);
+                                if (frames.Peek().Format.Size is { } small)
+                                {
+                                    skips.Reset(top + extra);
+                                    skips.Glue(-0.5 * small);
+                                    (frames.Peek().ParSkip, frames.Peek().SkipAfter) = (0, top + extra);
+                                }
                             }
                             else if (environment == "frontmatter")
                             {
@@ -678,6 +721,11 @@ internal sealed partial class LatexReader
                         if (pendingItem)
                         {
                             Empty();
+                        }
+
+                        if (closed == "bordes" && frame.Name == closed && !frame.Scope!.Contains(story.Blocks.LastOrDefault()?.Scope))
+                        {
+                            Empty(); // Sin texto es una línea de lado a lado.
                         }
 
                         if (closed == "frame" && _slide is { } empty)
@@ -908,6 +956,11 @@ internal sealed partial class LatexReader
 
                         break;
 
+                    case "phantomsection" when string.CompareOrdinal(_s, LatexLexer.Blank(_s, next, end), "\\addcontentsline", 0, 16) == 0:
+                        extras.Add(at..next);
+                        at = next; // Lleva al título que se acaba de leer: no empieza un párrafo.
+                        continue;
+
                     case "addcontentsline" when story.Blocks.LastOrDefault() is { Node: Paragraph { Unlisted: true } unlisted, IsGenerated: false } last:
                         last.Node = unlisted with { Unlisted = false };
                         break;
@@ -947,11 +1000,12 @@ internal sealed partial class LatexReader
                     if (Contents(name, file) is var (title, field))
                     {
                         BeginChapter(title.Length > 0 ? _source.HeadingCommands[0] : string.Empty, inBody);
-                        Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field }, at, next, frame.Scope);
+                        Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field, Format = BreakBefore(pageBreak) }, at, next, frame.Scope);
                     }
                     else if (name is "bibliography" or "printbibliography" && _bibliography.Count > 0)
                     {
                         // El título ocupa el sitio de la orden; las entradas vienen de otro archivo.
+                        BeginChapter(_source.HeadingCommands[0], inBody);
                         for (var i = 0; i < _bibliography.Count; i++)
                         {
                             Add(_bibliography[i] with { Field = FieldCode.Bibliography }, i == 0 ? at : next, next, frame.Scope, generated: i > 0);
@@ -1063,7 +1117,7 @@ internal sealed partial class LatexReader
             _break ??= _twoSided ? SectionStart.OddPage : SectionStart.NextPage;
         }
 
-        _firstStyle ??= _pageStyle.Name is "plain" or "empty" ? null : StyleNamed("plain");
+        _firstStyle ??= StyleNamed("plain"); // También si es el de las demás: con sección propia, Word no se come el espacio de encima.
     }
 
     /// <summary>Dónde acaba un entorno abierto, contando los del mismo nombre anidados; negativo si no se cierra.</summary>
@@ -1143,6 +1197,11 @@ internal sealed partial class LatexReader
     private static void OpenSkips(Frame frame, ListSkips measures, bool startsParagraph, double outer, Skips skips)
     {
         var around = measures.Top + (startsParagraph ? measures.Extra : 0);
+        if (skips.AfterHeading)
+        {
+            skips.Under(outer - measures.Paragraph);
+        }
+
         skips.AtLeast(around + outer - measures.Paragraph);
         (frame.ParSkip, frame.SkipAfter) = (measures.Paragraph, around);
     }
@@ -1177,7 +1236,7 @@ internal sealed partial class LatexReader
     /// </summary>
     private static bool KeepsIndent(Scope? scope)
     {
-        while (scope is { Name: "{" or "adjustwidth" or "adjustwidth*" or "addmargin" or "addmargin*" or "spacing" or "singlespace" or "onehalfspace" or "doublespace" or "landscape" or "sloppypar", Alignment: null })
+        while (scope is { Name: "{" or "adjustwidth" or "adjustwidth*" or "addmargin" or "addmargin*" or "spacing" or "singlespace" or "onehalfspace" or "doublespace" or "landscape" or "sloppypar" or "bordes", Alignment: null })
         {
             scope = scope.Outer;
         }
@@ -1196,6 +1255,11 @@ internal sealed partial class LatexReader
             _ => null,
         };
         var format = theorem is { Italic: true } ? outer.Format with { Italic = true } : Declare(name, outer.Format, ref next, next);
+        if (name == "abstract" && HasPlainTitle && !_twoColumn && LatexCommands.FontSize("small", _fontSize) is { } small)
+        {
+            format = format with { Size = small };
+        }
+
         var indent = name switch
         {
             "quote" or "quotation" or "verse" or "abstract" => outer.Indent with { LeftIndent = (outer.Indent.LeftIndent ?? 0) + 25, RightIndent = (outer.Indent.RightIndent ?? 0) + 25 },
@@ -1253,7 +1317,7 @@ internal sealed partial class LatexReader
             var outerLeft = IndentIn(outer);
             var shown = definition.Text.Replace("%" + (level + 1).ToString(CultureInfo.InvariantCulture), environment == "thebibliography" ? argument is { } widest ? _s[widest] : "9" : "9", StringComparison.Ordinal);
             look = ListLook(environment, ListDepth(outer.Scope) + 1, ListsOf(environment, outer.Scope) + 1, options, WidthOf(shown, NormalSize, false, null));
-            definition = definition with { LeftIndent = Math.Round(outerLeft + look.Left, 1), FirstLineIndent = -look.Gap, Alignment = ParagraphAlignment.Right };
+            definition = definition with { LeftIndent = Math.Round(outerLeft + look.Left, 1), FirstLineIndent = -look.Gap, Alignment = look.AtLeft ? ParagraphAlignment.Left : ParagraphAlignment.Right };
             if (environment == "thebibliography" && !numbered)
             {
                 definition = definition with { LeftIndent = 12, FirstLineIndent = -12, Alignment = ParagraphAlignment.Left }; // Autor y año, con sangría francesa (\bibhang).
@@ -1404,7 +1468,7 @@ internal sealed partial class LatexReader
         "star" => "⋆",
         "diamond" or "Diamond" => "⋄",
         "square" or "Box" => "□",
-        "blacksquare" => "▪",
+        "blacksquare" or "rule" => "▪",
         "triangleright" => "▹",
         "blacktriangleright" => "▸",
         "rightarrow" or "to" => "→",
