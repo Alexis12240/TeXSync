@@ -3040,6 +3040,14 @@ internal sealed partial class PageLayout
             {
                 var advance = first ? LabelAdvance(_left + _first) : 0;
                 var (left, boxWidth) = first ? (_left + _first + advance, Math.Max(_body - _first - advance, 1)) : (_left, _body);
+                if (first && _label is not null && !FitsText && FirstWord(text) is var word && word > boxWidth && word <= _body)
+                {
+                    // El número y su tabulación llenan el renglón, como en «Capítulo 1»: el texto empieza debajo, sin partir la palabra.
+                    AddLine(chunks, Layout(string.Empty, 0, boxWidth, left).TextLines[0], offset, left, objects, left - advance, 0);
+                    first = false;
+                    continue;
+                }
+
                 if (Band is null && AsWritten(text, offset, boxWidth, left) is { } written)
                 {
                     AddLine(chunks, written.Line, offset, left, objects, first ? left - advance : null, written.Length, written.Hyphen);
@@ -3244,6 +3252,18 @@ internal sealed partial class PageLayout
             }
 
             return shorter;
+        }
+
+        /// <summary>Lo que mide la primera palabra del párrafo.</summary>
+        private double FirstWord(string text)
+        {
+            var end = 0;
+            while (end < text.Length && !IsGap(text[end]))
+            {
+                end++;
+            }
+
+            return end == 0 ? 0 : Layout(text[..end], 0, 100_000, 0, ragged: true).TextLines[0].Width;
         }
 
         /// <summary>Un espacio que separa palabras: el duro no, que las mantiene en la misma línea.</summary>

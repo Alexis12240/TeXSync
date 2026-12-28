@@ -385,12 +385,16 @@ internal sealed partial class LatexReader
     {
         var start = at;
         var headStart = -1; // Primera fila tras \endfirsthead o \endhead: la cabecera repetida no es otra fila del documento.
+        RowLead? headed = null;
         while (true)
         {
-            var lead = new RowLead();
+            var lead = headed ?? new RowLead(); // La línea que cierra la cabecera va encima de la primera fila.
+            headed = null;
             at = ReadRowLead(at, end, lead, out var mark);
             if (mark is not null)
             {
+                headed = mark is "endfirsthead" or "endhead" ? new RowLead() : null;
+                headed?.Rules.AddRange(lead.Rules);
                 if (headStart >= 0 && rows.Count > headStart)
                 {
                     start = rows[headStart].Source.Start;

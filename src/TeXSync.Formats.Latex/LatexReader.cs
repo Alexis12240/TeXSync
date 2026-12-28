@@ -309,6 +309,11 @@ internal sealed partial class LatexReader
                 format = format with { PageBreakBefore = true };
             }
 
+            if (pendingItem && frame.Name == "description" && _kind != DocumentKind.Presentation)
+            {
+                format = format with { FirstLineIndent = Math.Round((frames.Skip(1).FirstOrDefault()?.Indent.LeftIndent ?? _leftSkip) - (format.LeftIndent ?? 0), 1) }; // La etiqueta sale al margen.
+            }
+
             if (item is null && _parIndent != 0 && format.FirstLineIndent is null && (noIndent || aligned is not null || !KeepsIndent(frame.Scope) || _depth > 0))
             {
                 format = format with { FirstLineIndent = 0 };
@@ -1133,7 +1138,7 @@ internal sealed partial class LatexReader
     private (string Title, string Field)? Contents(string name, string file) => name switch
     {
         "starttoc" when (file == "lof" ? "listoffigures" : file == "lot" ? "listoftables" : "tableofcontents") is var titled => (string.Empty, Contents(titled, string.Empty)!.Value.Field),
-        "tableofcontents" => (Word("contentsname", Words.Contents), $"TOC \\o \"1-{_contentsDepth.ToString(System.Globalization.CultureInfo.InvariantCulture)}\" \\h \\z \\u"),
+        "tableofcontents" => (Word("contentsname", _language?.StartsWith("es", StringComparison.Ordinal) == true && _source.HeadingCommands[0] == "chapter" ? "Índice general" : Words.Contents), $"TOC \\o \"1-{_contentsDepth.ToString(System.Globalization.CultureInfo.InvariantCulture)}\" \\h \\z \\u"),
         "listoffigures" => (Word("listfigurename", Words.Figures), $"TOC \\h \\z \\c \"{Sequence(FigureName)}\""),
         "listoftables" => (Word("listtablename", TableName == "Tabla" ? "Índice de tablas" : Words.Tables), $"TOC \\h \\z \\c \"{Sequence(TableName)}\""),
         "printindex" => (Word("indexname", Words.Index), "INDEX \\c \"1\""),

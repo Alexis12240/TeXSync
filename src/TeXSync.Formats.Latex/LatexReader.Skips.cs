@@ -112,6 +112,11 @@ internal sealed partial class LatexReader
         skips.Reset(isHeading ? Math.Max(0, style!.SpaceAfter - _parSkip) : managed ? 0 : Math.Max(0, style?.SpaceAfter ?? 0), isHeading);
         if (startsPage || previous is null)
         {
+            if (startsPage && _source.HeadingCommands[0] == "chapter" && paragraph?.StyleId is "Heading1" or Fields.ContentsHeading)
+            {
+                return node; // Un capítulo sí baja del borde de la página: su espacio es de los que no se pierden.
+            }
+
             var top = startsPage && kept > 0 ? kept + (_topSkip ?? NormalSize) : 0;
             return paragraph is not null && Math.Abs((paragraph.Format.SpaceBefore ?? style!.SpaceBefore) - top) > 0.05 && (startsPage || isHeading)
                 ? paragraph with { Format = paragraph.Format with { SpaceBefore = Math.Round(top, 1) } } : node;

@@ -197,5 +197,18 @@ internal static class LatexCommands
         ["black"] = "000000", ["white"] = "FFFFFF", ["red"] = "FF0000", ["green"] = "00FF00", ["blue"] = "0000FF", ["cyan"] = "00FFFF", ["magenta"] = "FF00FF", ["yellow"] = "FFFF00",
         ["gray"] = "808080", ["darkgray"] = "404040", ["lightgray"] = "BFBFBF", ["brown"] = "BF8040", ["lime"] = "BFFF00", ["olive"] = "808000", ["orange"] = "FF8000", ["pink"] = "FFBFBF",
         ["purple"] = "BF0040", ["teal"] = "008080", ["violet"] = "800080",
+
+        // Los de dvipsnames, que se definen con tintas.
+        ["GreenYellow"] = "D9FF4F", ["Yellow"] = "FFFF00", ["Goldenrod"] = "FFE629", ["Dandelion"] = "FFB529", ["Apricot"] = "FFAD7A", ["Peach"] = "FF804D", ["Melon"] = "FF8A80",
+        ["YellowOrange"] = "FF9400", ["Orange"] = "FF6321", ["BurntOrange"] = "FF7D00", ["Bittersweet"] = "C20300", ["RedOrange"] = "FF3B21", ["Mahogany"] = "A60000", ["Maroon"] = "AD0000",
+        ["BrickRed"] = "B80000", ["Red"] = "FF0000", ["OrangeRed"] = "FF0080", ["RubineRed"] = "FF00DE", ["WildStrawberry"] = "FF0A9C", ["Salmon"] = "FF789E", ["CarnationPink"] = "FF5EFF",
+        ["Magenta"] = "FF00FF", ["VioletRed"] = "FF30FF", ["Rhodamine"] = "FF2EFF", ["Mulberry"] = "A314FA", ["RedViolet"] = "9600A8", ["Fuchsia"] = "7303EB", ["Lavender"] = "FF85FF",
+        ["Thistle"] = "E069FF", ["Orchid"] = "AD5CFF", ["DarkOrchid"] = "9933CC", ["Purple"] = "8C24FF", ["Plum"] = "8000FF", ["Violet"] = "361FFF", ["RoyalPurple"] = "4019FF",
+        ["BlueViolet"] = "1A0DF5", ["Periwinkle"] = "6E73FF", ["CadetBlue"] = "616EC4", ["CornflowerBlue"] = "59DEFF", ["MidnightBlue"] = "007091", ["NavyBlue"] = "0F75FF", ["RoyalBlue"] = "0080FF",
+        ["Blue"] = "0000FF", ["Cerulean"] = "0FE3FF", ["Cyan"] = "00FFFF", ["ProcessBlue"] = "0AFFFF", ["SkyBlue"] = "61FFE0", ["Turquoise"] = "26FFCC", ["TealBlue"] = "1FFAA3",
+        ["Aquamarine"] = "2EFFB2", ["BlueGreen"] = "26FFAB", ["Emerald"] = "00FF80", ["JungleGreen"] = "03FF7A", ["SeaGreen"] = "4FFF80", ["Green"] = "00FF00", ["ForestGreen"] = "00E000",
+        ["PineGreen"] = "00BF29", ["LimeGreen"] = "80FF00", ["YellowGreen"] = "8FFF42", ["SpringGreen"] = "BDFF3D", ["OliveGreen"] = "009900", ["RawSienna"] = "8C0000", ["Sepia"] = "4D0000",
+        ["Brown"] = "660000", ["Tan"] = "DB9470", ["Gray"] = "808080", ["Black"] = "000000", ["White"] = "FFFFFF",
+
     }.ToFrozenDictionary(StringComparer.Ordinal);
 }

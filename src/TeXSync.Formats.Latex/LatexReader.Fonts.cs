@@ -75,13 +75,20 @@ internal sealed partial class LatexReader
         font ??= _mainFont;
         var modern = font?.StartsWith("LM Roman", StringComparison.Ordinal) != false;
         var factor = modern ? 1 : font!.Contains("Mono", StringComparison.Ordinal) || font.StartsWith("Courier", StringComparison.Ordinal) ? 1.25 : font == "Times New Roman" ? bold ? 0.87 : 0.93 : 1.04;
-        var total = 0;
+        var digit = modern || factor > 1.2 ? 0 : font == "Times New Roman" ? 500 : 556; // Fuera de la letra de LaTeX, las cifras no van en proporción a las letras.
+        var (total, digits) = (0, 0);
         foreach (var letter in text.Normalize(System.Text.NormalizationForm.FormD))
         {
+            if (digit > 0 && char.IsAsciiDigit(letter))
+            {
+                digits += digit;
+                continue;
+            }
+
             total += letter is >= ' ' and <= '~' ? (bold ? Heavy : Regular)[letter - ' '] : letter == '\u00A0' ? 333 : char.IsBetween(letter, '\u0300', '\u036F') || letter is '\u00AD' ? 0 : letter == '\u2003' ? 1000 : letter is '\u2009' or '\u202F' ? 167 : 500;
         }
 
-        return total * size * factor / 1000;
+        return ((total * factor) + digits) * size / 1000;
     }
 
     /// <summary>Ancho del renglón más largo de un párrafo si nada lo cortara, en puntos.</summary>
