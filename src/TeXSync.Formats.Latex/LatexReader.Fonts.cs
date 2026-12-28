@@ -78,7 +78,7 @@ internal sealed partial class LatexReader
         var total = 0;
         foreach (var letter in text.Normalize(System.Text.NormalizationForm.FormD))
         {
-            total += letter is >= ' ' and <= '~' ? (bold ? Heavy : Regular)[letter - ' '] : letter == '\u00A0' ? 333 : char.IsBetween(letter, '\u0300', '\u036F') || letter is '\u00AD' ? 0 : letter == '\u2003' ? 1000 : letter is '\u2009' ? 167 : 500;
+            total += letter is >= ' ' and <= '~' ? (bold ? Heavy : Regular)[letter - ' '] : letter == '\u00A0' ? 333 : char.IsBetween(letter, '\u0300', '\u036F') || letter is '\u00AD' ? 0 : letter == '\u2003' ? 1000 : letter is '\u2009' or '\u202F' ? 167 : 500;
         }
 
         return total * size * factor / 1000;

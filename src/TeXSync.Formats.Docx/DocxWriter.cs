@@ -1565,6 +1565,11 @@ internal sealed partial class DocxWriter
             Set<W.RunProperties>(properties, "strike", after.Strike ? new XElement(Ns + "strike") : after.Off.HasFlag(RunToggles.Strike) ? Val("strike", "0") : null);
         }
 
+        if (before.Font != after.Font && after.Font?.StartsWith("LM Mono", StringComparison.Ordinal) == true)
+        {
+            Set<W.RunProperties>(properties, "noProof", new XElement(Ns + "noProof")); // LaTeX no divide lo escrito a máquina.
+        }
+
         if (before.DoubleStrike != after.DoubleStrike)
         {
             Set<W.RunProperties>(properties, "dstrike", after.DoubleStrike ? new XElement(Ns + "dstrike") : null);

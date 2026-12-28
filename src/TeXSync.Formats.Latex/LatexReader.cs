@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using TeXSync.Model;
@@ -152,6 +152,7 @@ internal sealed partial class LatexReader
             Styles = Styles(),
             Resources = _resources,
             Works = _works,
+            Hyphenation = _kind == DocumentKind.Presentation || KeepsWords().IsMatch(_s) ? Hyphenation.Off : Hyphenation.Off with { Automatic = true },
             CitationStyle = CitationStyleOf(),
         };
         _source.FontCommands[_monoFont ?? LatexWriter.MonospaceFont] = "\\ttfamily";
@@ -318,13 +319,19 @@ internal sealed partial class LatexReader
                 format = format with { LeftIndent = (format.LeftIndent ?? _leftSkip) + hang, FirstLineIndent = (format.FirstLineIndent ?? _parIndent) - hang };
             }
 
-            return paragraph with { Alignment = aligned, Format = Stretched(format, frame), List = item };
+            return paragraph with { Alignment = aligned, Format = Spread(format, frame), List = item };
         }
 
         static ParagraphFormat BreakBefore(bool breaks) => breaks ? new ParagraphFormat { PageBreakBefore = true } : ParagraphFormat.None;
 
-        ParagraphFormat Stretched(ParagraphFormat format, Frame frame) =>
-            Math.Abs(frame.Stretch - _normalStretch) > 0.001 ? format with { LineSpacing = LineSpacingOf(frame.Stretch) } : format;
+        // Con otro tamaño de letra cambian también sus líneas, y no en la misma proporción.
+        ParagraphFormat Spread(ParagraphFormat format, Frame frame) =>
+            frame.Format.Size is { } size && Math.Abs(size - NormalSize) > 0.1 && _kind != DocumentKind.Presentation
+                ? format with { LineSpacing = Multiple(frame.Stretch * LatexCommands.Pitch(size), size, frame.Format.Font ?? _mainFont) }
+                : Stretched(format, frame.Stretch);
+
+        ParagraphFormat Stretched(ParagraphFormat format, double stretch) =>
+            Math.Abs(stretch - _normalStretch) > 0.001 ? format with { LineSpacing = LineSpacingOf(stretch) } : format;
 
         void Empty()
         {
@@ -351,9 +358,10 @@ internal sealed partial class LatexReader
         {
             var name = LatexLexer.Command(_s, from, end, out _);
             var starred = _s[from..open].Contains('*');
-            var scope = new Scope(frame.Scope, name) { Open = _s[from..(open + 1)], Close = "}", IsSingle = true };
+            var look = new RunFormat(Italic: style == "Caption" && _captionItalic && _captionLabelUpright);
+            var scope = new Scope(frame.Scope, name) { Open = _s[from..(open + 1)], Close = "}", IsSingle = true, Format = look };
             var inner = LatexLexer.Blank(_s, open + 1, close);
-            var read = ReadInlines(inner, close, default, single: true);
+            var read = ReadInlines(inner, close, look, single: true);
             var paragraph = new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]);
             if (style == "Caption" && !_centeredCaptions && WidthOf(paragraph) * (_captionSize / NormalSize) > LineWidth * 0.86)
             {
@@ -367,7 +375,7 @@ internal sealed partial class LatexReader
                     List = starred ? null : name == "part" ? new ListItem(PartList, 0) : level <= _numberedLevels ? new ListItem(_headingList, level - 1) : null,
                     Unlisted = starred,
                     // Con titlesec, el título ya dice cuánto miden sus líneas.
-                    Format = _headingLooks.GetValueOrDefault(name)?.Pitch is not null ? BreakBefore(pageBreak) : Stretched(BreakBefore(pageBreak), frame),
+                    Format = _headingLooks.GetValueOrDefault(name)?.Pitch is not null ? BreakBefore(pageBreak) : Stretched(BreakBefore(pageBreak), frame.Stretch),
                 };
             }
 
@@ -1180,7 +1188,7 @@ internal sealed partial class LatexReader
             Box = BoxWidth(name, at) ?? outer.Box,
             Columns = name == "columns" ? SlideColumns(next) : outer.Columns,
             Column = name == "column" ? NextColumn(outer) : outer.Column,
-            Stretch = LatexCommands.Floats.Contains(name) ? _lineSpread : StretchOf(name, ref argument, next) ?? outer.Stretch,
+            Stretch = LatexCommands.Floats.Contains(name) && !_s.AsSpan(at, next - at).Contains("[H]", StringComparison.Ordinal) ? _lineSpread : StretchOf(name, ref argument, next) ?? outer.Stretch,
             Numbered = _numbered,
         };
     }
@@ -1282,6 +1290,10 @@ internal sealed partial class LatexReader
     /// <summary>Babel en español cambia las viñetas y los números de las listas y pone un punto tras los de los títulos.</summary>
     private bool SpanishLayout => _language?.StartsWith("es", StringComparison.Ordinal) == true && LatexWriter.IsLoaded(_s, "babel") && !SpanishOptions().IsMatch(_s);
 
+    /// <summary>El documento pide que no se dividan las palabras.</summary>
+    [GeneratedRegex(@"^[^%\n]*(?:\\(?:hyphenpenalty|pretolerance)\s*=?\s*10000|\\usepackage\[[^]]*none[^]]*\]\{hyphenat\})", RegexOptions.Multiline)]
+    private static partial Regex KeepsWords();
+
     [GeneratedRegex(@"es-(?:nolayout|minimal|noitemize|sloppy)")]
     private static partial Regex SpanishOptions();
 
@@ -1303,7 +1315,13 @@ internal sealed partial class LatexReader
             }
 
             string[] bullets = SpanishLayout ? ["▪", "•", "◦", "⋄"] : ["•", "–", "∗", "·"];
-            return new ListLevel(NumberFormat.Bullet, bullets[Math.Min(depth, 3)]) { LeftIndent = indent, FirstLineIndent = -15 };
+            var bullet = bullets[Math.Min(depth, 3)];
+            if (SplitOptions(options).FindLast(o => o.Key is "label" or "label*") is { Key: { }, Value: var given })
+            {
+                bullet = given.Trim('{', '}', ' ').Length == 0 ? string.Empty : Bullet(given) is { Length: > 0 } own ? own : bullet;
+            }
+
+            return new ListLevel(NumberFormat.Bullet, bullet) { LeftIndent = indent, FirstLineIndent = -15 };
         }
 
         (NumberFormat Format, string Before, string After)[] defaults =
@@ -1344,6 +1362,27 @@ internal sealed partial class LatexReader
 
         return new ListLevel(format, $"{before}%{level + 1}{after}", start) { LeftIndent = indent, FirstLineIndent = -18 };
     }
+
+    /// <summary>La viñeta de <c>label=…</c>: su texto o el símbolo de su fórmula.</summary>
+    private static string Bullet(string label) => Regex.Match(label, @"\\(\w+)").Groups[1].Value switch
+    {
+        "bullet" or "textbullet" => "•",
+        "circ" or "textopenbullet" => "◦",
+        "cdot" or "textperiodcentered" => "·",
+        "ast" or "textasteriskcentered" => "∗",
+        "star" => "⋆",
+        "diamond" or "Diamond" => "⋄",
+        "square" or "Box" => "□",
+        "blacksquare" => "▪",
+        "triangleright" => "▹",
+        "blacktriangleright" => "▸",
+        "rightarrow" or "to" => "→",
+        "Rightarrow" => "⇒",
+        "checkmark" => "✓",
+        "textendash" => "–",
+        "textemdash" => "—",
+        _ => LatexLexer.PlainText(label, 0, label.Length).Trim(),
+    };
 
     /// <summary>Opciones <c>clave=valor</c> separadas por comas; un valor puede ir entre llaves.</summary>
     internal static List<(string Key, string Value)> SplitOptions(string options)

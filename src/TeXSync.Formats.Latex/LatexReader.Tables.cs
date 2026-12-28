@@ -850,8 +850,8 @@ internal sealed partial class LatexReader
             widths = [.. widths.Select((w, i) => i + 1 < columns.Count && columns[i + 1].Fills ? w + gap : w)];
         }
 
-        // La que dice el ancho de todas sus columnas puede salirse un poco del texto, como en LaTeX.
-        var room = total is null && columns.TrueForAll(c => c.Width is not null) ? limit + (_page.Margins.Right.Points * 0.8) : limit;
+        // Puede salirse un poco del texto, como en LaTeX.
+        var room = total is null ? limit + (_page.Margins.Right.Points * 0.8) : limit;
         var factor = widths.Sum() > room + 0.5 ? room / widths.Sum() : 1;
         return [.. widths.Select(w => Length.FromPoints(Math.Round(w * factor, 1)))];
     }

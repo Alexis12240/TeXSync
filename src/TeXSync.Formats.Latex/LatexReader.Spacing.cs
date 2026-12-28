@@ -22,6 +22,12 @@ internal sealed partial class LatexReader
         public double? Before { get; init; }
 
         public double? After { get; init; }
+
+        /// <summary>Lo que va detrás del número, como un punto; <c>null</c> si no se dice.</summary>
+        public string? Mark { get; init; }
+
+        /// <summary>Del número al título: puntos más cuadratines de la letra del título.</summary>
+        public (double Points, double Ems)? Gap { get; init; }
     }
 
     private readonly Dictionary<string, HeadingLook> _headingLooks = new(StringComparer.Ordinal);
@@ -95,11 +101,21 @@ internal sealed partial class LatexReader
                 var format = LatexLexer.Arguments(_s, ref at, end, "*mom");
                 if (Text(format[1])?.Trim('\\', ' ') is { Length: > 0 } heading && format[3] is { } declared)
                 {
-                    _headingLooks[heading] = LookOf(declared, format[0] is not null, _headingLooks.GetValueOrDefault(heading) ?? new HeadingLook());
+                    var look = LookOf(declared, format[0] is not null, _headingLooks.GetValueOrDefault(heading) ?? new HeadingLook());
                     if (format[0] is null)
                     {
-                        LatexLexer.Arguments(_s, ref at, end, "mmmo");
+                        // El número, con lo que lleve detrás, y su separación del título, que se mide con la letra del título.
+                        var rest = LatexLexer.Arguments(_s, ref at, end, "mmmo");
+                        var (label, own) = (Text(rest[0]) ?? string.Empty, "\\the" + heading);
+                        var gap = Text(rest[1])?.Trim() ?? string.Empty;
+                        look = look with
+                        {
+                            Mark = label.IndexOf(own, StringComparison.Ordinal) is >= 0 and var number ? LatexLexer.PlainText(label, number + own.Length, label.Length).Trim() : null,
+                            Gap = gap.EndsWith("em", StringComparison.Ordinal) && double.TryParse(gap[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var ems) ? (0, ems) : Measure(gap) is { } points ? (points, 0) : null,
+                        };
                     }
+
+                    _headingLooks[heading] = look;
                 }
 
                 return true;

@@ -465,7 +465,7 @@ internal sealed partial class LatexReader
     /// <summary>Leyendas: tamaño, cursiva, negrita de «Figura 1:», distancia a la figura y si van siempre centradas.</summary>
     private double _captionSize { get => field > 0 ? field : NormalSize; set; }
 
-    private bool _captionItalic, _captionLabelBold, _captionLabelItalic, _centeredCaptions, _indentsFirst;
+    private bool _captionItalic, _captionLabelBold, _captionLabelItalic, _captionLabelUpright, _centeredCaptions, _indentsFirst;
 
     private double _captionSkip = 10;
 
@@ -487,7 +487,9 @@ internal sealed partial class LatexReader
 
                     break;
                 case "labelfont" or "labelfont+":
-                    (_captionLabelBold, _captionLabelItalic) = (looks.Contains("bf"), looks.Contains("it") || looks.Contains("sl"));
+                    var reset = Array.LastIndexOf(looks, "normalfont"); // Anula lo de antes.
+                    (_captionLabelBold, _captionLabelItalic) = (Array.LastIndexOf(looks, "bf") > reset, Math.Max(Array.LastIndexOf(looks, "it"), Array.LastIndexOf(looks, "sl")) > reset);
+                    _captionLabelUpright = !_captionLabelItalic && (reset >= 0 || looks.Contains("up"));
                     break;
                 case "justification":
                     _centeredCaptions = value is "centering" or "Centering";
@@ -586,7 +588,7 @@ internal sealed partial class LatexReader
             Name = "caption",
             FontSize = _captionSize,
             FontFamily = FontAt(_captionSize, bold: false) ?? normal.FontFamily,
-            Italic = _captionItalic,
+            Italic = _captionItalic && !_captionLabelUpright,
             LineSpacing = Multiple(LatexCommands.Pitch(_captionSize) * _lineSpread, _captionSize, _mainFont),
             SpaceBefore = _captionSkip,
             SpaceAfter = 0,
@@ -652,8 +654,11 @@ internal sealed partial class LatexReader
             }
 
             var indent = style.LeftIndent - normal.LeftIndent;
-            var width = Math.Round(WidthOf(string.Join('.', Enumerable.Repeat("8", level + 1)) + dot, style.FontSize, style.Bold, style.FontFamily) + style.FontSize, 1);
-            return new ListLevel(NumberFormat.Arabic, text + dot) { LeftIndent = indent + width, FirstLineIndent = -width, Legal = true };
+            var look = level < _source.HeadingCommands.Length ? _headingLooks.GetValueOrDefault(_source.HeadingCommands[level]) : null;
+            var mark = look?.Mark ?? dot;
+            var gap = look?.Gap is var (points, ems) ? points + (ems * style.FontSize) : style.FontSize;
+            var width = Math.Round(WidthOf(string.Join('.', Enumerable.Repeat("8", level + 1)) + mark, style.FontSize, style.Bold, style.FontFamily) + gap, 1);
+            return new ListLevel(NumberFormat.Arabic, text + mark) { LeftIndent = indent + width, FirstLineIndent = -width, Legal = true };
         }).ToList();
         if (_source.HeadingCommands[0] == "chapter" && _kind != DocumentKind.Presentation)
         {

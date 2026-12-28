@@ -82,7 +82,7 @@ public sealed class LatexReadTests
     {
         var document = Body("Un caf\\'e ``caro'' ---vale 5\\,\\%--- \\textbf{muy \\emph{bueno}} y {\\it barato}.");
 
-        Assert.Equal("Un café “caro” —vale 5\u2009%— muy bueno y barato.", P(document, 0).PlainText);
+        Assert.Equal("Un café “caro” —vale 5\u202F%— muy bueno y barato.", P(document, 0).PlainText);
         var runs = P(document, 0).Inlines.OfType<TextRun>().ToList();
         Assert.True(runs.Single(r => r.Text == "muy ").Format is { Bold: true, Italic: false });
         Assert.True(runs.Single(r => r.Text == "bueno").Format is { Bold: true, Italic: true });

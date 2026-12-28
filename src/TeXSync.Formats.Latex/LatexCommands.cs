@@ -13,7 +13,7 @@ internal static class LatexCommands
     public static readonly FrozenDictionary<string, string> Symbols = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["%"] = "%", ["&"] = "&", ["#"] = "#", ["$"] = "$", ["_"] = "_", ["{"] = "{", ["}"] = "}", [" "] = " ", ["\n"] = " ", ["\r"] = " ", ["\t"] = " ",
-        [","] = "\u2009", ["-"] = "\u00AD", ["/"] = "", ["@"] = "", ["!"] = "", [";"] = "\u2005", [":"] = "\u2005",
+        [","] = "\u202F", ["-"] = "\u00AD", ["/"] = "", ["@"] = "", ["!"] = "", [";"] = "\u2005", [":"] = "\u2005",
         ["textbackslash"] = "\\", ["textasciicircum"] = "^", ["textasciitilde"] = "~", ["textless"] = "<", ["textgreater"] = ">",
         ["textbar"] = "|", ["textquotedbl"] = "\"", ["textquotesingle"] = "'", ["textunderscore"] = "_", ["textdollar"] = "$",
         ["textbraceleft"] = "{", ["textbraceright"] = "}", ["lbrack"] = "[", ["rbrack"] = "]", ["slash"] = "/",
@@ -21,7 +21,7 @@ internal static class LatexCommands
         ["textquotedblleft"] = "“", ["textquotedblright"] = "”", ["guillemotleft"] = "«", ["guillemotright"] = "»",
         ["guillemetleft"] = "«", ["guillemetright"] = "»", ["lq"] = "‘", ["rq"] = "’",
         ["ldots"] = "…", ["dots"] = "…", ["textellipsis"] = "…", ["quad"] = "\u2003", ["qquad"] = "\u2003\u2003", ["enspace"] = "\u2002",
-        ["thinspace"] = "\u2009", ["nobreakspace"] = "\u00A0", ["space"] = " ", ["textvisiblespace"] = "␣",
+        ["thinspace"] = "\u202F", ["nobreakspace"] = "\u00A0", ["space"] = " ", ["textvisiblespace"] = "␣",
         ["ss"] = "ß", ["SS"] = "ẞ", ["ae"] = "æ", ["AE"] = "Æ", ["oe"] = "œ", ["OE"] = "Œ", ["aa"] = "å", ["AA"] = "Å", ["o"] = "ø", ["O"] = "Ø",
         ["l"] = "ł", ["L"] = "Ł", ["i"] = "ı", ["j"] = "ȷ", ["dh"] = "ð", ["DH"] = "Ð", ["th"] = "þ", ["TH"] = "Þ", ["dj"] = "đ", ["DJ"] = "Đ",
         ["ng"] = "ŋ", ["NG"] = "Ŋ", ["S"] = "§", ["P"] = "¶", ["textsection"] = "§", ["textparagraph"] = "¶", ["dag"] = "†", ["ddag"] = "‡",
