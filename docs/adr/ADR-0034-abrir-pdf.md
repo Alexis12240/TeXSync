@@ -41,7 +41,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Texto, raya o logotipo que se repite en el margen a la misma altura en al menos una cuarta parte de las páginas, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Renglón todo en letra de máquina, en un texto que no va en ella | Un párrafo por renglón de código, con sus huecos en espacios |
-   | Código con números de línea a su izquierda | Lo mismo, con los números como lista y un solo recuadro alrededor |
+   | Código con números de línea a su izquierda, o en un recuadro propio | Lo mismo, con los números como lista y un solo recuadro alrededor: con fondo, con marco o con las dos cosas |
+   | Letras de un código más separadas de lo suyo, como las pone `listings` | El espacio entre caracteres que las abre, no espacios de más |
    | Recuadro con una banda de título, o con listas, tablas o fórmulas dentro | Tabla de una columna: una fila para el título y otra para lo demás, que se lee como el resto de la página |
    | Cuadrado de color detrás del número de un apartado | Resaltado de ese número |
    | Dibujo con flechas, cuadros de colores o ejes, con sus rótulos y títulos | Una sola figura; los que comparten pie van juntos |
@@ -71,6 +72,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 - Las matrices con fracciones o sumatorios dentro y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
 - Las esquinas redondeadas de un recuadro quedan rectas: ni las tablas ni los párrafos de Word las tienen.
 - Los números de un código quedan dentro de su recuadro, aunque en el original vayan fuera.
+- La negrita de un código en Latin Modern Mono se guarda, pero TeXSync no lleva esa letra en negrita y se ve normal.
 - Los rótulos de un dibujo son parte de la figura y no se editan como texto.
 - Un signo que no está en la letra del texto, como «≥» en Latin Modern Roman, sale con otra del equipo.
 - No hay reconocimiento de texto (OCR) en páginas escaneadas.

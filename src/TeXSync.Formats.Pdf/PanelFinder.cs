@@ -10,6 +10,9 @@ internal sealed record Panel(PdfBox Box, string? Color, Rule? Line)
     /// <summary>La banda de su título, de otro color; <c>null</c> si no lleva.</summary>
     public (double Bottom, string Color)? Title { get; init; }
 
+    /// <summary>Su línea va solo encima y debajo, sin lados.</summary>
+    public bool IsOpen { get; init; }
+
     /// <summary>¿Está ese renglón entero dentro?</summary>
     public bool Holds(Row row) => row.Left > Box.Left - 1 && row.Right < Box.Right + 1 && row.Baseline - (row.Size * 0.3) is var middle && middle > Box.Top && middle < Box.Bottom;
 }

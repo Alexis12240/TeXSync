@@ -93,7 +93,7 @@ internal sealed partial class DocumentBuilder
         foreach (var cell in row.Cells(3))
         {
             var (before, after) = (cell[0].Left - left, right - cell[^1].Right);
-            sides[Math.Abs(before - after) < 12 && before > 12 ? 1 : before <= after ? 0 : 2].AddRange(cell);
+            sides[Math.Abs(before - after) is var apart && ((apart < 12 && before > 12) || (apart < _textWidth * 0.06 && before > _textWidth * 0.3)) ? 1 : before <= after ? 0 : 2].AddRange(cell);
         }
 
         var inlines = ImmutableArray.CreateBuilder<Inline>();

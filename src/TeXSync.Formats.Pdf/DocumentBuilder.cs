@@ -41,7 +41,9 @@ internal sealed partial class DocumentBuilder
     private readonly double _size, _points;
 
     /// <summary>Distancia normal entre renglones, en veces su letra, y el interlineado que la da.</summary>
-    private readonly double _pitch, _spacing;
+    private readonly double _pitch;
+    private double _spacing;
+    private (double Pitch, double Width)? _spread;
     private readonly PdfFont _font;
     private readonly string? _family;
     private readonly bool _isJustified;
@@ -1389,6 +1391,9 @@ internal sealed partial class DocumentBuilder
 
     // ---------------------------------------------------------------- Texto
 
+    /// <summary>Lo que se abren las letras de un renglón de código; si son todas sueltas, lo mismo que en el anterior.</summary>
+    private (double Pitch, double Width)? SpreadOf(Row row) => row.Words.Any(w => w.Letters.Count > 1) ? _spread = Row.Spread([row]) : _spread;
+
     /// <param name="plain">Sin el tamaño, la negrita ni el color, que ya da el estilo.</param>
     /// <param name="back">El fondo del párrafo o de la celda: el de una letra que tenga otro es un resaltado.</param>
     private Written Inlines(IEnumerable<Row> rows, bool plain = false, string? back = null)
@@ -1401,6 +1406,7 @@ internal sealed partial class DocumentBuilder
             var text = new StringBuilder();
             (RunFormat Format, string? Link, bool IsPlain) current = default;
             Word? previous = null;
+            var spread = row.IsFixed && !_font.Monospaced ? SpreadOf(row) : null;
             void Flush()
             {
                 if (text.Length > 0)
@@ -1413,7 +1419,15 @@ internal sealed partial class DocumentBuilder
             foreach (var word in row.Words)
             {
                 var space = previous is not null;
-                if (previous is not null && row.IsFixed && !_font.Monospaced)
+                if (previous is not null && spread is { } open)
+                {
+                    var (end, start) = (previous.Letters[^1].Glyph, word.Letters[0].Glyph);
+                    var apart = ((start.Left + start.Right - end.Left - end.Right) / 2 / open.Pitch) - 1;
+                    var skipped = apart is > 0.15 and < 1 ? 1 : (int)Math.Clamp(Math.Round(apart), 0, 80); // Fuera de su casilla es un espacio encogido.
+                    text.Append(' ', Math.Max(0, skipped - 1));
+                    space = skipped > 0;
+                }
+                else if (previous is not null && row.IsFixed && !_font.Monospaced)
                 {
                     // En un renglón de código los huecos son espacios de los de su letra: se guardan todos.
                     var wide = previous.Letters[^1].Glyph is var end ? end.Right - end.Left : 0;
@@ -1443,7 +1457,8 @@ internal sealed partial class DocumentBuilder
                         glyph = glyph with { Text = "°", Size = row.Size, Baseline = row.Baseline, Font = beside.Font };
                     }
 
-                    var next = (FormatOf(glyph, row, plain) with { Highlight = (plain && _isBar) || letter.Back == back ? null : letter.Back }, letter.Link, letter.Link is not null && !letter.IsUnderlined);
+                    var own = FormatOf(glyph, row, plain);
+                    var next = (own with { Highlight = (plain && _isBar) || letter.Back == back ? null : letter.Back, LetterSpacing = spread is { } wide ? Math.Round((wide.Pitch - wide.Width) * _scale * 20) / 20 : own.LetterSpacing }, letter.Link, letter.Link is not null && !letter.IsUnderlined);
                     if (next != current)
                     {
                         // El espacio de una letra de ancho fijo es más ancho: va con la que sigue.

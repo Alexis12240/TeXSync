@@ -44,7 +44,11 @@ internal sealed partial class DocumentBuilder
     /// </summary>
     private ImmutableArray<Block> Inside(Panel panel, Column column, double top, bool isTitle)
     {
-        var (from, next, breaks, pageTop, room, beside, left, width) = (_blocks.Count, _next, _breaks, _pageTop, _room, _beside, _textLeft, _textWidth);
+        var (from, next, breaks, pageTop, room, beside, left, width, spacing) = (_blocks.Count, _next, _breaks, _pageTop, _room, _beside, _textLeft, _textWidth, _spacing);
+
+        // En una banda no cabe más que un renglón sencillo, por abierto que vaya el texto.
+        double? single = isTitle && _spacing > 1 ? 1 : null;
+        _spacing = single ?? _spacing;
         (_breaks, _pageTop, _room, _textLeft, _textWidth) = (false, null, null, column.Left * _scale, (column.Right - column.Left) * _scale);
         Close();
         foreach (var read in _readers[panel](column))
@@ -59,7 +63,7 @@ internal sealed partial class DocumentBuilder
         var (blocks, places) = (_blocks.Skip(from).ToList(), _places.Skip(from).ToList());
         _blocks.RemoveRange(from, _blocks.Count - from);
         _places.RemoveRange(from, _places.Count - from);
-        (_next, _breaks, _pageTop, _room, _beside, _textLeft, _textWidth) = (next, breaks, pageTop, room, beside, left, width);
+        (_next, _breaks, _pageTop, _room, _beside, _textLeft, _textWidth, _spacing) = (next, breaks, pageTop, room, beside, left, width, spacing);
 
         var reached = top;
         for (var i = 0; i < blocks.Count; i++)
@@ -78,7 +82,7 @@ internal sealed partial class DocumentBuilder
             }
             else if (blocks[i] is Paragraph own)
             {
-                blocks[i] = own with { Format = own.Format with { SpaceBefore = i > 0 && blocks[i - 1] is Paragraph ? 0 : gap, SpaceAfter = 0, KeepWithNext = isTitle ? true : own.Format.KeepWithNext } };
+                blocks[i] = own with { Format = own.Format with { SpaceBefore = i > 0 && blocks[i - 1] is Paragraph ? 0 : gap, SpaceAfter = 0, LineSpacing = own.Format.LineSpacing ?? single, KeepWithNext = isTitle ? true : own.Format.KeepWithNext } };
             }
 
             reached = Math.Max(reached, places[i].Top ?? reached) + places[i].Height;
