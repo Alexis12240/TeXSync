@@ -49,6 +49,11 @@ internal sealed partial class LatexReader
 
     private double NormalLine => _normalSize?.Line ?? LatexCommands.BaseLine(_fontSize);
 
+    /// <summary>La distancia entre líneas de cada tamaño dado con <c>\fontsize</c>.</summary>
+    private readonly Dictionary<double, double> _pitches = [];
+
+    private double PitchOf(double size) => _pitches.TryGetValue(size, out var pitch) ? pitch : LatexCommands.Pitch(size);
+
     private bool IsDeclaration(string name) => LatexCommands.Declarations.Contains(name) || _fontFamilies.ContainsKey(name);
 
     /// <summary>

@@ -417,7 +417,7 @@ internal sealed partial class LatexReader
         {
             case "thepage":
                 next = AfterCommand(next, end);
-                return new TextRun("1") { Field = "PAGE" };
+                return new TextRun("1", format) { Field = "PAGE" };
 
             case "includegraphics":
                 var graphics = LatexLexer.Arguments(_s, ref next, end, "*om");
@@ -649,7 +649,18 @@ internal sealed partial class LatexReader
             var arguments = LatexLexer.Arguments(s, ref next, end, "mm");
             var points = arguments[0] is { } range ? s[range].Trim() : string.Empty;
             points = points.EndsWith("pt", StringComparison.Ordinal) ? points[..^2] : points;
-            return double.TryParse(points, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and < 2000 ? format with { Size = size } : format;
+            return double.TryParse(points, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and < 2000 && Pitched(arguments[1]) ? format with { Size = size } : format;
+
+            // La distancia entre líneas que da la orden vale para los párrafos de ese tamaño.
+            bool Pitched(Range? given)
+            {
+                if (given is { } line && (Natural(s[line]) ?? Natural(s[line].Trim() + "pt")) is > 0 and < 4000 and var pitch)
+                {
+                    _pitches[size] = pitch;
+                }
+
+                return true;
+            }
         }
 
         if (_fontFamilies.TryGetValue(name, out var font))

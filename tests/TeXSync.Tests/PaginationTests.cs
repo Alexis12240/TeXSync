@@ -330,8 +330,8 @@ public sealed class PaginationTests
     public void Line_spacing_of_Latex_is_read(string preamble, string body, double expected)
     {
         var document = Open($"\\documentclass{{article}}\n{preamble}\n\\begin{{document}}\n{body}\n\\end{{document}}\n");
-        // La línea de LaTeX a 10 puntos mide 12; la de Times New Roman en Word, 11,5.
-        Assert.Equal(12 / 11.499 * expected, document.Styles.Resolve((Paragraph)document.Blocks[0]).LineSpacing, 2);
+        // La línea de LaTeX a 10 puntos mide 12; la de Latin Modern en Word, 14,2.
+        Assert.Equal(12 / (10 * Fonts.LineHeight("LM Roman 10")) * expected, document.Styles.Resolve((Paragraph)document.Blocks[0]).LineSpacing, 2);
     }
 
     [Fact]
@@ -437,7 +437,7 @@ public sealed class PaginationTests
         var paragraph = (Paragraph)document.Blocks[1];
         var changed = document.ReplaceBlock(1, paragraph with { Format = paragraph.Format with { LineSpacing = 2, SpaceBefore = 18 } });
         var tex = Tex(changed);
-        Assert.Contains("\\vspace{18pt}\n{\\setstretch{1.917} Dos.\\par}", tex, StringComparison.Ordinal);
+        Assert.Contains("\\vspace{18pt}\n{\\setstretch{2.362} Dos.\\par}", tex, StringComparison.Ordinal);
         Assert.Contains("\\usepackage{setspace}", tex, StringComparison.Ordinal);
         var again = (Paragraph)Open(tex).Blocks[1];
         Assert.Equal(2, again.Format.LineSpacing!.Value, 2);

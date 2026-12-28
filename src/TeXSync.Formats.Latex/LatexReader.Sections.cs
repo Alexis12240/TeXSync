@@ -1034,11 +1034,13 @@ internal sealed partial class LatexReader
     private ParagraphFormat Alone => new(FirstLineIndent: 0, SpaceAfter: _parSkip > 0 ? 0 : null) { LineSpacing = Math.Abs(_lineSpread - _normalStretch) > 0.001 ? LineSpacingOf(_lineSpread) : null };
 
     /// <summary>¿Lo que va a un lado del encabezado ocupa varias líneas o lleva una tabla?</summary>
-    private bool HasLines(Range range)
-    {
-        var text = _s.AsSpan(range);
-        return text.Contains("\\begin{", StringComparison.Ordinal) || text.Contains("\\\\", StringComparison.Ordinal) || text.Contains("\\par", StringComparison.Ordinal);
-    }
+    private bool HasLines(Range range) => SeveralLines().IsMatch(Drawing().Replace(_s[range], string.Empty));
+
+    [GeneratedRegex(@"\\begin\{|\\\\|\\par(?![a-zA-Z])")]
+    private static partial Regex SeveralLines();
+
+    [GeneratedRegex(@"\\begin\{tikzpicture\}.*?\\end\{tikzpicture\}", RegexOptions.Singleline)]
+    private static partial Regex Drawing();
 
     /// <summary>El encabezado como tabla sin bordes, con una celda para cada lado que tenga algo.</summary>
     private Table HeaderTable((bool Has, Range? Content)[] slots, bool footer, BorderSet borders)

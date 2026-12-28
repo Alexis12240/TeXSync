@@ -90,8 +90,9 @@ internal sealed partial class LatexReader
     /// los dos suyos, y una tabla no tiene: lo pone el párrafo de al lado.
     /// </summary>
     /// <param name="between">El <c>\parskip</c> que vale donde está.</param>
+    /// <param name="captionOnTop">Es una leyenda encima de lo suyo: el paquete caption le deja el espacio debajo.</param>
     /// <param name="spacer">Añade un párrafo vacío de ese alto, entre dos tablas.</param>
-    private Block Spaced(Block node, Skips skips, double between, bool startsPage, SourceBlock? previous, Action<double> spacer)
+    private Block Spaced(Block node, Skips skips, double between, bool startsPage, SourceBlock? previous, bool captionOnTop, Action<double> spacer)
     {
         var paragraph = node as Paragraph;
         var style = paragraph is null ? null : StyleOf(paragraph);
@@ -102,14 +103,20 @@ internal sealed partial class LatexReader
         {
             skips.AtLeast(Math.Max(0, style!.SpaceBefore - _parSkip));
         }
-        else if (isCaption && previous is not null)
+        else if (isCaption && previous is not null && !captionOnTop)
         {
             skips.Glue(style!.SpaceBefore);
         }
 
-        var wanted = skips.Total + (skips.SameParagraph ? 0 : between);
+        between = skips.SameParagraph ? 0 : between;
+        var wanted = skips.Total + between;
         var (kept, managed) = (skips.Kept, paragraph?.StyleId is null || isHeading || isCaption);
         skips.Reset(isHeading ? Math.Max(0, style!.SpaceAfter - _parSkip) : managed ? 0 : Math.Max(0, style?.SpaceAfter ?? 0), isHeading);
+        if (isCaption && captionOnTop)
+        {
+            skips.Glue(style!.SpaceBefore);
+        }
+
         if (startsPage || previous is null)
         {
             if (startsPage && _source.HeadingCommands[0] == "chapter" && paragraph?.StyleId is "Heading1" or Fields.ContentsHeading)
@@ -117,7 +124,7 @@ internal sealed partial class LatexReader
                 return node; // Un capítulo sí baja del borde de la página: su espacio es de los que no se pierden.
             }
 
-            var top = startsPage && kept > 0 ? kept + (_topSkip ?? NormalSize) : 0;
+            var top = startsPage && kept > 0 ? kept + between + (_topSkip ?? NormalSize) : 0;
             return paragraph is not null && Math.Abs((paragraph.Format.SpaceBefore ?? style!.SpaceBefore) - top) > 0.05 && (startsPage || isHeading)
                 ? paragraph with { Format = paragraph.Format with { SpaceBefore = Math.Round(top, 1) } } : node;
         }

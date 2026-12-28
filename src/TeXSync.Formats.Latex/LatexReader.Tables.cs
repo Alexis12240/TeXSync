@@ -158,7 +158,7 @@ internal sealed partial class LatexReader
         source.Rows.AddRange(rows.Select(r => r.Source));
         var leads = rows.ConvertAll(r => r.Lead);
         leads.Add(tail);
-        AirRows(rows, leads, frame);
+        AirRows(rows, leads, frame, range.End);
         var grid = Grid(columns, rows.Select(r => r.Cells), total);
         var borders = Borders(columns, leads);
         var padding = Length.FromPoints(_tables.Padding);
@@ -182,15 +182,34 @@ internal sealed partial class LatexReader
     /// El aire de cada fila: LaTeX da a la primera línea siete décimas del alto de la fila y a la última, tres; lo que
     /// <c>\arraystretch</c> y booktabs añaden va encima y debajo del texto.
     /// </summary>
-    private void AirRows(List<TableLine> rows, List<RowLead> leads, Frame frame)
+    private void AirRows(List<TableLine> rows, List<RowLead> leads, Frame frame, int end)
     {
-        var pitch = frame.Stretch * (frame.Format.Size is { } size ? LatexCommands.Pitch(size) : NormalLine);
+        var pitch = frame.Stretch * (frame.Format.Size is { } size ? PitchOf(size) : NormalLine);
+
+        // Una tabla dentro de un flotante tampoco se parte; la leyenda que la siga va con ella.
+        var scope = frame.Scope;
+        while (scope is { IsFloat: false })
+        {
+            scope = scope.Outer;
+        }
+
+        var isFloat = scope is not null && _depth == 0 && _kind != DocumentKind.Presentation;
+        var follows = isFloat && _s.IndexOf("\\end{" + scope!.Name + "}", end, StringComparison.Ordinal) is > 0 and var close && _s.IndexOf("\\caption", end, close - end, StringComparison.Ordinal) >= 0;
         for (var r = 0; r < rows.Count; r++)
         {
             var above = (0.7 * (_tables.Stretch - 1) * pitch) + _tables.Extra + leads[r].Below;
             var below = (0.3 * (_tables.Stretch - 1) * pitch) + rows[r].After + leads[r + 1].Above;
+            var keeps = isFloat && (r + 1 < rows.Count || follows);
             foreach (var cell in rows[r].Cells)
             {
+                foreach (var block in keeps ? cell.Story.Blocks : [])
+                {
+                    if (block.Node is Paragraph line)
+                    {
+                        Rewrite(block, line with { Format = line.Format with { KeepWithNext = true } });
+                    }
+                }
+
                 if (cell.Story.Blocks is [{ Node: Paragraph first } opening, ..])
                 {
                     Rewrite(opening, first with { Format = first.Format with { SpaceBefore = Spaced((first.Format.SpaceBefore ?? 0) + above) } });

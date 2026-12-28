@@ -231,6 +231,16 @@ internal sealed partial class LatexReader
             }
         }
 
+        bool OnTop(Scope? scope)
+        {
+            while (scope is { IsFloat: false })
+            {
+                scope = scope.Outer;
+            }
+
+            return scope is not null && !scope.Contains(story.Blocks.LastOrDefault()?.Scope) && LatexWriter.IsLoaded(_s, "caption");
+        }
+
         void Add(Block node, int from, int to, Scope? scope, RunFormat ambient = default, List<SourceInline>? inlines = null, SourceTable? table = null, Range? remote = null, bool generated = false, bool numbered = false)
         {
             if (_slide is { } untitled && ReferenceEquals(story, _source.Body))
@@ -243,7 +253,7 @@ internal sealed partial class LatexReader
             var starts = inBody && (_break is not null || _open is null || pageBreak);
             if (spaced && !(generated && node is Paragraph { StyleId: null, Inlines.Length: 0 }))
             {
-                node = Spaced(node, skips, frames.Peek().ParSkip ?? _parSkip, starts, story.Blocks.LastOrDefault(), gap =>
+                node = Spaced(node, skips, frames.Peek().ParSkip ?? _parSkip, starts, story.Blocks.LastOrDefault(), OnTop(scope), gap =>
                 {
                     var last = story.Blocks[^1].End;
                     Add(new Paragraph(null, []) { Format = new ParagraphFormat(SpaceBefore: 0, SpaceAfter: 0, ExactLineHeight: gap) }, last, last, scope: null, generated: true);
@@ -332,7 +342,7 @@ internal sealed partial class LatexReader
         // Con otro tamaño de letra cambian también sus líneas, y no en la misma proporción.
         ParagraphFormat Spread(ParagraphFormat format, Frame frame) =>
             frame.Format.Size is { } size && Math.Abs(size - NormalSize) > 0.1 && _kind != DocumentKind.Presentation
-                ? format with { LineSpacing = Multiple(frame.Stretch * LatexCommands.Pitch(size), size, frame.Format.Font ?? _mainFont) }
+                ? format with { LineSpacing = Multiple(frame.Stretch * PitchOf(size), size, frame.Format.Font ?? _mainFont) }
                 : Stretched(format, frame.Stretch);
 
         ParagraphFormat Stretched(ParagraphFormat format, double stretch) =>
@@ -384,7 +394,7 @@ internal sealed partial class LatexReader
                 };
             }
 
-            Add(paragraph, inner, Math.Max(inner, read.End), scope, default, read.Inlines, numbered: paragraph.List is not null);
+            Add(paragraph, inner, Math.Max(inner, read.End), scope, look, read.Inlines, numbered: paragraph.List is not null);
             noIndent = level > 0 && !_indentsFirst;
         }
 
@@ -687,6 +697,10 @@ internal sealed partial class LatexReader
                             if (top.Scope is { IsFloat: true })
                             {
                                 skips.Around(top.SkipAfter);
+                                if (spaced)
+                                {
+                                    Together(story, top.Scope);
+                                }
                             }
                             else
                             {
@@ -1023,6 +1037,18 @@ internal sealed partial class LatexReader
     /// <summary>Nombre del entorno tras <c>\begin</c> o <c>\end</c>.</summary>
     private string Environment(ref int next, int end) =>
         LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } name ? _s[name].Trim() : string.Empty;
+
+    /// <summary>Un flotante no se parte entre dos páginas: la figura va con su leyenda.</summary>
+    private static void Together(Story story, Scope scope)
+    {
+        for (var i = story.Blocks.Count - 2; i >= 0 && scope.Contains(story.Blocks[i].Scope); i--)
+        {
+            if (story.Blocks[i] is { Node: Paragraph { Format.KeepWithNext: null } paragraph, IsGenerated: false } block)
+            {
+                Rewrite(block, paragraph with { Format = paragraph.Format with { KeepWithNext = true } });
+            }
+        }
+    }
 
     /// <summary>Un capítulo empieza página, y en la suya no va el encabezado de las demás.</summary>
     private void BeginChapter(string command, bool inBody)
