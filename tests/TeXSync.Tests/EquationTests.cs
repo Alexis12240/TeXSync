@@ -1,3 +1,4 @@
+using TeXSync.Formats.OpenXml;
 using TeXSync.Model;
 
 namespace TeXSync.Tests;
@@ -96,6 +97,42 @@ public sealed class EquationTests
         Assert.Equal(0, Packages.SchemaErrors(bytes));
         Assert.Equal(expected, Assert.IsType<Equation>(Single(Packages.Load(bytes))).Latex);
     }
+
+    /// <summary>El texto de dentro de una fórmula se compone como el de fuera, y vuelve a LaTeX sin cambiar lo que se ve.</summary>
+    [Theory]
+    [InlineData("\\text{~ms}", "\u00A0ms", "\\text{~ms}")]
+    [InlineData("\\text{lunes -- martes}", "lunes – martes", "\\text{lunes -- martes}")]
+    [InlineData("\\text{uno---dos -{}- tres}", "uno—dos -- tres", "\\text{uno---dos -{}- tres}")]
+    [InlineData("\\text{``hola'' y `eso'}", "“hola” y ‘eso’", "\\text{``hola'' y `eso'}")]
+    [InlineData("\\text{?`qu\\'e? a\\~no, ping\\\"{u}ino, \\'{\\i}ndice, \\'\\i, gar\\c con}", "¿qué? año, pingüino, índice, í, garçon", null)]
+    [InlineData("\\text{5\\,\\% \\& \\_ \\$ \\# \\{z\\}}", "5\u2009% & _ $ # {z}", "\\text{5\\,\\% \\& \\_ \\$ \\# \\{z\\}}")]
+    [InlineData("\\text{a   b\n  c % nota\n  d}", "a b c d", null)]
+    [InlineData("\\text{20\\textdegree C, 5\\textmu{}m y m\\'as\\ldots{} fin}", "20°C, 5µm y más… fin", null)]
+    [InlineData("\\textbf{muy \\emph{alto}}", "muy alto", null)]
+    [InlineData("\\mbox{a~b}", "a\u00A0b", null)]
+    [InlineData("\\text{\\textasciitilde{} y \\textbackslash{}n}", "~ y \\n", "\\text{\\textasciitilde{} y \\textbackslash{}n}")]
+    public void Text_inside_an_equation_follows_the_rules_of_text(string latex, string seen, string? back)
+    {
+        var omml = OfficeMath.Write(new Equation(latex, false));
+
+        Assert.Equal(seen, System.Xml.Linq.XElement.Parse(omml, System.Xml.Linq.LoadOptions.PreserveWhitespace).Value);
+        Assert.Equal(omml, OfficeMath.Write(OfficeMath.Read(omml)!));
+        if (back is not null)
+        {
+            Assert.Equal(back, OfficeMath.Read(omml)!.Latex);
+        }
+    }
+
+    [Theory]
+    [InlineData("\\text{si $x^2$ crece}")]
+    [InlineData("\\text{si \\(x^2\\) crece}")]
+    [InlineData("\\text{si \\ensuremath{x^2} crece}")]
+    public void A_formula_inside_the_text_of_an_equation_is_still_a_formula(string latex) =>
+        Assert.Equal("\\text{si }x^2\\text{ crece}", OfficeMath.Read(OfficeMath.Write(new Equation(latex, false)))!.Latex);
+
+    [Fact]
+    public void A_superscript_in_the_text_of_an_equation_stays_with_its_word() =>
+        Assert.Equal("\\text{por }\\text{m}^{\\text{2}}\\text{ libre}", OfficeMath.Read(OfficeMath.Write(new Equation("\\text{por m\\textsuperscript{2} libre}", false)))!.Latex);
 
     /// <summary>Word no pone en su renglón una ecuación con texto en el mismo párrafo, y estira el renglón que la precede.</summary>
     [Fact]

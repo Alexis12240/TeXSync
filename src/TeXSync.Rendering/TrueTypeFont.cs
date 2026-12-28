@@ -7,7 +7,8 @@ namespace TeXSync.Rendering;
 /// <summary>
 /// Pasa una letra OpenType con trazos de PostScript (<c>CFF</c>) a trazos de TrueType, en memoria. Ni Word ni el que escribe los
 /// PDF incrustan las primeras: uno pone otra letra y el otro deja cada carácter como un dibujo suelto. Lo demás del archivo
-/// (anchos, medidas, caracteres, ligaduras y pares) se queda como está, y el nombre de la versión dice que se ha convertido.
+/// (anchos, medidas, caracteres, ligaduras y pares) se queda como está, salvo los espacios de ancho fijo, que se añaden si
+/// faltan (<see cref="AddSpaces"/>), y el nombre de la versión dice que se ha convertido.
 /// </summary>
 internal static class TrueTypeFont
 {
@@ -57,6 +58,7 @@ internal static class TrueTypeFont
             metrics.AsSpan(space * 4, 2).CopyTo(metrics.AsSpan(hard * 4));
         }
 
+        count = AddSpaces(tables, typeface, count, ref offsets, (uint)glyphs.Length);
         var limits = new byte[32];
         BinaryPrimitives.WriteUInt32BigEndian(limits, 0x00010000);
         BinaryPrimitives.WriteUInt16BigEndian(limits.AsSpan(4), count);
@@ -68,6 +70,105 @@ internal static class TrueTypeFont
         BinaryPrimitives.WriteInt16BigEndian(head.AsSpan(50), 1); // Posiciones de 32 bits en loca.
         (tables["glyf"], tables["loca"], tables["maxp"], tables["name"]) = (glyphs.ToArray(), offsets, limits, Renamed(tables["name"]));
         return Join(tables);
+    }
+
+    // ---------------------------------------------------------------- Espacios
+
+    /// <summary>Los espacios de ancho fijo de Unicode, en partes de un em.</summary>
+    private static readonly (char Character, double Em)[] Spaces =
+    [
+        ('\u2000', 1 / 2d), ('\u2001', 1), ('\u2002', 1 / 2d), ('\u2003', 1), ('\u2004', 1 / 3d), ('\u2005', 1 / 4d), ('\u2006', 1 / 6d),
+        ('\u2009', 1 / 6d), ('\u200A', 1 / 12d), ('\u202F', 1 / 6d), ('\u205F', 2 / 9d),
+    ];
+
+    /// <summary>
+    /// Latin Modern no trae los espacios de ancho fijo, como el fino de <c>\,</c>: LaTeX los hace sin letra. Word, al no
+    /// encontrarlos, cambia a otra letra y sigue con ella en lo que viene detrás, así que se añaden como caracteres sin trazo.
+    /// Devuelve cuántos dibujos tiene la letra.
+    /// </summary>
+    private static ushort AddSpaces(SortedDictionary<string, byte[]> tables, SKTypeface typeface, ushort count, ref byte[] offsets, uint end)
+    {
+        var characters = new SortedDictionary<char, ushort>();
+        for (var c = 1; c < char.MaxValue; c++)
+        {
+            if (typeface.GetGlyph(c) is > 0 and var glyph)
+            {
+                characters[(char)c] = glyph;
+            }
+        }
+
+        var missing = Spaces.Where(s => !characters.ContainsKey(s.Character)).ToList();
+        if (missing.Count == 0)
+        {
+            return count;
+        }
+
+        // Los anchos, uno por dibujo: los últimos pueden venir sin el suyo cuando repiten el anterior.
+        int full = BinaryPrimitives.ReadUInt16BigEndian(tables["hhea"].AsSpan(34));
+        int em = BinaryPrimitives.ReadUInt16BigEndian(tables["head"].AsSpan(18));
+        var (old, total) = (tables["hmtx"], (ushort)(count + missing.Count));
+        var metrics = new byte[total * 4];
+        for (var glyph = 0; glyph < count; glyph++)
+        {
+            old.AsSpan(Math.Min(glyph, full - 1) * 4, 2).CopyTo(metrics.AsSpan(glyph * 4));
+            old.AsSpan(glyph < full ? (glyph * 4) + 2 : (full * 4) + ((glyph - full) * 2), 2).CopyTo(metrics.AsSpan((glyph * 4) + 2));
+        }
+
+        var places = new byte[(total + 1) * 4];
+        offsets.CopyTo(places, 0);
+        foreach (var (index, (character, width)) in missing.Index())
+        {
+            var glyph = (ushort)(count + index);
+            characters[character] = glyph;
+            BinaryPrimitives.WriteUInt16BigEndian(metrics.AsSpan(glyph * 4), (ushort)Math.Round(em * width));
+            BinaryPrimitives.WriteUInt32BigEndian(places.AsSpan((glyph + 1) * 4), end);
+        }
+
+        offsets = places;
+        BinaryPrimitives.WriteUInt16BigEndian(tables["hhea"].AsSpan(34), total);
+        (tables["hmtx"], tables["cmap"]) = (metrics, CharacterMap(characters));
+
+        // La letra declara qué bloques de Unicode cubre: el 31 es la puntuación general, donde están estos espacios.
+        tables["OS/2"][42] |= 0x80;
+        return total;
+    }
+
+    /// <summary>La tabla de caracteres (formato 4) para Windows y para Unicode: tramos de caracteres y dibujos seguidos.</summary>
+    private static byte[] CharacterMap(SortedDictionary<char, ushort> characters)
+    {
+        var segments = new List<(int First, int Last, int Delta)>();
+        foreach (var (character, glyph) in characters)
+        {
+            if (segments.Count > 0 && segments[^1] is var last && last.Last == character - 1 && last.Delta == glyph - character)
+            {
+                segments[^1] = last with { Last = character };
+            }
+            else
+            {
+                segments.Add((character, character, glyph - character));
+            }
+        }
+
+        segments.Add((0xFFFF, 0xFFFF, 1)); // El tramo que cierra la tabla.
+        var output = new List<byte>();
+        void Number(params ReadOnlySpan<int> values)
+        {
+            foreach (var value in values)
+            {
+                output.Add((byte)(value >> 8));
+                output.Add((byte)value);
+            }
+        }
+
+        var (count, log) = (segments.Count, (int)Math.Log2(segments.Count));
+        Number(0, 2, 0, 3, 0, 20, 3, 1, 0, 20); // Versión, dos tablas, y las dos son la misma, en el byte 20.
+        Number(4, 16 + (count * 8), 0, count * 2, 2 << log, log, (count * 2) - (2 << log));
+        segments.ForEach(s => Number(s.Last));
+        Number(0);
+        segments.ForEach(s => Number(s.First));
+        segments.ForEach(s => Number(s.Delta));
+        segments.ForEach(_ => Number(0));
+        return [.. output];
     }
 
     // ---------------------------------------------------------------- Trazos

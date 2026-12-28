@@ -14,7 +14,7 @@ Al abrir un `.tex`, las páginas y el documento de Word conservaban el texto, pe
 3. **Los espacios se suman como en TeX** (`Skips`): `\vspace` se suma y `\addvspace` solo pone lo que falta. El modelo, como Word, deja entre dos párrafos el mayor de los dos; el lector traduce uno en otro.
 4. **Se siguen las órdenes de página que un documento guarda en sus propias macros sin argumentos**, porque es habitual poner ahí todo el encabezado.
 5. **Un encabezado con varios renglones es una tabla sin bordes**, que Word y TeXSync muestran igual.
-6. **Latin Modern va dentro de TeXSync y del `.docx`.** Su espacio duro se deja con el ancho del normal, como en LaTeX.
+6. **Latin Modern va dentro de TeXSync y del `.docx`.** Su espacio duro se deja con el ancho del normal, como en LaTeX, y se le añaden los espacios de ancho fijo que no trae (el fino de `\,` y otros): sin ellos, Word cambia de letra a media línea.
 7. **Los documentos de LaTeX dividen palabras con guiones**, salvo que pidan lo contrario.
 
 ## Consecuencias

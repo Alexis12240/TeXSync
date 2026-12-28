@@ -187,4 +187,20 @@ public sealed class LatexLookTests
         Assert.Equal("0F75FF", table.Rows[0].Cells[0].Shading);
         Assert.True(((Paragraph)document.Blocks[^1]).Format.FirstLineIndent < -20);
     }
+
+    [Theory]
+    [InlineData("textnormal")]
+    [InlineData("hbox")]
+    [InlineData("textsf")]
+    public void The_dollar_inside_the_text_of_a_formula_does_not_close_it(string command)
+    {
+        var document = LatexFile.Load(System.Text.Encoding.UTF8.GetBytes($$"""
+            \documentclass{article}
+            \begin{document}
+            Queda $a\{{command}}{ si $b$ crece}$ siempre.
+            \end{document}
+            """));
+
+        Assert.Single(Assert.Single(document.Blocks.OfType<Paragraph>()).Inlines.OfType<Equation>());
+    }
 }

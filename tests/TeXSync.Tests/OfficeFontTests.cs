@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Avalonia.Media;
+using TeXSync.Model;
 using TeXSync.Rendering;
 
 namespace TeXSync.Tests;
@@ -106,4 +107,37 @@ public sealed partial class OfficeFontTests
 
     [GeneratedRegex(@"new FontFamily\(|new Typeface\((""|font\.)")]
     private static partial Regex Creation { get; }
+
+    /// <summary>
+    /// Word cambia de letra en lo que sigue a un carácter que la suya no tiene: la que se incrusta trae los espacios de LaTeX,
+    /// con su ancho y sin trazo, y no pierde nada de lo que tenía.
+    /// </summary>
+    [Fact]
+    public void The_embedded_latex_font_has_every_space_the_reader_writes()
+    {
+        var latex = TeXSync.Formats.Latex.LatexFile.Load(System.Text.Encoding.UTF8.GetBytes("""
+            \documentclass{article}
+            \begin{document}
+            Sube 12\,\% y baja 3\;m, \textbf{casi 4\,\%}\quad fin\enspace ya.
+            \end{document}
+            """));
+        var embedded = LatinModern.Embed(latex);
+        var fonts = embedded.Resources.Ids.Select(embedded.Resources.Find).Where(r => r!.ContentType == EmbeddedFont.ContentType).ToList();
+
+        Assert.Equal(2, fonts.Count);
+        var text = string.Concat(latex.Blocks.OfType<Paragraph>().Select(p => p.PlainText));
+        Assert.Contains('\u202F', text);
+        foreach (var font in fonts)
+        {
+            using var data = SkiaSharp.SKData.CreateCopy(font!.Bytes.ToArray());
+            using var typeface = SkiaSharp.SKTypeface.FromData(data);
+            using var large = new SkiaSharp.SKFont(typeface, 1000) { LinearMetrics = true, Subpixel = true, Hinting = SkiaSharp.SKFontHinting.None };
+            Assert.All(text + "áéíóúñ«»–—“”", c => Assert.NotEqual(0, typeface.GetGlyph(c)));
+            foreach (var (space, width) in new[] { ("\u202F", 167), ("\u2009", 167), ("\u2005", 250), ("\u2002", 500), ("\u2003", 1000) })
+            {
+                Assert.Equal(width, large.MeasureText(space), 0.5);
+                Assert.True(large.GetGlyphPath(typeface.GetGlyph(space[0])) is null or { IsEmpty: true });
+            }
+        }
+    }
 }
