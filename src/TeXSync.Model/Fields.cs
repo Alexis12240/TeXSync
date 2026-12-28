@@ -266,10 +266,28 @@ public static partial class Fields
             var whole = !document.LiveFields || (styles.Paragraphs.GetValueOrDefault(style)?.Tabs is { IsEmpty: false } stops && stops.All(t => t.Alignment == TabAlignment.Right));
             var separator = whole && (source[h].Joined || document.LiveFields) ? " " : "\t";
             var entry = Entry(style, caption: sequence is not null, asLatex: !whole, field, mark, number, separator, heading, page);
+            entry = whole ? entry : WithRoom(entry, styles, number);
             entries.Add(previous is not null && previous.Fingerprint == entry.Fingerprint ? previous : entry);
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// Un número que no cabe en su hueco, como el 100 en el de dos cifras, lo ensancha en su entrada: si no, su tabulación
+    /// saltaría hasta la de la página y el título bajaría al renglón siguiente.
+    /// </summary>
+    private static Paragraph WithRoom(Paragraph entry, StyleSheet styles, string? number)
+    {
+        var style = styles.Resolve(entry);
+        if (string.IsNullOrEmpty(number) || style.Tabs is not [{ Alignment: TabAlignment.Left } gap, ..])
+        {
+            return entry;
+        }
+
+        // Lo que miden en las letras corrientes, un poco por lo alto: una cifra, 0.5 y 0.575 en negrita, y un punto, la mitad.
+        var end = style.LeftIndent + style.FirstLineIndent + number.TrimEnd('.').Sum(c => c is '.' or ',' ? 0.3 : char.IsAsciiDigit(c) ? style.Bold ? 0.58 : 0.52 : style.Bold ? 0.8 : 0.72) * style.FontSize;
+        return end < gap.Position ? entry : entry with { Format = entry.Format with { Tabs = [gap with { Alignment = TabAlignment.Clear }, gap with { Position = Math.Ceiling(end + (style.FontSize * 0.3)) }] } };
     }
 
     /// <summary>Una entrada, que lleva a su sitio sin verse como un vínculo.</summary>

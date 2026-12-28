@@ -371,8 +371,12 @@ public static partial class LatexCheck
                 case "ExplSyntaxOn" or "iffalse":
                     var close = code.IndexOf(name == "iffalse" ? "\\fi" : "\\ExplSyntaxOff", next, StringComparison.Ordinal);
                     return close < 0 ? code.Length : close;
-                case "def" or "gdef" or "edef" or "xdef" or "let":
+                case "def" or "gdef" or "edef" or "xdef":
                     return Definition(next);
+                case "let":
+                    return Meaning(next, 1);
+                case "futurelet":
+                    return Meaning(next, 2);
                 case "label" when Argument(next, out var end) is { } key:
                     Label(key, at, end - at);
                     return end;
@@ -545,6 +549,50 @@ public static partial class LatexCheck
         {
             var brace = code.IndexOf('{', at);
             return brace < 0 || brace > LineEnd(at) ? LineEnd(at) : LatexLexer.CloseBrace(code, brace, code.Length) is > 0 and var close ? close + 1 : brace;
+        }
+
+        /// <summary>
+        /// Lo que sigue a <c>\let</c>: la orden y, con un <c>=</c> o sin él, los signos que toma. No lleva llaves: la que
+        /// venga detrás cierra lo que hubiera abierto antes.
+        /// </summary>
+        private int Meaning(int at, int taken)
+        {
+            at = Token(at);
+            var equals = LatexLexer.Blank(code, at, code.Length);
+            if (taken == 1 && equals < code.Length && code[equals] == '=')
+            {
+                at = equals + 1;
+            }
+
+            for (; taken > 0; taken--)
+            {
+                at = Token(at);
+            }
+
+            return at;
+        }
+
+        /// <summary>Salta un signo o una orden, también una interna como <c>\@empty</c>; una llave se queda, que se cuenta aparte.</summary>
+        private int Token(int at)
+        {
+            at = LatexLexer.Blank(code, at, code.Length);
+            if (at >= code.Length || code[at] is '{' or '}')
+            {
+                return at;
+            }
+
+            if (code[at] != '\\')
+            {
+                return at + 1;
+            }
+
+            var end = at + 1;
+            while (end < code.Length && (char.IsAsciiLetter(code[end]) || code[end] == '@'))
+            {
+                end++;
+            }
+
+            return end == at + 1 ? Math.Min(code.Length, at + 2) : end;
         }
 
         private int Begin(string name, int at, int after)
@@ -757,9 +805,13 @@ public static partial class LatexCheck
             }
         }
 
+        /// <summary>«renew…», «provide…» o «Declare…» de una orden conocida: existe, aunque no esté en la lista.</summary>
+        private static bool IsVariant(string name) => name.StartsWith("re", StringComparison.Ordinal) && Commands.Contains(name[2..])
+            || name.StartsWith("provide", StringComparison.Ordinal) && Commands.Contains("new" + name["provide".Length..]);
+
         private void Misspelt(string name, int at, int length)
         {
-            if (name.Length < 4 || Commands.Contains(name) || _own.Contains(name) || Near(name, Commands) is not { } right)
+            if (name.Length < 4 || Commands.Contains(name) || _own.Contains(name) || IsVariant(name) || Near(name, Commands) is not { } right)
             {
                 return;
             }
@@ -796,7 +848,7 @@ public static partial class LatexCheck
         {
             foreach (var (start, length, command, key) in _references)
             {
-                if (_missingFile || _labels.ContainsKey(key) || _otherLabels.Contains(key) || key.AsSpan().ContainsAny('\\', '#') || _packages.Contains("xr") || _packages.Contains("xr-hyper"))
+                if (_missingFile || _labels.ContainsKey(key) || _otherLabels.Contains(key) || (key is "LastPage" or "VeryLastPage" && (_packages.Contains("lastpage") || _packages.Contains("pageslts"))) || key.AsSpan().ContainsAny('\\', '#') || _packages.Contains("xr") || _packages.Contains("xr-hyper"))
                 {
                     continue;
                 }

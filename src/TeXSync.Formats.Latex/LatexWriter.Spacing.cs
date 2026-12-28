@@ -428,6 +428,8 @@ internal sealed partial class LatexWriter
             tex.Append("  \\newcommand{").Append(command).Append("}{}\n");
         }
 
+        tex.Append(PdfSymbols());
+
         // Sin ligaduras, como Word: así cada palabra mide lo mismo.
         tex.Append("\\else\n  \\usepackage{fontspec}\n  \\defaultfontfeatures[\\rmfamily,\\sffamily]{Ligatures={TeX,NoCommon}}\n");
         if (_document.PlainText.Any(NeedsOtherFont))
@@ -455,6 +457,16 @@ internal sealed partial class LatexWriter
 
         tex.Append("\\fi\n");
     }
+
+    /// <summary>El cuerpo ya escrito, para saber qué signos lleva.</summary>
+    private string _hasText = string.Empty;
+
+    /// <summary>Los signos del texto que pdfLaTeX no conoce si no se le dice cómo se hacen, como el menos.</summary>
+    private string PdfSymbols() => string.Concat(new[]
+    {
+        ('−', "-"), ('≤', "\\leq"), ('≥', "\\geq"), ('≠', "\\neq"), ('≈', "\\approx"), ('∞', "\\infty"), ('→', "\\rightarrow"), ('←', "\\leftarrow"), ('↔', "\\leftrightarrow"),
+        ('↑', "\\uparrow"), ('↓', "\\downarrow"), ('⇒', "\\Rightarrow"), ('∙', "\\bullet"), ('√', "\\surd"), ('∑', "\\sum"), ('∆', "\\Delta"), ('∈', "\\in"),
+    }.Where(s => _hasText.Contains(s.Item1, StringComparison.Ordinal)).Select(s => $"  \\DeclareUnicodeCharacter{{{(int)s.Item1:X4}}}{{\\ensuremath{{{s.Item2}}}}}\n"));
 
     /// <summary>Fuentes con escrituras que no tienen las de texto latino: las de Windows, las libres y las de macOS.</summary>
     private static readonly string[] FallbackFonts =

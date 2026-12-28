@@ -34,6 +34,17 @@ public sealed class WindowShellTests
     }
 
     [Fact]
+    public void A_setting_with_a_long_option_keeps_room_for_its_name() => Headless.Run(() =>
+    {
+        var row = SettingsControls.Row("LaTeX para tus documentos", "Con cuál se compila", SettingsView.Choice("LaTeX", [("Automático: MiKTeX 25.4 de este equipo, instalado para todos los usuarios", string.Empty)], string.Empty, _ => { }));
+        var window = new Window { Width = 380, Height = 300, Content = row };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(row.Children[0].Bounds.Width > 140, $"{row.Children[0].Bounds.Width}");
+        window.Close();
+    });
+
+    [Fact]
     public void A_document_without_a_file_is_never_shown_as_saved() => Headless.Run(() =>
     {
         var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");

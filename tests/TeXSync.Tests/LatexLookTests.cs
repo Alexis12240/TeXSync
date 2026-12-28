@@ -278,4 +278,16 @@ public sealed class LatexLookTests
         Assert.Equal(["Resumen", "Uno", "Parte", "Datos"], document.Blocks.OfType<Paragraph>().Select(p => p.PlainText).Where(t => t.Length > 0));
         Assert.Contains("{Uno}", Save(DocxFile.Load(new MemoryStream(word.ToArray()))), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_long_number_has_room_in_the_contents()
+    {
+        var document = LatexFile.Load(System.Text.Encoding.UTF8.GetBytes("\\documentclass[12pt]{article}\n\\begin{document}\n\\tableofcontents\n" + string.Concat(Enumerable.Repeat("\\section{Uno}\n", 100)) + "\\end{document}\n"));
+        var entries = document.Blocks.OfType<Paragraph>().Where(p => p.StyleId == "TOC1").ToList();
+        double Gap(Paragraph entry) => document.Styles.Resolve(entry).Tabs[0].Position;
+        Assert.Equal(100, entries.Count);
+        Assert.Equal(18, Gap(entries[98]));
+        Assert.InRange(Gap(entries[99]), 21, 30);
+        Assert.Equal(2, document.Styles.Resolve(entries[99]).Tabs.Length);
+    }
 }

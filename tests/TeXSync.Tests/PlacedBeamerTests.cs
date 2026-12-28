@@ -147,4 +147,12 @@ public sealed class PlacedBeamerTests
         Assert.Equal(CellAlignment.Top, table.Rows[0].Cells[1].VerticalAlignment);
         Assert.Equal("AA0000", table.Rows[0].Cells[0].Borders.Left!.Value.Color);
     }
+
+    [Fact]
+    public void Signs_that_pdfLaTeX_does_not_know_are_declared()
+    {
+        var tex = Tex(Deck("Informe de resultados"));
+        Assert.Contains("\\DeclareUnicodeCharacter{2212}{\\ensuremath{-}}", tex, StringComparison.Ordinal);
+        Assert.DoesNotContain("DeclareUnicodeCharacter", Tex(Deck("Propuesta de proyecto")), StringComparison.Ordinal);
+    }
 }
