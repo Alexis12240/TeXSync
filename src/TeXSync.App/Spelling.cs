@@ -9,7 +9,7 @@ namespace TeXSync.App;
 /// </summary>
 internal static class Spelling
 {
-    private static readonly string PersonalFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync", "diccionario.txt");
+    private static readonly string PersonalFile = Path.Combine(UserFolder.Settings, "diccionario.txt");
 
     private static readonly Lazy<HashSet<string>> Personal = new(() =>
     {
@@ -25,6 +25,9 @@ internal static class Spelling
 
     /// <summary>Idioma de un párrafo sin idioma propio: el de la interfaz.</summary>
     private static string Language(string? language) => language ?? CultureInfo.CurrentUICulture.Name;
+
+    /// <summary>El idioma en que está escrito un texto, diga lo que diga su estilo; <c>null</c> si no tiene palabras para saberlo.</summary>
+    public static string? LanguageOf(string text, string? language) => SpellChecker.LanguageOf(text, Language(language));
 
     /// <summary>Palabras mal escritas de un texto: las que ni el diccionario del idioma ni el personal conocen.</summary>
     public static IEnumerable<(int Start, int Length)> Find(string text, string? language)

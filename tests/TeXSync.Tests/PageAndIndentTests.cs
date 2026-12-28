@@ -233,7 +233,7 @@ public sealed class PageAndIndentTests
         var pages = PageLayout.Paginate(Cover(PageAlignment.Center));
         Assert.InRange(top.Top - pages[0].Content.Top, 0, top.Height);
         Assert.InRange(pages[0].Content.Bottom - bottom.Bottom, 0, bottom.Height);
-        Assert.True(pages[1].Items.OfType<TextPrimitive>().First().Bounds.Top < pages[1].Content.Top + 1);
+        Assert.Equal(top.Top - pages[0].Content.Top, pages[1].Items.OfType<TextPrimitive>().First().Bounds.Top - pages[1].Content.Top, 0.1); // La hoja siguiente va arriba.
 
         static Rect Line(PageAlignment alignment) => PageLayout.Paginate(Cover(alignment))[0].Items.OfType<TextPrimitive>().Single().Bounds;
     }

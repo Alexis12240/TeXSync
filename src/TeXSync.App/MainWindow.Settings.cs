@@ -122,6 +122,7 @@ public sealed partial class MainWindow
                 ShowFiles();
                 break;
             case nameof(Settings.Spelling):
+                Pages.LanguageOf = Spelling.LanguageOf;
                 Pages.FindMisspellings = Settings.Spelling ? Spelling.Find : null;
                 break;
             case nameof(Settings.Compile):

@@ -43,7 +43,7 @@ En el equipo de Windows, desde la carpeta del repositorio:
 
    Si se queja del enlazador, faltan las herramientas de C++. Los avisos `IL2xxx` e `IL3xxx` son errores: algo de la app no existiría al abrirla. No se callan, se arreglan.
 
-3. Probarlo. Instala la versión publicada, actualiza desde ella, comprueba que no queda ningún archivo de la anterior, abre la app y lo quita todo. Después deja puesta la versión publicada, como estaba. El LaTeX pequeño de TeXSync se aparta mientras tanto y se devuelve. El instalador anterior se descarga de la página de versiones.
+3. Probarlo. Instala la versión publicada, actualiza desde ella, comprueba que no queda ningún archivo de la anterior, abre la app y lo quita todo. Después deja puesta la versión publicada, como estaba: por eso no empieza sin `-Anterior`, que se descarga de la página de versiones. El LaTeX pequeño de TeXSync y los ajustes se apartan mientras tanto y vuelven a su sitio aunque la prueba falle o se cierre la ventana a la mitad. Si se apagó el equipo, los devuelve `pwsh tools/probar-instalador.ps1 -Devolver`, o la prueba siguiente.
 
    ```text
    pwsh tools/probar-instalador.ps1 artifacts/TeXSync-0.1.0-preliminar.13.exe -Anterior $HOME/Downloads/TeXSync-0.1.0-preliminar.12.exe
@@ -62,6 +62,15 @@ En el equipo de Windows, desde la carpeta del repositorio:
 7. Actualizar desde la app de verdad, y borrar `artifacts`: ocupa varios GB.
 
 Para retirar una versión, se vuelve a subir el archivo anterior del canal. Quien ya la tenga no baja de versión.
+
+Para abrir una copia de prueba sin tocar los recientes ni los ajustes de quien usa el equipo, se le da otra carpeta:
+
+```text
+$env:TEXSYNC_DATOS = "$env:TEMP/texsync-prueba"
+artifacts/instalador/app/TeXSync.exe
+```
+
+Ahí van los ajustes, los recientes, el diccionario, el historial, las copias de recuperación y los dibujos. El LaTeX sigue siendo el del equipo: los paquetes que se agreguen o se quiten desde la copia cambian de verdad.
 
 El instalador no se rehace después de probarlo: se publica el mismo archivo, porque cada compilación da otra huella.
 

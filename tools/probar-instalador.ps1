@@ -1,13 +1,26 @@
 # Prueba el instalador de verdad: instala, revisa lo que deja en Windows, abre la app y lo quita todo. Los documentos no se tocan.
-# Con -Anterior, el instalador de la versión que ya está publicada, prueba también a actualizar desde ella y al acabar la deja
-# puesta. Sin él, al acabar no queda TeXSync en este usuario, aunque ya estuviera instalado: hay que volver a instalarlo.
-# Quitar TeXSync borra su LaTeX pequeño con sus paquetes: se aparta antes de empezar y se devuelve al final.
-param([Parameter(Mandatory)] [string] $Installer, [string] $Anterior)
+# -Anterior es el instalador de la versión que ya está publicada: prueba también a actualizar desde ella y al acabar la deja puesta. Sin
+# él no se prueba nada, porque este usuario se quedaría sin TeXSync.
+# Quitar TeXSync borra su LaTeX pequeño con sus paquetes: se aparta antes de empezar. También se respaldan los ajustes, y la app de la prueba
+# usa otra carpeta. Al final todo vuelve a su sitio, aunque la prueba falle o se corte: si se cierra la ventana lo hace otro proceso que
+# espera escondido, y si se apaga el equipo, `-Devolver` o la prueba siguiente.
+param([string] $Installer, [string] $Anterior, [switch] $Devolver, [int] $Espera)
 $ErrorActionPreference = 'Stop'
-$Installer = (Resolve-Path $Installer).Path
-if ($Anterior) { $Anterior = (Resolve-Path $Anterior).Path }
+if (!$Devolver) {
+    if (!$Installer) { throw 'Falta el instalador que se prueba.' }
+    if (!$Anterior) { throw 'Falta -Anterior, el instalador de la versión publicada: sin él, al acabar no quedaría TeXSync en este usuario.' }
+    $Installer = (Resolve-Path $Installer).Path
+    $Anterior = (Resolve-Path $Anterior).Path
+    if ($Installer -eq $Anterior) { throw '-Anterior es el mismo instalador que se prueba. Tiene que ser el de la versión publicada.' }
+}
+
 $package = Join-Path (Split-Path $PSScriptRoot) 'artifacts/instalador/app'
 $latex = Join-Path $env:LOCALAPPDATA 'TeXSync/latex/TinyTeX'
+$aside = "$latex.apartado"
+$settings = Join-Path $env:APPDATA 'TeXSync'
+$backup = "$settings.respaldo" # Mientras existe, hay una prueba en marcha o cortada.
+$data = Join-Path $env:TEMP 'texsync-prueba' # Lo que guarda la app de la prueba.
+$tex = Join-Path $env:TEMP 'texsync-prueba.tex'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'TeXSync.lnk'
 $folder = Join-Path $env:LOCALAPPDATA 'Programs/TeXSync'
 $classes = 'HKCU:\Software\Classes'
@@ -38,23 +51,114 @@ function Open([string] $program, [string[]] $arguments, [string] $what) {
     $process
 }
 
-if (Get-Process TeXSync -ErrorAction Ignore) { throw 'TeXSync está abierto. Guarda lo pendiente y ciérralo antes de probar.' }
-
-$aside = "$latex.apartado"
-$hadDesktop = Test-Path $desktop
-if (Test-Path $latex) {
-    if (Test-Path $aside) { throw "Hay un LaTeX apartado de otra prueba en $aside. Mira cuál de los dos vale antes de seguir." }
-    Rename-Item $latex $aside
+# Solo una prueba a la vez. Windows suelta el archivo aunque el proceso se corte; `$null` si lo tiene otra.
+function Lock {
+    try { [IO.File]::Open((Join-Path $env:TEMP 'texsync-prueba.candado'), 'OpenOrCreate', 'ReadWrite', 'None') } catch [IO.IOException] { $null }
 }
 
+# Deja el equipo como estaba. Cada cosa por su lado: que falle una no impide las demás.
+function Restore {
+    $steps = [ordered]@{
+        'Vuelve el LaTeX de TeXSync' = {
+            if (Test-Path $aside) {
+                if (Test-Path $latex) { Remove-Item $latex -Recurse -Force } # Lo bajó la app de la prueba: el de antes está apartado.
+                Rename-Item $aside $latex
+            }
+        }
+        'Vuelven los ajustes' = {
+            if (Test-Path "$backup/ajustes") {
+                if (Test-Path "$settings.prueba") { Remove-Item "$settings.prueba" -Recurse -Force }
+                if (Test-Path $settings) { Rename-Item $settings "$settings.prueba" }
+                Move-Item "$backup/ajustes" $settings
+                if (Test-Path "$settings.prueba") { Remove-Item "$settings.prueba" -Recurse -Force }
+            }
+        }
+        'Queda puesta la versión anterior' = {
+            if ($Anterior) {
+                $code = Run $Anterior '--silencioso'
+                if ($code -ne 0) { throw "terminó con $code. Ábrelo con doble clic: $Anterior" }
+                if ((Test-Path "$backup/escritorio") -and (Test-Path $shortcut)) { Copy-Item $shortcut $desktop }
+            }
+        }
+        'No quedan restos de la prueba' = {
+            foreach ($rest in $data, $tex) { if (Test-Path $rest) { Remove-Item $rest -Recurse -Force } }
+            if (!(Test-Path $aside) -and !(Test-Path "$backup/ajustes") -and (Test-Path $backup)) { Remove-Item $backup -Recurse -Force }
+        }
+    }
+    foreach ($step in $steps.GetEnumerator()) {
+        try { & $step.Value; Write-Host "bien   $($step.Key)" } catch { Write-Host "FALLA: $($step.Key): $_" }
+    }
+}
+
+# Lo que dejó una prueba anterior si se apagó el equipo. Desde entonces se pudo usar TeXSync: lo que haya ahora no se pisa.
+function Recover {
+    if (Test-Path $aside) {
+        if (Test-Path $latex) { throw "Hay un LaTeX apartado de otra prueba en $aside, y otro en su sitio. Mira cuál de los dos vale antes de seguir." }
+        Rename-Item $aside $latex
+        Write-Host 'Se devolvió el LaTeX que apartó una prueba cortada.'
+    }
+
+    if (Test-Path "$backup/ajustes") {
+        if (Test-Path $settings) {
+            $kept = "$settings.respaldo-$(Get-Date -Format yyyyMMdd-HHmmss)"
+            Move-Item "$backup/ajustes" $kept
+            Write-Host "Hay ajustes más nuevos que los que respaldó una prueba cortada. Los de entonces quedan en $kept"
+        }
+        else {
+            Move-Item "$backup/ajustes" $settings
+            Write-Host 'Se devolvieron los ajustes que respaldó una prueba cortada.'
+        }
+    }
+
+    if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
+}
+
+if ($Devolver) {
+    if ($Espera) {
+        # El que espera escondido. Si la prueba acaba bien, no queda nada que devolver.
+        Wait-Process -Id $Espera -ErrorAction Ignore
+        $lock = Lock
+        if (!$lock -or !(Test-Path $backup)) { return } # Sin candado, otra prueba ha empezado ya y lo devolvió ella.
+
+        # Lo que la prueba dejó en marcha: la app con el documento de prueba se cierra, y a quitar TeXSync se le deja acabar.
+        Get-Process TeXSync -ErrorAction Ignore | Where-Object CommandLine -Like '*texsync-prueba.tex*' | Stop-Process -Force
+        Get-Process TeXSync -ErrorAction Ignore | Where-Object CommandLine -Like '*--desinstalar*' | Wait-Process -Timeout 120 -ErrorAction Ignore
+        Start-Sleep 3
+        Restore
+        return
+    }
+
+    $lock = Lock
+    if (!$lock) { throw 'Hay otra prueba en marcha. Espera a que acabe.' }
+    Recover
+    return
+}
+
+if (Get-Process TeXSync -ErrorAction Ignore) { throw 'TeXSync está abierto. Guarda lo pendiente y ciérralo antes de probar.' }
+$lock = Lock
+if (!$lock) { throw 'Hay otra prueba en marcha, o se está devolviendo lo de una cortada. Espera a que acabe.' }
+
+Recover
+$null = New-Item $backup -ItemType Directory
+if (Test-Path $desktop) { $null = New-Item "$backup/escritorio" }
+if (Test-Path $settings) {
+    Copy-Item $settings "$backup/a-medias" -Recurse
+    Rename-Item "$backup/a-medias" 'ajustes' # Con su nombre solo si está entero.
+}
+
+$env:TEXSYNC_DATOS = $data
+
 try {
+    $guard = Start-Process (Get-Command pwsh).Source @('-NoProfile', '-File', "`"$PSCommandPath`"", '-Devolver', '-Espera', $PID, '-Anterior', "`"$Anterior`"") -WorkingDirectory $env:TEMP -PassThru -WindowStyle Hidden
+    Start-Sleep 2
+    Check 'Otro proceso espera para devolverlo todo si esto se corta' (!$guard.HasExited)
+    if (Test-Path $latex) { Rename-Item $latex $aside }
+
     $window = Open $Installer @() 'El instalador'
     Stop-Process $window
     $window.WaitForExit()
 
-    if ($Anterior) {
-        Check 'Instala la versión anterior' ((Run $Anterior '--silencioso') -eq 0)
-    }
+    Check 'Instala la versión anterior' ((Run $Anterior '--silencioso') -eq 0)
 
     # La segunda vez, desde la propia carpeta de TeXSync: así lo abren la 0.1.0-preliminar.4 y las anteriores al actualizarse.
     Check 'Instala' ((Run $Installer '--silencioso') -eq 0)
@@ -81,9 +185,9 @@ try {
     $remove = (Get-ItemProperty $entry).UninstallString
     Check "Sale en Aplicaciones instaladas: $((Get-ItemProperty $entry).DisplayVersion)" ($remove -like '*--desinstalar*')
 
-    $tex = Join-Path $env:TEMP 'prueba.tex'
     Set-Content $tex "\documentclass{article}`n\begin{document}`nHola`n\end{document}"
     $app = Open $program @("`"$tex`"") 'TeXSync'
+    Check 'Guarda lo suyo en la carpeta de la prueba' (Test-Path "$data/recientes.txt")
     Check 'Abierto no se deja quitar' ((Run $program @('--desinstalar', '--silencioso')) -eq 1)
     Stop-Process $app
     $app.WaitForExit()
@@ -96,10 +200,5 @@ try {
     Check 'Ni sus tipos de archivo' (!(Test-Path "$classes\TeXSync.Proyecto") -and !(Test-Path "$classes\TeXSync.Documento"))
 }
 finally {
-    if ((Test-Path $aside) -and !(Test-Path $latex)) { Rename-Item $aside $latex }
-    if ($Anterior) {
-        $code = Run $Anterior '--silencioso'
-        "$($code -eq 0 ? 'bien  ' : 'FALLA:') Queda puesta la versión anterior"
-        if ($hadDesktop -and (Test-Path $shortcut)) { Copy-Item $shortcut $desktop }
-    }
+    Restore
 }

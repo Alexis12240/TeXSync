@@ -14,12 +14,12 @@ namespace TeXSync.App;
 public sealed partial class MainWindow
 {
     /// <summary>Lo reciente. Las pruebas usan otra, para no tocar la del usuario.</summary>
-    internal static string SettingsFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync");
+    internal static string SettingsFolder { get; set; } = UserFolder.Settings;
 
     private static string RecentFile => Path.Combine(SettingsFolder, "recientes.txt");
 
     /// <summary>Las copias de recuperación: no se sincronizan con el perfil, como las de Word. Las pruebas usan otra carpeta.</summary>
-    internal static string RecoveryFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TeXSync", "Recuperación");
+    internal static string RecoveryFolder { get; set; } = Path.Combine(UserFolder.Local, "Recuperación");
 
     private const int MaxRecent = 15;
 

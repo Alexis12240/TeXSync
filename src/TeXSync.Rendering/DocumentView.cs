@@ -202,6 +202,7 @@ public sealed partial class DocumentView : UserControl
         _editor = ready?.Take(ReadOnly);
         if (_editor is not null)
         {
+            _editor.LanguageOf = LanguageOf;
             _editor.FindMisspellings = _findMisspellings;
             _editor.Author = _author;
             _editor.DocumentChanged += OnDocumentChanged;
@@ -909,6 +910,7 @@ public sealed partial class DocumentView : UserControl
             _findMisspellings = value;
             if (_editor is not null)
             {
+                _editor.LanguageOf = LanguageOf;
                 _editor.FindMisspellings = value;
             }
 
@@ -920,6 +922,9 @@ public sealed partial class DocumentView : UserControl
     }
 
     private Func<string, string?, IEnumerable<(int Start, int Length)>>? _findMisspellings;
+
+    /// <summary>El idioma en que está escrito un texto, según el que dice su estilo. Se pone antes que <see cref="FindMisspellings"/>.</summary>
+    public Func<string, string?, string?>? LanguageOf { get; set; }
 
     /// <summary>Palabra mal escrita bajo el cursor (el clic derecho lo lleva a ella), con su idioma.</summary>
     public (string Word, string? Language)? MisspellingAtCaret => _editor?.MisspellingAtCaret() is { } found ? (found.Word, found.Language) : null;

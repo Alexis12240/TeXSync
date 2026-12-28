@@ -21,7 +21,7 @@ internal static partial class TexDrawings
     /// <summary>Los dibujos hechos se guardan entre sesiones.</summary>
     public static void Start()
     {
-        LatexDrawings.Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TeXSync", "Dibujos");
+        LatexDrawings.Folder = Path.Combine(UserFolder.Local, "Dibujos");
         LatexDrawings.CleanUp();
     }
 

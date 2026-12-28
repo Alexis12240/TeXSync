@@ -103,12 +103,10 @@ internal sealed class ProjectFile : IDisposable
     }
 
     /// <summary>Dónde se guardan las versiones de los archivos que no son proyectos.</summary>
-    internal static string HistoryFolder { get; set; } = System.IO.Path.Combine(LocalFolder, "Historial");
+    internal static string HistoryFolder { get; set; } = System.IO.Path.Combine(UserFolder.Local, "Historial");
 
     /// <summary>Dónde están, mientras se usan, los documentos y las imágenes de los proyectos abiertos.</summary>
     private static string OpenFolder => System.IO.Path.Combine(HistoryFolder, "Abiertos");
-
-    private static string LocalFolder => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TeXSync");
 
     /// <summary>La ruta del archivo que ve quien lo usa.</summary>
     public string Path { get; private set; }

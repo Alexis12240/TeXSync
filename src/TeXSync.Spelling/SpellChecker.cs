@@ -26,6 +26,8 @@ public sealed class SpellChecker
         ("g", "j"), ("j", "g"), ("h", ""), ("^", "h"), ("x", "s"), ("k", "c"), ("k", "qu"),
     ];
 
+    private static readonly string[] Languages = ["es", "en"];
+
     /// <summary>Diccionario incluido para cada idioma.</summary>
     private static string? Dictionary(string language) => language.Split('-', '_')[0].ToLowerInvariant() switch
     {
@@ -39,6 +41,34 @@ public sealed class SpellChecker
         language is not null && Dictionary(language) is { } name
             ? Loaded.GetOrAdd(name, n => new Lazy<SpellChecker?>(() => Load(n))).Value
             : null;
+
+    /// <summary>
+    /// El idioma en que está escrito un texto: el que se dice, si su diccionario conoce casi todas las palabras, u otro que conozca claramente
+    /// más. Así un texto en español con un estilo en inglés no se subraya entero. <c>null</c> si las palabras no bastan para saberlo.
+    /// </summary>
+    public static string? LanguageOf(string text, string? declared)
+    {
+        var own = For(declared);
+        var words = (own ?? For("es")!).Words(text).Take(200).Select(w => text.Substring(w.Start, w.Length)).Where(w => !w.Any(char.IsDigit)).ToList();
+        var known = own is null ? 0 : words.Count(own.Check);
+        if (words.Count >= 4 && known >= words.Count * 0.8)
+        {
+            return declared;
+        }
+
+        // Los nombres propios no los conoce ninguno: basta con más de la mitad. Pero si el idioma que se dice no tiene diccionario puede ser
+        // verdad y parecerse, como el portugués al español: entonces tienen que ser casi todas.
+        var enough = words.Count * (own is null ? 0.85 : 0.6);
+        foreach (var other in Languages)
+        {
+            if (For(other) is { } checker && checker != own && words.Count(checker.Check) is var hits && hits - known >= 3 && hits > enough)
+            {
+                return other;
+            }
+        }
+
+        return null;
+    }
 
     private static SpellChecker? Load(string name)
     {

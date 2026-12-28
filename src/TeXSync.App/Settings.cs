@@ -10,7 +10,7 @@ namespace TeXSync.App;
 /// </summary>
 internal static class Settings
 {
-    private static readonly string File = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TeXSync", "ajustes.txt");
+    private static readonly string File = Path.Combine(UserFolder.Settings, "ajustes.txt");
 
     private static readonly Dictionary<string, string> Values = new(StringComparer.Ordinal);
 

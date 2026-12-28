@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using Avalonia;
 using TeXSync.Model;
 
@@ -24,8 +25,27 @@ internal sealed partial class DocumentEditor
 
     private Func<string, string?, IEnumerable<(int Start, int Length)>>? _findMisspellings;
 
-    /// <summary>Faltas de cada párrafo, mientras el párrafo no cambie (los párrafos son inmutables).</summary>
-    private ConditionalWeakTable<Paragraph, List<(int Start, int Length)>> _misspelled = new();
+    /// <summary>
+    /// El idioma en que está escrito un texto, según el que dice su estilo; <c>null</c> si el texto no basta para saberlo. Sin esta función vale
+    /// el del estilo.
+    /// </summary>
+    public Func<string, string?, string?>? LanguageOf { get; set; }
+
+    /// <summary>Lo revisado de cada párrafo, mientras el párrafo no cambie (los párrafos son inmutables).</summary>
+    private ConditionalWeakTable<Paragraph, Checked> _misspelled = new();
+
+    /// <summary>El idioma de un documento por el que dice el estilo: es el de los títulos y otros párrafos cortos.</summary>
+    private readonly Dictionary<string, string?> _spoken = new(StringComparer.Ordinal);
+
+    private Document? _spokenIn;
+
+    /// <param name="Declared">El idioma del estilo.</param>
+    /// <param name="Own">El que se ve en el propio párrafo; <c>null</c> si es corto y vale el del documento.</param>
+    private sealed record Checked(string? Declared, string? Own)
+    {
+        /// <summary>Con el idioma con que se buscaron: el del documento cambia al escribirlo.</summary>
+        public (string? Language, List<(int Start, int Length)> Words)? Found { get; set; }
+    }
 
     /// <summary>Palabras que se pidió omitir en este documento (Omitir todo).</summary>
     private readonly HashSet<string> _ignored = new(StringComparer.Ordinal);
@@ -44,19 +64,59 @@ internal sealed partial class DocumentEditor
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private List<(int Start, int Length)> Misspellings(Paragraph paragraph)
+    private (string? Language, List<(int Start, int Length)> Words) Misspellings(Paragraph paragraph)
     {
         if (_findMisspellings is not { } find)
         {
-            return [];
+            return (null, []);
         }
 
-        return _misspelled.GetValue(paragraph, p =>
+        var known = _misspelled.GetValue(paragraph, p =>
         {
-            var text = p.PlainText;
-            var language = Document.Styles.Resolve(p).Language;
-            return [.. find(text, language).Where(w => OnlyText(p, w.Start, w.Start + w.Length) && !_ignored.Contains(text.Substring(w.Start, w.Length)))];
+            var declared = Document.Styles.Resolve(p).Language;
+            return new Checked(declared, LanguageOf is { } of ? of(p.PlainText, declared) : declared);
         });
+        var language = known.Own ?? Spoken(known.Declared);
+        if (known.Found is not { } found || found.Language != language)
+        {
+            var text = paragraph.PlainText;
+            found = (language, [.. find(text, language).Where(w => OnlyText(paragraph, w.Start, w.Start + w.Length) && !_ignored.Contains(text.Substring(w.Start, w.Length)))]);
+            known.Found = found;
+        }
+
+        return found;
+    }
+
+    /// <summary>El idioma en que empieza el documento, para los párrafos en los que no se ve; si tampoco, el que dice el estilo.</summary>
+    private string? Spoken(string? declared)
+    {
+        if (LanguageOf is not { } of)
+        {
+            return declared;
+        }
+
+        if (!ReferenceEquals(_spokenIn, Document))
+        {
+            _spoken.Clear();
+            _spokenIn = Document;
+        }
+
+        if (!_spoken.TryGetValue(declared ?? string.Empty, out var language))
+        {
+            var start = new StringBuilder();
+            foreach (var path in Document.Paragraphs())
+            {
+                start.Append(Document.ParagraphAt(path).PlainText).Append('\n');
+                if (start.Length > 2000)
+                {
+                    break;
+                }
+            }
+
+            _spoken[declared ?? string.Empty] = language = of(start.ToString(), declared) ?? declared;
+        }
+
+        return language;
     }
 
     /// <summary>
@@ -69,11 +129,12 @@ internal sealed partial class DocumentEditor
             return null;
         }
 
-        foreach (var (start, length) in Misspellings(paragraph))
+        var (language, words) = Misspellings(paragraph);
+        foreach (var (start, length) in words)
         {
             if (caret.Offset >= start && caret.Offset <= start + length)
             {
-                return (caret with { Offset = start }, caret with { Offset = start + length }, paragraph.PlainText.Substring(start, length), Document.Styles.Resolve(paragraph).Language);
+                return (caret with { Offset = start }, caret with { Offset = start + length }, paragraph.PlainText.Substring(start, length), language);
             }
         }
 
@@ -108,7 +169,7 @@ internal sealed partial class DocumentEditor
                 continue;
             }
 
-            foreach (var (start, length) in Misspellings(paragraph))
+            foreach (var (start, length) in Misspellings(paragraph).Words)
             {
                 if (Caret is { } caret && caret.Paragraph == path && caret.Offset == start + length && !HasSelection)
                 {

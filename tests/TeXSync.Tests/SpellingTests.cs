@@ -114,6 +114,37 @@ public sealed class SpellingTests
         Assert.Equal("Una cassa bonita.", editor.Document.Blocks[0].PlainText);
     }
 
+    [Theory]
+    [InlineData("es-MX", "La portada lleva el nombre de la autora y una cassa bonita.", "es-MX")]
+    [InlineData("en-US", "La portada lleva el nombre de la autora y una cassa bonita.", "es")]
+    [InlineData("en-US", "Según García y Hernández (2020), los resultados del experimento mejoraron.", "es")]
+    [InlineData("de-DE", "La portada lleva el nombre de la autora.", "es")]
+    [InlineData("es-MX", "The results of the experiment were better than those of the previous year.", "en")]
+    [InlineData("en-US", "The resutls of the experiment were better than expected.", "en-US")]
+    [InlineData("de-DE", "Die Ergebnisse des Versuchs waren besser als die des vorigen Jahres.", null)]
+    [InlineData("pt-BR", "A autora escreveu os resultados da pesquisa e não quis mudar nenhuma das conclusões.", null)]
+    [InlineData("en-US", "Introducción", null)]
+    public void The_language_is_the_one_the_text_is_written_in(string declared, string text, string? language) => Assert.Equal(language, SpellChecker.LanguageOf(text, declared));
+
+    [Fact]
+    public void Spanish_text_with_an_english_style_is_checked_in_spanish_also_in_its_headings()
+    {
+        Headless.Start();
+        var document = DocxFile.New(PageSetup.ForRegion("MX"), "en-US") with
+        {
+            Blocks = [new Paragraph(null, [new TextRun("Introducción")]), new Paragraph(null, [new TextRun("La portada lleva el nombre de la autora y una cassa bonita.")])],
+        };
+        var editor = new DocumentEditor(document) { LanguageOf = SpellChecker.LanguageOf, FindMisspellings = Find };
+        Assert.Single(editor.MisspelledBoxes(0));
+
+        // Cambiar un párrafo corto no lo devuelve al idioma del estilo, y las sugerencias salen en el del texto.
+        editor.PlaceCaret(0, "Introducción");
+        editor.Type(" jeneral ");
+        Assert.Equal(2, editor.MisspelledBoxes(0).Count());
+        editor.MoveHorizontal(-1, extend: false);
+        Assert.Equal(("jeneral", "es"), editor.MisspellingAtCaret() is { } found ? (found.Word, found.Language) : default);
+    }
+
     [Fact]
     public void Ignore_all_stops_marking_the_word_and_the_word_being_typed_is_not_marked()
     {

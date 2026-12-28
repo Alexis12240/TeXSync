@@ -37,7 +37,7 @@ internal enum UpdateState
 /// </summary>
 internal static class Updater
 {
-    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TeXSync", "actualizaciones");
+    private static readonly string Folder = Path.Combine(UserFolder.Local, "actualizaciones");
     private static readonly DispatcherTimer Clock = new() { Interval = TimeSpan.FromHours(4) };
 
     private static string? _installer;
