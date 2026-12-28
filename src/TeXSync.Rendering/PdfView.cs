@@ -54,7 +54,7 @@ public sealed partial class PdfView : UserControl, IDisposable
     private static readonly IBrush FieldBrush = new ImmutableSolidColorBrush(Color.Parse("#262563EB"));
     private static readonly IPen MarkPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.Parse("#2563EB")), 1.5, new ImmutableDashStyle([3, 2], 0));
 
-    private readonly PdfEditor _file;
+    private PdfEditor _file;
     private readonly ScrollViewer _scroll;
     private readonly Sheets _sheets;
     private readonly Dictionary<int, Drawn> _pictures = [];
@@ -71,6 +71,7 @@ public sealed partial class PdfView : UserControl, IDisposable
     /// <summary>Cuántos cambios lleva cada página: una imagen de antes sirve mientras llega la de ahora.</summary>
     private int[] _stamps = [];
     private bool _drawing;
+    private int _renewals;
     private bool _disposed;
     private int _shown = 1;
 
@@ -115,6 +116,74 @@ public sealed partial class PdfView : UserControl, IDisposable
 
     /// <summary>Abre un PDF; <c>null</c> si está dañado o pide contraseña (<paramref name="locked"/>).</summary>
     public static PdfView? Open(ReadOnlyMemory<byte> bytes, out bool locked, bool readOnly = false) => PdfEditor.Open(bytes, out locked) is { } file ? new PdfView(file) { ReadOnly = readOnly } : null;
+
+    /// <summary>Si se puede abrir. No necesita el hilo de la interfaz.</summary>
+    public static bool CanOpen(ReadOnlyMemory<byte> bytes)
+    {
+        using var file = PdfEditor.Open(bytes, out _);
+        return file?.PageCount > 0;
+    }
+
+    /// <summary>
+    /// Cambia el archivo por otra versión suya sin que se note: sigue en el mismo sitio y con el mismo zoom, y cada página se ve como
+    /// estaba hasta que la nueva está dibujada.
+    /// </summary>
+    /// <returns><c>false</c> si no se pudo leer: se queda el de antes.</returns>
+    public async Task<bool> RenewAsync(ReadOnlyMemory<byte> bytes)
+    {
+        var turn = ++_renewals;
+        var file = await Task.Run(() => PdfEditor.Open(bytes, out _));
+        if (file is not null && turn != _renewals)
+        {
+            file.Dispose(); // Ya se pidió otra, que es más nueva.
+            return true;
+        }
+
+        if (file is null || file.PageCount == 0 || _disposed)
+        {
+            file?.Dispose();
+            return false;
+        }
+
+        CloseOverlay(save: false);
+        var (old, stamps, shown) = (_file, _stamps, _shown);
+        old.Changed -= OnFileChanged;
+        _file = file;
+        _file.Changed += OnFileChanged;
+        _savedVersion = file.Version;
+        old.Dispose();
+        ReadSizes();
+        _stamps = [.. Enumerable.Range(0, _sizes.Length).Select(i => stamps.ElementAtOrDefault(i) + 1)];
+        foreach (var gone in _pictures.Keys.Where(p => p >= _sizes.Length).ToList())
+        {
+            _pictures.Remove(gone);
+        }
+
+        if (_detail?.Page >= _sizes.Length)
+        {
+            _detail = null;
+        }
+
+        _letters.Clear();
+        _fields.Clear();
+        _marks.Clear();
+        (_anchor, _caret, _chosen) = (null, null, null);
+        _shown = Math.Clamp(_shown, 1, PageCount);
+        _sheets.InvalidateMeasure();
+        ShowPages();
+        if (_query.Length > 0)
+        {
+            _searchTimer.Stop();
+            _searchTimer.Start();
+        }
+
+        if (shown != _shown)
+        {
+            ShownPageChanged?.Invoke();
+        }
+
+        return true;
+    }
 
     /// <summary>Se produce tras cada cambio del archivo, también al deshacer.</summary>
     public event Action? Changed;
@@ -379,6 +448,7 @@ public sealed partial class PdfView : UserControl, IDisposable
             _letters.Clear();
             _fields.Clear();
             _marks.Clear();
+            _detail = null;
             if (count != _sizes.Length)
             {
                 _pictures.Clear(); // Cada imagen es de otra página.
@@ -440,7 +510,7 @@ public sealed partial class PdfView : UserControl, IDisposable
 
                 var (size, stamp, marks) = (PixelsOf(next), Stamp(next), !HidesMarks);
                 var bitmap = await Task.Run(() => Draw(next, size.Width, size.Height, 0, 0, size.Width, size.Height, marks));
-                if (next < PageCount && !_disposed)
+                if (next < PageCount && !_disposed && (stamp == Stamp(next) || !_pictures.ContainsKey(next)))
                 {
                     _pictures[next] = new Drawn(bitmap, size.Width, stamp, marks);
                     _sheets.Redraw();
@@ -487,6 +557,11 @@ public sealed partial class PdfView : UserControl, IDisposable
         var (width, height) = (Math.Max(1, (int)Math.Ceiling(area.Width * Dpi)), Math.Max(1, (int)Math.Ceiling(area.Height * Dpi)));
         var scale = Dpi;
         var bitmap = await Task.Run(() => Draw(page, width, height, left, top, (int)Math.Round(full.Width), (int)Math.Round(full.Height), marks));
+        if (page >= PageCount || stamp != Stamp(page))
+        {
+            return; // Cambió mientras: ya se dibuja otra vez.
+        }
+
         _detail = (page, stamp, zoom, new Rect(left / scale, top / scale, width / scale, height / scale), bitmap);
         _sheets.Redraw();
     }
@@ -566,7 +641,7 @@ public sealed partial class PdfView : UserControl, IDisposable
                 context.DrawImage(picture.Bitmap, new Rect(picture.Bitmap.Size), rect);
             }
 
-            if (_detail is { } detail && detail.Page == page && detail.Stamp == Stamp(page) && Math.Abs(detail.Zoom - _zoom) < 1e-9)
+            if (_detail is { } detail && detail.Page == page && Math.Abs(detail.Zoom - _zoom) < 1e-9)
             {
                 context.DrawImage(detail.Bitmap, new Rect(detail.Bitmap.Size), detail.Area.Translate(rect.Position));
             }

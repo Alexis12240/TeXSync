@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -50,7 +51,12 @@ internal sealed record FileEntry(FileKind Kind, string Name, string Relative, st
     /// <summary>Lo que dejan los compiladores de LaTeX: no es de nadie y solo estorba.</summary>
     private static readonly string[] Leftovers = [".aux", ".log", ".out", ".toc", ".lof", ".lot", ".fls", ".gz", ".fdb_latexmk", ".blg", ".bcf", ".nav", ".snm", ".vrb", ".tmp", ".lock"];
 
+    /// <summary>Cuándo se cambió, si es un archivo.</summary>
+    public DateTime Written { get; init; }
+
     public string ContentType { get; init; } = Pictures.GetValueOrDefault(System.IO.Path.GetExtension(Name), "application/octet-stream");
+
+    public bool IsPdf => Path is not null && Name.EndsWith(DocumentFile.Pdf, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>La clase de un archivo por su extensión; <c>null</c> si no se enseña.</summary>
     /// <param name="latex">En un documento de LaTeX, un PDF es casi siempre una figura y otro <c>.tex</c>, una parte suya.</param>
@@ -117,6 +123,9 @@ internal sealed class FilesPanel : UserControl
     private readonly TextBlock _place = new() { Classes = { "detail" }, Margin = new Thickness(16, 0, 12, 8), TextWrapping = TextWrapping.Wrap };
     private IReadOnlyList<FileEntry> _entries = [];
     private string? _picked;
+
+    /// <summary>La última fila donde se hizo clic.</summary>
+    private (Button Row, FileEntry Entry)? _clicked;
     private bool _owned;
 
     public FilesPanel()
@@ -128,6 +137,21 @@ internal sealed class FilesPanel : UserControl
         DockPanel.SetDock(_place, Dock.Top);
         DockPanel.SetDock(_card, Dock.Bottom);
         Content = new DockPanel { Background = Brushes.Transparent, Children = { header, _place, _card, new ScrollViewer { Content = _list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } } };
+        // Al pulsar una fila a medio ver, la lista la traería entera y el botón se soltaría sobre otra: el clic se perdía.
+        var pressing = false;
+        AddHandler(PointerReleasedEvent, (_, _) => pressing = false, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerCaptureLostEvent, (_, _) => pressing = false, handledEventsToo: true);
+        _list.AddHandler(RequestBringIntoViewEvent, (_, e) => e.Handled |= pressing);
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            pressing = true;
+            // El primer clic saca la ficha, que puede tapar la fila o moverla: el segundo cae en otra cosa, y sigue siendo de la fila.
+            if (e.ClickCount == 2 && _clicked is var (row, entry) && KeyOf(entry) == _picked && e.Source is Visual at && at != row && !row.IsVisualAncestorOf(at))
+            {
+                e.Handled = true;
+                Opened?.Invoke(entry);
+            }
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = _add.IsVisible && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
         AddHandler(DragDrop.DropEvent, (_, e) =>
@@ -161,15 +185,25 @@ internal sealed class FilesPanel : UserControl
     /// <param name="owned">La carpeta es del proyecto: se puede cambiar el nombre y eliminar.</param>
     public void Show(IReadOnlyList<FileEntry> entries, string place, bool canAdd, bool owned)
     {
+        // La misma lista otra vez no se rehace: se perdería el clic que se esté dando en una fila.
+        var same = owned == _owned && entries.Select(What).SequenceEqual(_entries.Select(What));
         (_entries, _owned) = (entries, owned);
         _place.Text = place;
         _add.IsVisible = canAdd;
-        Fill();
+        if (!same)
+        {
+            Fill();
+        }
+
         if (_picked is not null && _entries.All(e => KeyOf(e) != _picked))
         {
             Pick(null);
         }
     }
+
+    /// <summary>Lo que distingue a una fila. Una imagen de dentro del documento puede cambiar sin cambiar de nombre ni de tamaño: esa es siempre otra.</summary>
+    private static (FileKind, string, string, string?, long, int, DateTime, object?) What(FileEntry entry) =>
+        (entry.Kind, entry.Name, entry.Relative, entry.Path, entry.Size, entry.Depth, entry.Written, entry.Path is null ? entry.Load : null);
 
     private static string KeyOf(FileEntry entry) => entry.Path ?? entry.Relative + "|" + entry.Name;
 
@@ -207,7 +241,12 @@ internal sealed class FilesPanel : UserControl
         row.Classes.Set("picked", KeyOf(entry) == _picked);
         AutomationProperties.SetName(row, $"{entry.Name}, {entry.SizeText}");
         AutomationProperties.SetHelpText(row, "Intro lo abre");
-        row.Click += (_, _) => Pick(entry);
+        row.Click += (_, _) =>
+        {
+            _clicked = (row, entry);
+            Pick(entry);
+            Dispatcher.UIThread.Post(() => row.BringIntoView(), DispatcherPriority.Background);
+        };
         row.DoubleTapped += (_, _) => Opened?.Invoke(entry);
         row.AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -294,12 +333,17 @@ internal sealed class FilesPanel : UserControl
 
     private IEnumerable<(string Icon, string Name, Action Do)> Actions(FileEntry entry)
     {
-        if (entry.Kind == FileKind.Image)
+        if (entry is { Kind: FileKind.Image, IsPdf: true })
+        {
+            yield return ("\ue415", "Abrir al lado", () => Opened?.Invoke(entry));
+            yield return ("\ue145", "Insertar como figura", () => Inserted?.Invoke(entry));
+        }
+        else if (entry.Kind == FileKind.Image)
         {
             yield return ("\ue145", "Insertar", () => Inserted?.Invoke(entry));
         }
 
-        if (entry.Kind != FileKind.Other)
+        if (entry.Kind != FileKind.Other && entry is not { Kind: FileKind.Image, IsPdf: true })
         {
             yield return ("\ue89e", entry.Kind == FileKind.Main ? "Ir al documento" : "Abrir", () => Opened?.Invoke(entry));
         }

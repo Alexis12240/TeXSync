@@ -14,11 +14,13 @@ public sealed record TexJob(string Code, IReadOnlyList<(string Path, ReadOnlyMem
 
 /// <param name="Pdf">El PDF; <c>null</c> si no salió, o si solo se quería comprobar.</param>
 /// <param name="Added">Los paquetes que se agregaron por el camino.</param>
-public sealed record TexResult(byte[]? Pdf, ImmutableArray<TexIssue> Issues, ImmutableArray<string> Added);
+/// <param name="Settled">Es el definitivo. Si no, puede faltarle un número de página, una cita o una entrada del índice.</param>
+public sealed record TexResult(byte[]? Pdf, ImmutableArray<TexIssue> Issues, ImmutableArray<string> Added, bool Settled = true);
 
 /// <summary>
 /// Compila con el LaTeX del equipo en una carpeta temporal: junto al documento no aparece ni un archivo. Los paquetes que
-/// falten se agregan y se sigue. LaTeX no puede ejecutar otros programas.
+/// falten se agregan y se sigue. LaTeX no puede ejecutar otros programas. Mientras se escribe basta una pasada rápida
+/// (ADR-0043); el definitivo sale siempre de una pasada corriente.
 /// </summary>
 public sealed partial class TexCompiler : IDisposable
 {
@@ -41,6 +43,9 @@ public sealed partial class TexCompiler : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "TeXSync-latex", Guid.NewGuid().ToString("N"));
     private readonly SemaphoreSlim _turn = new(1);
+
+    /// <summary>Lo que ya está en la carpeta temporal.</summary>
+    private readonly Dictionary<string, ReadOnlyMemory<byte>> _written = [];
 
     private TexCompiler()
     {
@@ -70,23 +75,74 @@ public sealed partial class TexCompiler : IDisposable
     {
         ArgumentNullException.ThrowIfNull(job);
         var program = ProgramFor(job.Code);
-        return program == "lualatex" || (job.Tex ?? TexEngine.Current) is not { } tex || tex.Find(program) is null ? null : await RunAsync(job, tex, program, whole: false, token).ConfigureAwait(false);
+        return program == "lualatex" || (job.Tex ?? TexEngine.Current) is not { } tex || tex.Find(program) is null ? null : await RunAsync(job, tex, program, whole: false, early: null, token).ConfigureAwait(false);
     }
 
-    /// <summary>El PDF, con sus referencias y su bibliografía.</summary>
+    /// <summary>El PDF definitivo, con sus referencias y su bibliografía.</summary>
+    /// <param name="early">Recibe el de la primera pasada si aún hacen falta más, en cualquier hilo.</param>
     /// <exception cref="FileNotFoundException">No hay LaTeX en el equipo, o no tiene el programa que hace falta.</exception>
-    public async Task<TexResult> CompileAsync(TexJob job, CancellationToken token = default)
+    public Task<TexResult> CompileAsync(TexJob job, Action<byte[]>? early = null, CancellationToken token = default)
+    {
+        var (tex, program) = With(job);
+        return RunAsync(job, tex, program, whole: true, early, token);
+    }
+
+    /// <summary>
+    /// El PDF en una sola pasada, para verlo mientras se escribe. Las referencias son las de la vez anterior y no agrega paquetes:
+    /// de eso se ocupa <see cref="CompileAsync"/> al parar.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">No hay LaTeX en el equipo, o no tiene el programa que hace falta.</exception>
+    public async Task<TexResult> GlanceAsync(TexJob job, CancellationToken token = default)
+    {
+        var (tex, program) = With(job);
+        await _turn.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            Write(job);
+            var before = Notes();
+            try
+            {
+                var run = new Run(job, tex, program);
+                var quick = await QuickAsync(run, token).ConfigureAwait(false);
+                var pass = await PassAsync(run, quick is null ? PassKind.Whole : PassKind.Quick, token).ConfigureAwait(false);
+                if (quick is not null && pass.Pdf is null && !pass.HasErrors)
+                {
+                    Distrust(); // No llegó a empezar.
+                    pass = await PassAsync(run, PassKind.Whole, token).ConfigureAwait(false);
+                }
+
+                if (pass.HasErrors)
+                {
+                    Restore(before);
+                }
+
+                return new(pass.Pdf, pass.Issues, [], pass is { Kind: PassKind.Whole, HasErrors: false, Changed: false } && !Rerun().IsMatch(pass.Log) && !IsBibliographyDue(job));
+            }
+            catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
+            {
+                Restore(before);
+                throw;
+            }
+        }
+        finally
+        {
+            _turn.Release();
+        }
+    }
+
+    private static (TexDistribution Tex, string Program) With(TexJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
         var program = ProgramFor(job.Code);
         var tex = job.Tex ?? TexEngine.Current ?? throw new FileNotFoundException("No hay LaTeX en este equipo.");
         return tex.Find(program) is null
             ? throw new FileNotFoundException($"{tex.Name} no tiene {program}, que es lo que pide este documento. Elige otro en Configuración, LaTeX.")
-            : await RunAsync(job, tex, program, whole: true, token).ConfigureAwait(false);
+            : (tex, program);
     }
 
     public void Dispose()
     {
+        StopOwnReady();
         _turn.Dispose();
         try
         {
@@ -101,93 +157,216 @@ public sealed partial class TexCompiler : IDisposable
         }
     }
 
-    private async Task<TexResult> RunAsync(TexJob job, TexDistribution tex, string program, bool whole, CancellationToken token)
+    /// <summary>Lo que no cambia de una pasada a otra.</summary>
+    private sealed record Run(TexJob Job, TexDistribution Tex, string Program);
+
+    private enum PassKind
+    {
+        /// <summary>Sin PDF, para saber qué dice.</summary>
+        Draft,
+
+        /// <summary>La corriente.</summary>
+        Whole,
+
+        /// <summary>Con el preámbulo ya leído y las imágenes ya preparadas.</summary>
+        Quick,
+    }
+
+    /// <param name="Changed">Las notas que LaTeX se deja a sí mismo no son las que leyó: hace falta otra.</param>
+    private sealed record Pass(PassKind Kind, string Log, byte[]? Pdf, ImmutableArray<TexIssue> Issues, bool Changed)
+    {
+        public bool HasErrors => Issues.Any(i => i.IsError);
+    }
+
+    private async Task<TexResult> RunAsync(TexJob job, TexDistribution tex, string program, bool whole, Action<byte[]>? early, CancellationToken token)
     {
         await _turn.WaitAsync(token).ConfigureAwait(false);
         try
         {
             Write(job);
-            var added = ImmutableArray.CreateBuilder<string>();
-            var log = await PassAsync().ConfigureAwait(false);
-            var asked = new HashSet<string>(StringComparer.Ordinal);
-            string? failure = null;
-            while (added.Count < MostPackages && TexPackages.Missing(log).Where(asked.Add).ToList() is { Count: > 0 } missing)
+            var (run, before) = (new Run(job, tex, program), Notes());
+            try
             {
-                IReadOnlyList<string> names;
-                try
+                var added = ImmutableArray.CreateBuilder<string>();
+                var quick = whole && await QuickAsync(run, token).ConfigureAwait(false) is not null;
+                var settled = quick && await SettleAsync(run, token).ConfigureAwait(false);
+                var (pass, failure) = await CompleteAsync(run, whole ? PassKind.Whole : PassKind.Draft, added, token).ConfigureAwait(false);
+                Judge();
+                if (whole && pass.Pdf is not null)
                 {
-                    names = await TexPackages.AddAsync(tex, missing, n => Adding?.Invoke(n), token).ConfigureAwait(false);
-                }
-                catch (IOException exception)
-                {
-                    // Lo demás que diga LaTeX sigue valiendo.
-                    failure = SystemErrors.Tell(exception, "No se pudieron agregar los paquetes que faltan");
-                    Adding?.Invoke([]);
-                    break;
+                    var due = Rerun().IsMatch(pass.Log);
+                    for (var i = 0; i < 4 && (await BibliographyAsync(job, tex, token).ConfigureAwait(false) || pass.Changed || due); i++)
+                    {
+                        if (pass.Pdf is { } first)
+                        {
+                            early?.Invoke(first);
+                        }
+
+                        (early, due) = (null, false);
+                        quick = !pass.HasErrors && await QuickAsync(run, token, build: true).ConfigureAwait(false) is not null;
+                        settled = quick && await SettleAsync(run, token).ConfigureAwait(false);
+                        pass = await PassAsync(run, PassKind.Whole, token).ConfigureAwait(false);
+                        Judge();
+                    }
                 }
 
-                if (names.Count == 0)
+                var issues = pass.Issues;
+                if (failure is not null)
                 {
-                    failure = tex.CanManage && !TexEngine.MayChange(tex)
-                        ? $"Si es tuyo, tiene que estar en la carpeta del documento. Si es de un paquete, {tex.Name} no lo tiene: en Configuración, LaTeX, puedes permitir que TeXSync se lo agregue."
-                        : null;
-                    break;
+                    var files = TexPackages.Missing(pass.Log).Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal);
+                    issues = [.. issues.Select(i => files.Contains(i.Near) ? i with { Reason = failure } : i)];
                 }
 
-                Adding?.Invoke([]);
-                added.AddRange(names);
-                log = await PassAsync().ConfigureAwait(false);
+                if (pass.HasErrors)
+                {
+                    Restore(before); // Lo que quedó a medias estropearía la próxima vez.
+                }
+                else if (whole)
+                {
+                    await QuickAsync(run, token, build: true).ConfigureAwait(false);
+                    GetReady(run);
+                }
+
+                return new(pass.Pdf, issues, added.ToImmutable());
+
+                // Las rápidas fallaron y la corriente no, o acaban en otras notas: con este preámbulo no valen.
+                void Judge()
+                {
+                    if (quick && !pass.HasErrors && (!settled || pass.Changed))
+                    {
+                        Distrust();
+                    }
+                }
             }
-
-            var pdf = Path.Combine(_folder, Name + ".pdf");
-            if (whole && File.Exists(pdf))
+            catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
             {
-                var again = await BibliographyAsync(job, tex, token).ConfigureAwait(false) ? 2 : 0;
-                for (var i = 0; i < 4 && (again-- > 0 || Rerun().IsMatch(log)); i++)
-                {
-                    log = await PassAsync().ConfigureAwait(false);
-                }
+                Restore(before);
+                throw;
             }
-
-            var issues = TexLog.Read(log, Name);
-            if (failure is not null)
-            {
-                var files = TexPackages.Missing(log).Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal);
-                issues = [.. issues.Select(i => files.Contains(i.Near) ? i with { Reason = failure } : i)];
-            }
-
-            if (issues.Any(i => i.IsError))
-            {
-                // Lo que quedó a medias estropearía la próxima vez.
-                File.Delete(Path.Combine(_folder, Name + ".aux"));
-            }
-
-            return new(whole && File.Exists(pdf) ? await File.ReadAllBytesAsync(pdf, token).ConfigureAwait(false) : null, issues, added.ToImmutable());
         }
         finally
         {
             _turn.Release();
         }
+    }
 
-        async Task<string> PassAsync()
+    /// <summary>Una pasada con todos los paquetes que pida: los que falten se agregan y se repite.</summary>
+    /// <returns>Cómo acabó y, si alguno no se pudo agregar, por qué.</returns>
+    private async Task<(Pass Pass, string? Failure)> CompleteAsync(Run run, PassKind kind, ImmutableArray<string>.Builder added, CancellationToken token)
+    {
+        var tex = run.Tex;
+        var pass = await PassAsync(run, kind, token).ConfigureAwait(false);
+        var asked = new HashSet<string>(StringComparer.Ordinal);
+        while (added.Count < MostPackages && TexPackages.Missing(pass.Log).Where(asked.Add).ToList() is { Count: > 0 } missing)
         {
-            TexFonts.Prepare(tex);
-            File.Delete(Path.Combine(_folder, Name + ".pdf"));
-            string[] arguments = ["-interaction=nonstopmode", "-file-line-error", "-no-shell-escape", .. (IEnumerable<string>)(program == "lualatex" ? ["--nosocket"] : []), .. OptionsFor(tex, program), .. (IEnumerable<string>)(whole ? [] : program == "xelatex" ? ["-no-pdf"] : ["-draftmode"]), Name + ".tex"];
-            await TexProcess.RunAsync(tex.Find(program)!, arguments, _folder, TimeSpan.FromMinutes(whole ? 5 : 1), Paths(job, tex), token).ConfigureAwait(false);
-            var log = Path.Combine(_folder, Name + ".log");
-            return File.Exists(log) ? await File.ReadAllTextAsync(log, Encoding.UTF8, token).ConfigureAwait(false) : string.Empty;
+            IReadOnlyList<string> names;
+            try
+            {
+                names = await TexPackages.AddAsync(tex, missing, n => Adding?.Invoke(n), token).ConfigureAwait(false);
+            }
+            catch (IOException exception)
+            {
+                // Lo demás que diga LaTeX sigue valiendo.
+                Adding?.Invoke([]);
+                return (pass, SystemErrors.Tell(exception, "No se pudieron agregar los paquetes que faltan"));
+            }
+
+            if (names.Count == 0)
+            {
+                return (pass, tex.CanManage && !TexEngine.MayChange(tex)
+                    ? $"Si es tuyo, tiene que estar en la carpeta del documento. Si es de un paquete, {tex.Name} no lo tiene: en Configuración, LaTeX, puedes permitir que TeXSync se lo agregue."
+                    : null);
+            }
+
+            Adding?.Invoke([]);
+            added.AddRange(names);
+            pass = await PassAsync(run, kind, token).ConfigureAwait(false);
+        }
+
+        return (pass, null);
+    }
+
+    private async Task<Pass> PassAsync(Run run, PassKind kind, CancellationToken token)
+    {
+        var (before, limit) = (Notes(), TimeSpan.FromMinutes(kind == PassKind.Draft ? 1 : 5));
+        var pdf = Path.Combine(_folder, Name + ".pdf");
+        File.Delete(pdf);
+        if (kind == PassKind.Quick)
+        {
+            await RunQuickAsync(run, limit, token).ConfigureAwait(false);
+        }
+        else
+        {
+            StopOwnReady(); // Tiene abierto el registro.
+            TexFonts.Prepare(run.Tex);
+            string[] arguments = [.. Safe, .. (IEnumerable<string>)(run.Program == "lualatex" ? ["--nosocket"] : []), .. OptionsFor(run.Tex, run.Program), .. (IEnumerable<string>)(kind == PassKind.Whole ? [] : run.Program == "xelatex" ? ["-no-pdf"] : ["-draftmode"]), Name + ".tex"];
+            await TexProcess.RunAsync(run.Tex.Find(run.Program)!, arguments, _folder, limit, Paths(run.Job, run.Tex), token).ConfigureAwait(false);
+        }
+
+        var file = Path.Combine(_folder, Name + ".log");
+        var log = File.Exists(file) ? await File.ReadAllTextAsync(file, Encoding.UTF8, token).ConfigureAwait(false) : string.Empty;
+        return new(kind, log, kind != PassKind.Draft && File.Exists(pdf) ? await File.ReadAllBytesAsync(pdf, token).ConfigureAwait(false) : null, TexLog.Read(log, Name), Differ(before, Notes()));
+    }
+
+    /// <summary>LaTeX no puede preguntar ni ejecutar otros programas.</summary>
+    private static readonly string[] Safe = ["-interaction=nonstopmode", "-file-line-error", "-no-shell-escape"];
+
+    // ---- Las notas de LaTeX ----
+
+    /// <summary>
+    /// Lo que LaTeX escribe para la pasada siguiente: referencias, índices, marcadores. Con las mismas notas y el mismo código sale
+    /// el mismo PDF; es la señal de que ya no hace falta otra.
+    /// </summary>
+    private Dictionary<string, byte[]> Notes() => Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories)
+        .Where(f => Path.GetExtension(f) is var kind && (kind == ".aux" || (Path.GetFileName(f).StartsWith(Name + ".", StringComparison.Ordinal) && kind is not (".tex" or ".pdf" or ".log" or ".fmt" or ".fls" or ".bcf" or ".blg" or ".xml"))))
+        .ToDictionary(f => f, File.ReadAllBytes);
+
+    /// <summary>Unas notas nuevas que no dicen nada no cuentan: un documento sin referencias sale en una pasada.</summary>
+    private static bool Differ(Dictionary<string, byte[]> before, Dictionary<string, byte[]> after) =>
+        after.Any(n => before.TryGetValue(n.Key, out var old) ? !old.AsSpan().SequenceEqual(n.Value) : !Nothing().IsMatch(Encoding.UTF8.GetString(n.Value)))
+        || before.Keys.Any(k => !after.ContainsKey(k));
+
+    private void Restore(Dictionary<string, byte[]> notes)
+    {
+        foreach (var file in Notes().Keys.Where(f => !notes.ContainsKey(f)))
+        {
+            File.Delete(file);
+        }
+
+        foreach (var (file, bytes) in notes)
+        {
+            File.WriteAllBytes(file, bytes);
         }
     }
 
-    /// <summary>La bibliografía con BibTeX o Biber, si el documento la pide.</summary>
+    // ---- La bibliografía ----
+
+    /// <summary>De qué citas y qué archivos salió la última.</summary>
+    private string? _cited;
+
+    /// <summary>Lo que decide cómo queda la bibliografía: qué se cita y las fechas de los archivos de donde sale; <c>null</c> si no la hay.</summary>
+    private (string Program, string Key)? Cited(TexJob job)
+    {
+        var control = Path.Combine(_folder, Name + ".bcf");
+        var (program, asked) = File.Exists(control) ? ("biber", File.ReadAllText(control))
+            : ("bibtex", string.Join('\n', Notes().Where(n => n.Key.EndsWith(".aux", StringComparison.Ordinal)).OrderBy(n => n.Key, StringComparer.Ordinal).SelectMany(n => Asked().Matches(Encoding.UTF8.GetString(n.Value)).Select(m => m.Value))));
+        if (program == "bibtex" && !asked.Contains(@"\bibdata", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var names = Sources().Matches(asked).SelectMany(m => m.Groups["name"].Value.Split(',')).SelectMany(n => new[] { n.Trim(), n.Trim() + ".bib", n.Trim() + ".bst" });
+        var files = names.SelectMany(n => new[] { _folder, job.Directory }.OfType<string>().Select(f => Path.Combine(f, n))).Where(File.Exists).Select(f => $"{f} {File.GetLastWriteTimeUtc(f).Ticks}");
+        return (program, string.Join('\n', files.Prepend(asked)));
+    }
+
+    private bool IsBibliographyDue(TexJob job) => Cited(job) is { } cited && (cited.Key != _cited || !File.Exists(Path.Combine(_folder, Name + ".bbl")));
+
+    /// <summary>La bibliografía con BibTeX o Biber, si el documento la pide y no es la misma de la última vez.</summary>
+    /// <returns>Si cambió: entonces hay que volver a pasar el documento.</returns>
     private async Task<bool> BibliographyAsync(TexJob job, TexDistribution tex, CancellationToken token)
     {
-        var aux = Path.Combine(_folder, Name + ".aux");
-        var program = File.Exists(Path.Combine(_folder, Name + ".bcf")) ? "biber"
-            : File.Exists(aux) && (await File.ReadAllTextAsync(aux, token).ConfigureAwait(false)).Contains(@"\bibdata", StringComparison.Ordinal) ? "bibtex"
-            : null;
-        if (program is null)
+        if (Cited(job) is not var (program, key) || !IsBibliographyDue(job))
         {
             return false;
         }
@@ -204,6 +383,8 @@ public sealed partial class TexCompiler : IDisposable
             return false;
         }
 
+        var list = Path.Combine(_folder, Name + ".bbl");
+        var before = File.Exists(list) ? await File.ReadAllBytesAsync(list, token).ConfigureAwait(false) : null;
         var (_, output) = await TexProcess.RunAsync(path, [Name], _folder, TimeSpan.FromMinutes(2), Paths(job, tex), token).ConfigureAwait(false);
         if (await TexPackages.AddAsync(tex, TexPackages.Missing(output), n => Adding?.Invoke(n), token).ConfigureAwait(false) is { Count: > 0 })
         {
@@ -211,7 +392,9 @@ public sealed partial class TexCompiler : IDisposable
             await TexProcess.RunAsync(path, [Name], _folder, TimeSpan.FromMinutes(2), Paths(job, tex), token).ConfigureAwait(false);
         }
 
-        return true;
+        _cited = key;
+        var after = File.Exists(list) ? await File.ReadAllBytesAsync(list, token).ConfigureAwait(false) : null;
+        return after is not null && (before is null || !before.AsSpan().SequenceEqual(after));
     }
 
     private void Write(TexJob job)
@@ -223,8 +406,14 @@ public sealed partial class TexCompiler : IDisposable
             var target = Path.GetFullPath(Path.Combine(_folder, path));
             if (target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             {
+                if (_written.TryGetValue(target, out var last) && last.Equals(bytes))
+                {
+                    continue; // El mismo de la vez anterior.
+                }
+
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.WriteAllBytes(target, bytes.Span);
+                _written[target] = bytes;
             }
         }
 
@@ -242,7 +431,8 @@ public sealed partial class TexCompiler : IDisposable
     }
 
     /// <summary>Dónde busca LaTeX: su carpeta temporal, la del documento y, con el separador del final, sus paquetes.</summary>
-    private static Dictionary<string, string> Paths(TexJob job, TexDistribution tex)
+    /// <param name="first">Una carpeta donde mirar antes que en ninguna.</param>
+    private static Dictionary<string, string> Paths(TexJob job, TexDistribution tex, string? first = null)
     {
         var environment = new Dictionary<string, string> { ["max_print_line"] = "10000" }; // Que no parta las líneas del registro.
         if (job.Directory is { } directory)
@@ -252,6 +442,11 @@ public sealed partial class TexCompiler : IDisposable
             {
                 environment[name] = places;
             }
+        }
+
+        if (first is not null)
+        {
+            environment["TEXINPUTS"] = first + Path.PathSeparator + (environment.GetValueOrDefault("TEXINPUTS") ?? $".{Path.PathSeparator}");
         }
 
         if (TexFonts.ForLua(tex) is { } fonts)
@@ -273,6 +468,16 @@ public sealed partial class TexCompiler : IDisposable
 
     [GeneratedRegex(@"Rerun to get|Rerun LaTeX|Label\(s\) may have changed|No file \S+\.(?:toc|lof|lot|out)|Please rerun")]
     private static partial Regex Rerun();
+
+    /// <summary>Unas notas sin nada que leer.</summary>
+    [GeneratedRegex(@"\A(?:\s*(?:\\relax\b|\\providecommand[^\n]*|\\gdef\s*\\@abspage@last\{\d+\}|\\@nameuse[^\n]*))*\s*\z")]
+    private static partial Regex Nothing();
+
+    [GeneratedRegex(@"\\(?:citation|bibdata|bibstyle)\{[^}]*\}")]
+    private static partial Regex Asked();
+
+    [GeneratedRegex(@"\\bib(?:data|style)\{(?<name>[^}]*)\}|<bcf:datasource[^>]*>(?<name>[^<]*)<")]
+    private static partial Regex Sources();
 
     [GeneratedRegex(@"\\include\s*\{(?<file>[^}]*)\}")]
     private static partial Regex Included();

@@ -225,7 +225,7 @@ public sealed partial class MainWindow
 
                 if (FileEntry.KindOf(item.Name, latex) is { } kind && !string.Equals(item.FullName, main, StringComparison.OrdinalIgnoreCase) && (deep || kind is FileKind.Document or FileKind.Image))
                 {
-                    entries.Add(new FileEntry(kind, item.Name, Path.GetRelativePath(home, item.FullName).Replace('\\', '/'), item.FullName, item.Length, depth, () => File.ReadAllBytes(item.FullName)));
+                    entries.Add(new FileEntry(kind, item.Name, Path.GetRelativePath(home, item.FullName).Replace('\\', '/'), item.FullName, item.Length, depth, () => File.ReadAllBytes(item.FullName)) { Written = item.LastWriteTimeUtc });
                 }
             }
         }
@@ -283,6 +283,7 @@ public sealed partial class MainWindow
         if (IsLatex)
         {
             _codePending = true;
+            AgeTexPdf();
             ReadCode();
         }
     }
@@ -293,6 +294,10 @@ public sealed partial class MainWindow
         {
             case FileKind.Main:
                 CloseSideFile();
+                break;
+            case FileKind.Image when entry.IsPdf && entry.Path is { } path:
+                CloseSideFile();
+                ChooseSide(path); // Un PDF es para leerlo entero, no para ver su primera hoja como una imagen.
                 break;
             case FileKind.Document when entry.Path is { } path:
                 _ = OpenFileAsync(path);

@@ -183,6 +183,7 @@ public static class TexEngine
     /// </summary>
     private static void StopPrograms()
     {
+        TexCompiler.StopReady();
         foreach (var process in Process.GetProcesses())
         {
             using (process)
