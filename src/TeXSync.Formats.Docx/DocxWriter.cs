@@ -53,7 +53,7 @@ internal sealed partial class DocxWriter
         if (document.Source is not DocxSource source)
         {
             // De otro formato: su contenido pasa a un documento nuevo de Word, con el aspecto de sus estilos.
-            document = DocxReader.Import(BlankPackage.Create(document.Page ?? PageSetup.Default, document.Styles.DefaultParagraph.Language ?? "es-ES", document.Styles)).Receive(DisplayEquations.Apart(document));
+            document = DocxReader.Import(BlankPackage.Create(document.Page ?? PageSetup.Default, document.Styles.DefaultParagraph.Language ?? "es-ES", document.Styles)).Receive(ChaptersBelow(DisplayEquations.Apart(document)));
             source = (DocxSource)document.Source!;
         }
 
@@ -430,6 +430,17 @@ internal sealed partial class DocxWriter
                 throw new NotSupportedException($"Tipo de bloque desconocido: {block.GetType().Name}.");
         }
     }
+
+    /// <summary>
+    /// «Capítulo 1» va solo en su renglón: su tabulación llega al margen y el título baja. Word no cambia de renglón entre el
+    /// número y el texto, y dejaría arriba la primera letra; con un espacio delante, que al final del renglón no ocupa sitio, baja entero.
+    /// </summary>
+    private static Document ChaptersBelow(Document document) => document with
+    {
+        Blocks = [.. document.Blocks.Select(b => b is Paragraph { List: { } item, Inlines.Length: > 0 } title
+            && document.Styles.Lists.GetValueOrDefault(item.List)?.Level(item.Level) is { Word: not null, Suffix: ListSuffix.Tab }
+            ? title with { Inlines = title.Inlines.Insert(0, new TextRun(" ")) } : b)],
+    };
 
     private void WriteParagraph(Paragraph paragraph)
     {
