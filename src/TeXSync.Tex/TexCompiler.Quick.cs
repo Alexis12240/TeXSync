@@ -74,20 +74,20 @@ public sealed partial class TexCompiler
         var folder = Path.Combine(_folder, FormatFolder);
         if (Directory.Exists(folder))
         {
-            Directory.Delete(folder, recursive: true);
+            TexFiles.Insist(() => Directory.Delete(folder, recursive: true));
         }
 
         Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, "preambulo.tex"), run.Job.Code[..BodyOf(run.Job.Code)] + "\n\\csname dump\\endcsname\n", new UTF8Encoding(false), token).ConfigureAwait(false);
+        TexFiles.Write(Path.Combine(folder, "preambulo.tex"), run.Job.Code[..BodyOf(run.Job.Code)] + "\n\\csname dump\\endcsname\n");
         await TexProcess.RunAsync(run.Tex.Find(run.Program)!, ["-ini", .. Safe, "-recorder", "-jobname=" + Name, "-output-directory=" + FormatFolder, "&pdflatex", FormatFolder + "/preambulo.tex"], _folder, TimeSpan.FromMinutes(2), Paths(run.Job, run.Tex), token).ConfigureAwait(false);
         var (log, list) = (Path.Combine(folder, Name + ".log"), Path.Combine(folder, Name + ".fls"));
-        if (!File.Exists(Path.Combine(folder, Name + ".fmt")) || !File.Exists(list) || TexLog.Read(await File.ReadAllTextAsync(log, token).ConfigureAwait(false), Name).Any(i => i.IsError))
+        if (!File.Exists(Path.Combine(folder, Name + ".fmt")) || !File.Exists(list) || TexLog.Read(TexFiles.ReadText(log), Name).Any(i => i.IsError))
         {
             _distrusted.Add(key);
             return null;
         }
 
-        var read = (await File.ReadAllLinesAsync(list, token).ConfigureAwait(false)).Where(l => l.StartsWith("INPUT ", StringComparison.Ordinal)).Select(l => Path.GetFullPath(Path.Combine(_folder, l[6..]))).Distinct();
+        var read = TexFiles.ReadText(list).Split('\n', StringSplitOptions.TrimEntries).Where(l => l.StartsWith("INPUT ", StringComparison.Ordinal)).Select(l => Path.GetFullPath(Path.Combine(_folder, l[6..]))).Distinct();
         _quick = new(key, [.. read.Where(f => !f.StartsWith(folder, StringComparison.Ordinal)).Select(f => (f, File.GetLastWriteTimeUtc(f)))]);
         await PreparePicturesAsync(run, token).ConfigureAwait(false);
         return _quick;
@@ -137,7 +137,7 @@ public sealed partial class TexCompiler
         var line = code.LastIndexOf('\n', Math.Max(at - 1, 0)) + 1;
         var folder = Path.Combine(_folder, BodyFolder);
         Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, Name + ".tex"), string.Concat(Enumerable.Repeat("%\n", code.AsSpan(0, at).Count('\n'))) + new string(' ', at - line) + code[at..], new UTF8Encoding(false), token).ConfigureAwait(false);
+        TexFiles.Write(Path.Combine(folder, Name + ".tex"), string.Concat(Enumerable.Repeat("%\n", code.AsSpan(0, at).Count('\n'))) + new string(' ', at - line) + code[at..]);
 
         using var process = TakeReady(run) ?? StartReady(run);
         try
@@ -151,7 +151,6 @@ public sealed partial class TexCompiler
         }
 
         await TexProcess.FinishAsync(process, limit, token).ConfigureAwait(false);
-        GetReady(run);
     }
 
     // ---- Uno que espera ----
@@ -255,7 +254,7 @@ public sealed partial class TexCompiler
         }
 
         var folder = Path.Combine(_folder, PictureFolder);
-        foreach (var name in Used().Matches(await File.ReadAllTextAsync(log, token).ConfigureAwait(false)).Select(m => m.Groups["name"].Value.Trim('"')).Distinct())
+        foreach (var name in Used().Matches(TexFiles.ReadText(log)).Select(m => m.Groups["name"].Value.Trim('"')).Distinct())
         {
             var target = Path.GetFullPath(Path.Combine(folder, name));
             if (_pictures.ContainsKey(name) || !target.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal)
@@ -270,19 +269,19 @@ public sealed partial class TexCompiler
             {
                 // Con nombres suyos: el de la imagen puede llevar cualquier signo.
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(source, Path.Combine(folder, "entra.png"), overwrite: true);
-                await File.WriteAllTextAsync(Path.Combine(folder, "copia.tex"), """
+                TexFiles.Write(Path.Combine(folder, "entra.png"), TexFiles.Read(source));
+                TexFiles.Write(Path.Combine(folder, "copia.tex"), """
                     \pdfminorversion4 \pdfobjcompresslevel0
                     \pdfximage{entra.png}\setbox0\hbox{\pdfrefximage\pdflastximage}
                     \pdfhorigin0pt \pdfvorigin0pt \pdfpagewidth\wd0 \pdfpageheight\ht0
                     \shipout\box0 \end
-                    """, token).ConfigureAwait(false);
+                    """);
                 var made = Path.Combine(folder, "copia.pdf");
                 await TexProcess.RunAsync(program, [.. Safe, "copia.tex"], folder, TimeSpan.FromMinutes(1), null, token).ConfigureAwait(false);
                 slow = File.Exists(made);
                 if (slow)
                 {
-                    File.Move(made, target, overwrite: true);
+                    TexFiles.Insist(() => File.Move(made, target, overwrite: true));
                 }
             }
 
@@ -300,7 +299,7 @@ public sealed partial class TexCompiler
             {
                 if (picture.Copied)
                 {
-                    File.Delete(Path.Combine(_folder, PictureFolder, name));
+                    TexFiles.Delete(Path.Combine(_folder, PictureFolder, name));
                 }
 
                 _pictures.Remove(name);
@@ -312,7 +311,7 @@ public sealed partial class TexCompiler
     private static bool IsSlow(string file)
     {
         Span<byte> head = stackalloc byte[29];
-        using var stream = File.OpenRead(file);
+        using var stream = TexFiles.Open(file);
         if (stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length || BinaryPrimitives.ReadUInt64BigEndian(head) != 0x89504E470D0A1A0A)
         {
             return false;

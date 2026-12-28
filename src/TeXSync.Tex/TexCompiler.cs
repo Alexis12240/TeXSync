@@ -75,7 +75,7 @@ public sealed partial class TexCompiler : IDisposable
     {
         ArgumentNullException.ThrowIfNull(job);
         var program = ProgramFor(job.Code);
-        return program == "lualatex" || (job.Tex ?? TexEngine.Current) is not { } tex || tex.Find(program) is null ? null : await RunAsync(job, tex, program, whole: false, early: null, token).ConfigureAwait(false);
+        return program == "lualatex" || (job.Tex ?? TexEngine.Current) is not { } tex || tex.Find(program) is null ? null : await Task.Run(() => RunAsync(job, tex, program, whole: false, early: null, token), token).ConfigureAwait(false);
     }
 
     /// <summary>El PDF definitivo, con sus referencias y su bibliografía.</summary>
@@ -84,7 +84,7 @@ public sealed partial class TexCompiler : IDisposable
     public Task<TexResult> CompileAsync(TexJob job, Action<byte[]>? early = null, CancellationToken token = default)
     {
         var (tex, program) = With(job);
-        return RunAsync(job, tex, program, whole: true, early, token);
+        return Task.Run(() => RunAsync(job, tex, program, whole: true, early, token), token);
     }
 
     /// <summary>
@@ -92,9 +92,14 @@ public sealed partial class TexCompiler : IDisposable
     /// de eso se ocupa <see cref="CompileAsync"/> al parar.
     /// </summary>
     /// <exception cref="FileNotFoundException">No hay LaTeX en el equipo, o no tiene el programa que hace falta.</exception>
-    public async Task<TexResult> GlanceAsync(TexJob job, CancellationToken token = default)
+    public Task<TexResult> GlanceAsync(TexJob job, CancellationToken token = default)
     {
         var (tex, program) = With(job);
+        return Task.Run(() => GlanceAsync(job, tex, program, token), token);
+    }
+
+    private async Task<TexResult> GlanceAsync(TexJob job, TexDistribution tex, string program, CancellationToken token)
+    {
         await _turn.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -290,7 +295,7 @@ public sealed partial class TexCompiler : IDisposable
     {
         var (before, limit) = (Notes(), TimeSpan.FromMinutes(kind == PassKind.Draft ? 1 : 5));
         var pdf = Path.Combine(_folder, Name + ".pdf");
-        File.Delete(pdf);
+        TexFiles.Delete(pdf);
         if (kind == PassKind.Quick)
         {
             await RunQuickAsync(run, limit, token).ConfigureAwait(false);
@@ -304,8 +309,14 @@ public sealed partial class TexCompiler : IDisposable
         }
 
         var file = Path.Combine(_folder, Name + ".log");
-        var log = File.Exists(file) ? await File.ReadAllTextAsync(file, Encoding.UTF8, token).ConfigureAwait(false) : string.Empty;
-        return new(kind, log, kind != PassKind.Draft && File.Exists(pdf) ? await File.ReadAllBytesAsync(pdf, token).ConfigureAwait(false) : null, TexLog.Read(log, Name), Differ(before, Notes()));
+        var log = File.Exists(file) ? TexFiles.ReadText(file) : string.Empty;
+        var pass = new Pass(kind, log, kind != PassKind.Draft && File.Exists(pdf) ? TexFiles.Read(pdf) : null, TexLog.Read(log, Name), Differ(before, Notes()));
+        if (kind == PassKind.Quick)
+        {
+            GetReady(run); // Ya leído todo: al abrirse, el que espera vacía el registro y se lo queda.
+        }
+
+        return pass;
     }
 
     /// <summary>LaTeX no puede preguntar ni ejecutar otros programas.</summary>
@@ -319,7 +330,7 @@ public sealed partial class TexCompiler : IDisposable
     /// </summary>
     private Dictionary<string, byte[]> Notes() => Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories)
         .Where(f => Path.GetExtension(f) is var kind && (kind == ".aux" || (Path.GetFileName(f).StartsWith(Name + ".", StringComparison.Ordinal) && kind is not (".tex" or ".pdf" or ".log" or ".fmt" or ".fls" or ".bcf" or ".blg" or ".xml"))))
-        .ToDictionary(f => f, File.ReadAllBytes);
+        .ToDictionary(f => f, TexFiles.Read);
 
     /// <summary>Unas notas nuevas que no dicen nada no cuentan: un documento sin referencias sale en una pasada.</summary>
     private static bool Differ(Dictionary<string, byte[]> before, Dictionary<string, byte[]> after) =>
@@ -330,12 +341,12 @@ public sealed partial class TexCompiler : IDisposable
     {
         foreach (var file in Notes().Keys.Where(f => !notes.ContainsKey(f)))
         {
-            File.Delete(file);
+            TexFiles.Delete(file);
         }
 
         foreach (var (file, bytes) in notes)
         {
-            File.WriteAllBytes(file, bytes);
+            TexFiles.Write(file, bytes);
         }
     }
 
@@ -348,7 +359,7 @@ public sealed partial class TexCompiler : IDisposable
     private (string Program, string Key)? Cited(TexJob job)
     {
         var control = Path.Combine(_folder, Name + ".bcf");
-        var (program, asked) = File.Exists(control) ? ("biber", File.ReadAllText(control))
+        var (program, asked) = File.Exists(control) ? ("biber", TexFiles.ReadText(control))
             : ("bibtex", string.Join('\n', Notes().Where(n => n.Key.EndsWith(".aux", StringComparison.Ordinal)).OrderBy(n => n.Key, StringComparer.Ordinal).SelectMany(n => Asked().Matches(Encoding.UTF8.GetString(n.Value)).Select(m => m.Value))));
         if (program == "bibtex" && !asked.Contains(@"\bibdata", StringComparison.Ordinal))
         {
@@ -384,7 +395,7 @@ public sealed partial class TexCompiler : IDisposable
         }
 
         var list = Path.Combine(_folder, Name + ".bbl");
-        var before = File.Exists(list) ? await File.ReadAllBytesAsync(list, token).ConfigureAwait(false) : null;
+        var before = File.Exists(list) ? TexFiles.Read(list) : null;
         var (_, output) = await TexProcess.RunAsync(path, [Name], _folder, TimeSpan.FromMinutes(2), Paths(job, tex), token).ConfigureAwait(false);
         if (await TexPackages.AddAsync(tex, TexPackages.Missing(output), n => Adding?.Invoke(n), token).ConfigureAwait(false) is { Count: > 0 })
         {
@@ -393,7 +404,7 @@ public sealed partial class TexCompiler : IDisposable
         }
 
         _cited = key;
-        var after = File.Exists(list) ? await File.ReadAllBytesAsync(list, token).ConfigureAwait(false) : null;
+        var after = File.Exists(list) ? TexFiles.Read(list) : null;
         return after is not null && (before is null || !before.AsSpan().SequenceEqual(after));
     }
 
@@ -412,7 +423,7 @@ public sealed partial class TexCompiler : IDisposable
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllBytes(target, bytes.Span);
+                TexFiles.Write(target, bytes.Span);
                 _written[target] = bytes;
             }
         }
@@ -427,7 +438,7 @@ public sealed partial class TexCompiler : IDisposable
             }
         }
 
-        File.WriteAllText(Path.Combine(_folder, Name + ".tex"), job.Code, new UTF8Encoding(false));
+        TexFiles.Write(Path.Combine(_folder, Name + ".tex"), job.Code);
     }
 
     /// <summary>Dónde busca LaTeX: su carpeta temporal, la del documento y, con el separador del final, sus paquetes.</summary>

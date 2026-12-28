@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Avalonia;
@@ -52,6 +53,33 @@ public sealed partial class LivePdfTests
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>Un antivirus abre lo recién escrito y no lo comparte: se espera a que acabe.</summary>
+    [Fact]
+    public async Task A_file_another_program_holds_for_a_moment_is_waited_for()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "algo");
+            foreach (var act in new Action[] { () => Assert.Equal("algo", TexFiles.ReadText(file)), () => TexFiles.Write(file, "otro") })
+            {
+                var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                var done = Task.Run(act, TestContext.Current.CancellationToken);
+                await Task.Delay(300, TestContext.Current.CancellationToken);
+                Assert.False(done.IsCompleted);
+                held.Dispose();
+                await done;
+            }
+
+            Assert.Equal("otro", File.ReadAllText(file));
+            Assert.Throws<FileNotFoundException>(() => TexFiles.Read(file + "-nada"));
+        }
+        finally
+        {
+            File.Delete(file);
         }
     }
 
@@ -121,13 +149,13 @@ public sealed partial class LivePdfTests
     });
 
     /// <summary>Dos clics sobre un PDF del panel Archivos lo abren entero al lado, en su pestaña, pase lo que pase entre uno y otro.</summary>
-    /// <param name="others">Con muchos, la fila queda abajo y el primer clic la tapa con su ficha.</param>
+    /// <param name="others">Con muchos, la fila queda abajo del todo, a medio ver, y el primer clic la tapa con su ficha.</param>
     /// <param name="changes">La carpeta cambia mientras se pulsa: la lista se rehace y el botón se suelta sobre otra fila.</param>
     [Theory]
-    [InlineData(12, false)]
+    [InlineData(30, false)]
     [InlineData(0, false)]
     [InlineData(0, true)]
-    [InlineData(12, true)]
+    [InlineData(30, true)]
     public void A_pdf_of_the_folder_opens_beside_with_two_clicks(int others, bool changes) => Headless.Run(() =>
     {
         var folder = Directory.CreateTempSubdirectory("texsync-").FullName;
@@ -147,10 +175,20 @@ public sealed partial class LivePdfTests
             window.Show();
             window = window.OpenFile(path)!;
             Button? Row() => window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b)?.StartsWith("main.pdf", StringComparison.Ordinal) == true && b.IsEffectivelyVisible);
-            Until(() => Row() is not null);
-            var name = Row()!.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "main.pdf");
             var at = default(Point);
-            Until(() => window.InputHitTest(at = name.TranslatePoint(new Point(0.5, name.Bounds.Height / 2), window) ?? default) is Visual hit && Row()!.IsVisualAncestorOf(hit)); // Ya dibujada: nadie pulsa lo que no ve.
+            ScrollViewer List() => window.FilesBar.GetVisualDescendants().OfType<ScrollViewer>().First();
+            string State() => $"fila {Row()?.Bounds.Height} px en {Row()?.TranslatePoint(default, List())}, a la vista {List().Viewport} de {List().Extent} desde {List().Offset}, pulsado {at}, al lado {window.SideHost.Child?.GetType().Name}, vista {window.Views.Mode}, estado «{window.Status.Text}»";
+            Until(() => List().Extent.Height > 0, State);
+            for (var (half, tries) = (others == 0, 0); !half && tries < 20; tries++)
+            {
+                // Las filas se crean al llegar a ellas. La mitad de la fila, con las medidas de esta máquina: no depende de sus letras.
+                List().Offset = new(0, Row() is { } row ? List().Offset.Y + row.TranslatePoint(new Point(0, row.Bounds.Height / 2), List())!.Value.Y - List().Viewport.Height : List().Extent.Height);
+                half = Row() is not null;
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            // Lo que se ve de la fila, y ya dibujado: nadie pulsa lo que no ve.
+            Until(() => Row() is { } row && window.InputHitTest(at = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 4), window) ?? default) is Visual hit && row.IsVisualAncestorOf(hit), State);
             Headless.Click(window, at, 1000, () =>
             {
                 if (changes)
@@ -161,7 +199,7 @@ public sealed partial class LivePdfTests
                 }
             });
             Headless.Click(window, at, 1300);
-            Until(() => window.SideHost.Child is PdfView { ReadOnly: true, PageCount: 3 } && window.Views.Mode == ViewMode.Split);
+            Until(() => window.SideHost.Child is PdfView { ReadOnly: true, PageCount: 3 } && window.Views.Mode == ViewMode.Split, State);
             window.Close();
         }
         finally
@@ -211,7 +249,9 @@ public sealed partial class LivePdfTests
     }
 
     /// <summary>Con el bucle de mensajes de verdad: aquí mandan los relojes de la ventana, y <c>RunJobs</c> no siempre los atiende.</summary>
-    private static void Until(Func<bool> done)
+    /// <param name="state">Cómo está todo, para saber por qué no llegó.</param>
+    /// <param name="step">Lo que se esperaba, tal como está escrito.</param>
+    private static void Until(Func<bool> done, Func<string>? state = null, [CallerArgumentExpression(nameof(done))] string step = "")
     {
         for (var watch = Stopwatch.StartNew(); !done() && watch.Elapsed < TimeSpan.FromSeconds(20);)
         {
@@ -220,7 +260,7 @@ public sealed partial class LivePdfTests
             Dispatcher.UIThread.PushFrame(frame);
         }
 
-        Assert.True(done());
+        Assert.True(done(), $"No llegó a cumplirse: {step}. {state?.Invoke()}");
     }
 
     private static void Skip()
