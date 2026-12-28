@@ -914,12 +914,28 @@ internal sealed partial class LatexReader
             return null;
         }
 
+        double Value(string group) => double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+        var anchored = match.Groups["anchor"].Success;
+        Image Place(Image image) => image with
+        {
+            Floating = new FloatingPlacement(AnchorFrame.Page, Length.FromPoints(Value("x")), PositionAlignment.None,
+                anchored ? AnchorFrame.Paragraph : AnchorFrame.Page, Length.FromPoints((anchored ? LatexWriter.AnchorAscent : 0) - Value("y")), PositionAlignment.None,
+                match.Groups["kind"].Value == "DelanteDelTexto" ? TextWrap.InFrontOfText : TextWrap.BehindText),
+        };
+
         var (picture, close) = (match.Groups["picture"], match.Index + match.Length);
         if (!picture.Success)
         {
-            var (_, stop) = EnvironmentEnd("tikzpicture", close, end);
-            stop = match.Groups["kind"].Success ? LatexLexer.CloseBrace(_s, _s.IndexOf('{', at), end) + 1 : stop;
-            return stop > at ? (new PreservedInline("tikzpicture", string.Empty), stop) : null;
+            var (_, shut) = EnvironmentEnd("tikzpicture", close, end);
+            var stop = match.Groups["kind"].Success ? LatexLexer.CloseBrace(_s, _s.IndexOf('{', at), end) + 1 : shut;
+            if (stop <= at || shut <= close)
+            {
+                return stop > at ? (new PreservedInline("tikzpicture", string.Empty), stop) : null;
+            }
+
+            // Una forma o un cuadro de texto: lo dibuja LaTeX suelto, con la misma escala, y se pone en su sitio de la página.
+            var drawn = DrawingImage(at, stop, isBlock: false, isCertain: true, "\\begin{tikzpicture}[x=1bp,y=-1bp]\n" + _s[close..shut]);
+            return drawn is { } shape ? (Place(shape.Image), stop) : null;
         }
 
         if (match.Groups["kind"].Success != match.Groups["close"].Success)
@@ -929,16 +945,9 @@ internal sealed partial class LatexReader
 
         var next = picture.Index;
         var name = LatexLexer.Command(_s, next, close, out next);
-        double Value(string group) => double.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
-        var anchored = match.Groups["anchor"].Success;
         return Command(name, picture.Index, ref next, close) switch
         {
-            Image image => (image with
-            {
-                Floating = new FloatingPlacement(AnchorFrame.Page, Length.FromPoints(Value("x")), PositionAlignment.None,
-                    anchored ? AnchorFrame.Paragraph : AnchorFrame.Page, Length.FromPoints((anchored ? LatexWriter.AnchorAscent : 0) - Value("y")), PositionAlignment.None,
-                    match.Groups["kind"].Value == "DelanteDelTexto" ? TextWrap.InFrontOfText : TextWrap.BehindText),
-            }, close),
+            Image image => (Place(image), close),
             var other => (other, close),
         };
     }
