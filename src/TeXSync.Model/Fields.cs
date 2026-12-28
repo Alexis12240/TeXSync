@@ -45,8 +45,9 @@ public static partial class Fields
         {
             if (document.Blocks[b].Field is { } field && FieldCode.Parse(field) is { IsList: true } code)
             {
-                var end = b;
-                while (end < document.Blocks.Length && document.Blocks[end].Field == field)
+                // Dos índices iguales seguidos son dos: cada uno empieza en su título.
+                var end = b + 1;
+                while (end < document.Blocks.Length && document.Blocks[end].Field == field && !(document.Blocks[end] is Paragraph next && IsContentsHeading(document.Styles, next)))
                 {
                     end++;
                 }

@@ -184,7 +184,11 @@ public sealed partial class MainWindow : Window
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.F12), Command = new Command(() => _ = SaveAsAsync()) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.P, KeyModifiers.Control), Command = new Command(Print) });
         SyncRibbon();
+        IsBuilt = true;
     }
+
+    /// <summary>Ya tiene la cinta y lo demás; antes, solo la animación de abrir.</summary>
+    internal bool IsBuilt { get; private set; }
 
     private static string Points(double size) => size.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
 
@@ -526,10 +530,7 @@ public sealed partial class MainWindow : Window
         window.Status.Text = SavedText(window._name, warnings);
     }
 
-    private void CountWords() => _words = Pages.Document?.Blocks.Sum(b =>
-        Words(b.PlainText) + (b is Paragraph paragraph && Pages.HasSlides ? paragraph.Inlines.Select(Slides.AsShape).OfType<Shape>().SelectMany(s => s.Leaves()).SelectMany(s => s.Blocks).Sum(t => Words(t.PlainText)) : 0)) ?? 0;
-
-    private static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+    private void CountWords() => _words = Pages.Document?.Words(shapes: Pages.HasSlides) ?? 0;
 
     private void MarkSaved(Document document, ImmutableArray<string> warnings)
     {

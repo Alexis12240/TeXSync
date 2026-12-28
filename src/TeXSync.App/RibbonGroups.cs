@@ -165,7 +165,9 @@ internal sealed class RibbonGroups : Panel
         var place = _groups.Children.IndexOf(group);
         var texts = group.GetLogicalDescendants().OfType<TextBlock>().ToList();
         var name = texts.FirstOrDefault(t => t.Classes.Contains("groupName"))?.Text;
-        var icon = texts.FirstOrDefault(t => t.Classes.Contains("bigIcon") || (t.Classes.Contains("icon") && t.FindLogicalAncestorOfType<Button>()?.Classes.Contains("launcher") != true))?.Text;
+
+        // El suyo, que va en su Tag, o el de su primer botón.
+        var icon = group.Tag as string ?? texts.FirstOrDefault(t => t.Classes.Contains("bigIcon") || (t.Classes.Contains("icon") && t.FindLogicalAncestorOfType<Button>()?.Classes.Contains("launcher") != true))?.Text;
         _groups.Children.RemoveAt(place);
         group.Classes.Set("flat", false);
         var flyout = new Flyout { Content = new Border { Height = 100, Child = group }, Placement = PlacementMode.Bottom };

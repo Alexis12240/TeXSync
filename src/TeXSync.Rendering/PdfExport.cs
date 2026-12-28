@@ -57,7 +57,7 @@ public static class PdfExport
             foreach (var (sheet, index) in sheets.Select((sheet, index) => (sheet, index)))
             {
                 headings.AddRange(Headings(sheet, index));
-                var canvas = pdf.BeginPage((float)sheet.Size.Width * PointsPerUnit, (float)sheet.Size.Height * PointsPerUnit);
+                var canvas = pdf.BeginPage(Math.Max((float)sheet.Size.Width * PointsPerUnit, 1), Math.Max((float)sheet.Size.Height * PointsPerUnit, 1)); // Skia no da lienzo a una hoja sin tamaño.
                 var visual = new SheetVisual(sheet);
                 visual.Measure(sheet.Size);
                 visual.Arrange(new Rect(sheet.Size));

@@ -202,9 +202,10 @@ internal sealed partial class LatexReader
 
     private string? _preamble;
 
-    private (Image Image, int End, bool IsBlock)? DrawingImage(int at, int end, bool isBlock, bool isCertain)
+    /// <param name="code">Lo que se dibuja, si no es tal cual lo escrito.</param>
+    private (Image Image, int End, bool IsBlock)? DrawingImage(int at, int end, bool isBlock, bool isCertain, string? code = null)
     {
-        var code = _s[at..end];
+        code ??= _s[at..end];
         _preamble ??= _source.IsFragment ? DefaultPreamble : _s[..(_source.Body.Start - "\\begin{document}".Length)];
         var preamble = _preamble;
         if (DefinitionsBefore(at).ToList() is { Count: > 0 } definitions)

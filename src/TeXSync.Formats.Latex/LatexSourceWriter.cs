@@ -21,7 +21,8 @@ internal sealed partial class LatexSourceWriter
     private readonly string _line;
     private readonly HashSet<SourceItem> _written = new(ReferenceEqualityComparer.Instance);
     private readonly List<(int Start, int End, string Text)> _patches = [];
-    private bool _titleWritten;
+    /// <summary>Los <c>\maketitle</c> ya escritos, por el primero de sus textos: puede haber más de uno.</summary>
+    private readonly HashSet<SourceBlock> _titles = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Las secciones cambiaron: las órdenes que las forman se quitan del original y se escriben de nuevo.</summary>
     private readonly bool _newSections;
@@ -230,6 +231,11 @@ internal sealed partial class LatexSourceWriter
 
             if (!present.TryGetValue(own, out var parts))
             {
+                if (present.Keys.Any(p => p.Remote!.Value.Equals(own.Remote.Value)))
+                {
+                    continue; // Lo sigue mostrando otro \maketitle.
+                }
+
                 _patches.Add((start, end, string.Empty));
             }
             else if (parts.Count > 1 || !parts[0].IsUnchanged)
@@ -239,6 +245,22 @@ internal sealed partial class LatexSourceWriter
                 _patches.Add((start, end, _s[start..first] + string.Join("\\\\ ", parts.Select((p, i) => Content(p.Inlines, i == 0 ? own.Inlines : null, default, first, last, Generated(p, single: true)))) + _s[last..end]));
             }
         }
+    }
+
+    /// <summary>El primer texto del <c>\maketitle</c> que muestra este, que es el que ocupa el sitio de la orden; <c>null</c> si no lo muestra ninguno.</summary>
+    private static SourceBlock? TitleCommand(SourceBlock block)
+    {
+        if (block.Remote is null)
+        {
+            return null;
+        }
+
+        while (block.Start == block.End && block.Previous is { Remote: not null } before)
+        {
+            block = before;
+        }
+
+        return block;
     }
 
     private Target Generated(Paragraph paragraph, bool single) => new(_document.Styles.Resolve(paragraph), single, _writer.TextWidth);
@@ -346,11 +368,7 @@ internal sealed partial class LatexSourceWriter
             if (first)
             {
                 // Un bloque del archivo en su forma original: se copia con la separación que tenía, si sigue valiendo.
-                var lead = own!;
-                while (lead.Remote is not null && !_titleWritten && lead.Start == lead.End && lead.Previous is { Remote: not null } before)
-                {
-                    lead = before;
-                }
+                var lead = TitleCommand(own!) is { } command && !_titles.Contains(command) ? command : own!;
 
                 var gap = lead.Previous is { } prior ? Slice(prior.End, lead.Start) : Slice(story.Start, lead.Start);
                 var fits = any ? lead.Previous is not null && ReferenceEquals(scope, lead.Previous.Scope) : lead.Previous is null;
@@ -536,9 +554,7 @@ internal sealed partial class LatexSourceWriter
     {
         if (own.Remote is not null)
         {
-            var command = _titleWritten ? string.Empty : _s[lead.Start..lead.End];
-            _titleWritten = true;
-            return command;
+            return TitleCommand(own) is { } command && _titles.Add(command) ? _s[lead.Start..lead.End] : string.Empty;
         }
 
         return block switch

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using TeXSync.Model;
@@ -186,8 +187,32 @@ internal sealed partial class LatexWriter
     /// <summary>El tachado necesita ulem; sin él, el texto sale sin tachar pero el documento compila.</summary>
     private const string UlemFallback = "\\IfFileExists{ulem.sty}{\\usepackage[normalem]{ulem}}{\\providecommand{\\sout}{}}";
 
-    internal static bool IsLoaded(string preamble, string package) =>
-        Regex.IsMatch(preamble, @"^[^%\r\n]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b" + Regex.Escape(package) + @"\b[^}]*\}", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+    /// <summary>¿Carga este texto el paquete? Al leer se pregunta de cada párrafo: las listas de paquetes se buscan una vez por texto.</summary>
+    internal static bool IsLoaded(string preamble, string package)
+    {
+        foreach (var names in PackageLists.GetValue(preamble, FindPackageLists))
+        {
+            for (var at = names.IndexOf(package, StringComparison.Ordinal); at >= 0; at = names.IndexOf(package, at + 1, StringComparison.Ordinal))
+            {
+                if (!IsWord(names, at - 1) && !IsWord(names, at + package.Length))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool IsWord(string text, int at) => at >= 0 && at < text.Length && (char.IsLetterOrDigit(text[at]) || text[at] == '_');
+    }
+
+    private static readonly ConditionalWeakTable<string, List<string>> PackageLists = [];
+
+    private static List<string> FindPackageLists(string preamble) =>
+        [.. PackageList().Matches(preamble).Where(m => !preamble.AsSpan(..m.Index)[(preamble.AsSpan(..m.Index).LastIndexOfAny('\r', '\n') + 1)..].Contains('%')).Select(m => m.Groups[1].Value)];
+
+    [GeneratedRegex(@"\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}")]
+    private static partial Regex PackageList();
 
     public void UseMath(string latex)
     {

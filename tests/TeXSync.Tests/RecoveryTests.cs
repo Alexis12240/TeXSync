@@ -1,3 +1,4 @@
+using TeXSync.App;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
@@ -49,4 +50,77 @@ public sealed class RecoveryTests : IDisposable
         Assert.Equal("Cambio sin guardar. Hola.", recovered.Blocks[0].PlainText);
         Assert.Equal(Packages.Save(edited), Packages.Save(recovered));
     }
+
+    [Fact]
+    public void A_copy_that_does_not_open_is_kept_out_of_the_way() => InOwnFolder(() =>
+    {
+        byte[] damaged = [1, 2, 3, 4, 5];
+        LeaveCopy("dañada", ".docx", damaged);
+
+        new MainWindow().RecoverDocuments();
+
+        Assert.Equal(damaged, File.ReadAllBytes(Assert.Single(Directory.GetFiles(MainWindow.UnopenedFolder, "Tesis*.docx"))));
+        Assert.Empty(Directory.GetFiles(MainWindow.RecoveryFolder));
+    });
+
+    [Fact]
+    public void A_copy_that_closed_the_app_twice_is_not_opened_again() => InOwnFolder(() =>
+    {
+        LeaveCopy("cierra", ".docx", Hello);
+        File.WriteAllText(Path.Combine(MainWindow.RecoveryFolder, "cierra.intentos"), "2");
+
+        var window = new MainWindow();
+        window.RecoverDocuments();
+
+        Assert.Null(window.Pages.Document);
+        Assert.Single(Directory.GetFiles(MainWindow.UnopenedFolder, "Tesis*.docx"));
+    });
+
+    [Fact]
+    public void A_recovered_copy_stays_on_disk_while_it_is_not_saved() => InOwnFolder(() =>
+    {
+        LeaveCopy("buena", ".docx", Hello);
+
+        var window = new MainWindow();
+        window.RecoverDocuments();
+
+        Assert.Equal("Hola.", window.Pages.Document?.Blocks[0].PlainText);
+        Assert.Equal(Hello, File.ReadAllBytes(Assert.Single(Directory.GetFiles(MainWindow.RecoveryFolder, "*.docx"))));
+    });
+
+    [Fact]
+    public void After_an_unexpected_error_there_is_a_copy_and_the_app_goes_on_unless_it_never_stops() => InOwnFolder(() =>
+    {
+        var window = new MainWindow();
+        window.Show(Packages.Load(Hello), null, "Tesis.docx");
+        window.Pages.TypeText("x");
+        var now = DateTime.UtcNow;
+
+        Assert.True(Faults.Survives([window], now));
+        Assert.Single(Directory.GetFiles(MainWindow.RecoveryFolder, "*.docx"));
+        Assert.True(Faults.Survives([window], now.AddMinutes(1)));
+        Assert.False(Enumerable.Range(0, 20).All(_ => Faults.Survives([window], now.AddMinutes(1))));
+    });
+
+    private static byte[] Hello { get; } = Packages.Save(DocxFile.New(PageSetup.Default, "es-ES") with { Blocks = [new Paragraph(null, [new TextRun("Hola.")])] });
+
+    private static void LeaveCopy(string id, string extension, byte[] content)
+    {
+        File.WriteAllBytes(Path.Combine(MainWindow.RecoveryFolder, id + extension), content);
+        File.WriteAllText(Path.Combine(MainWindow.RecoveryFolder, id + ".origen"), "\nTesis" + extension);
+    }
+
+    private void InOwnFolder(Action test) => Headless.Run(() =>
+    {
+        var before = MainWindow.RecoveryFolder;
+        MainWindow.RecoveryFolder = _folder;
+        try
+        {
+            test();
+        }
+        finally
+        {
+            MainWindow.RecoveryFolder = before;
+        }
+    });
 }

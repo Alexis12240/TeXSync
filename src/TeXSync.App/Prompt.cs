@@ -12,7 +12,8 @@ internal static class Prompt
 {
     /// <summary>Elige una opción; <c>null</c> si se cerró o se canceló.</summary>
     /// <param name="extra">Algo más entre el texto y los botones.</param>
-    public static async Task<T?> ChooseAsync<T>(Window owner, string question, string detail, IReadOnlyList<(string Name, T Value)> options, Control? extra = null)
+    /// <param name="cancel">Lo que dice el botón de no elegir nada.</param>
+    public static async Task<T?> ChooseAsync<T>(Window owner, string question, string detail, IReadOnlyList<(string Name, T Value)> options, Control? extra = null, string cancel = "Cancelar")
         where T : struct
     {
         T? answer = null;
@@ -27,7 +28,7 @@ internal static class Prompt
             }));
         }
 
-        buttons.Children.Add(Choice("Cancelar", false, true, dialog.Close));
+        buttons.Children.Add(Choice(cancel, false, true, dialog.Close));
         dialog.Content = Content(question, detail, extra, buttons);
         await dialog.ShowDialog(owner);
         return answer;

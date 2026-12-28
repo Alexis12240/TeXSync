@@ -266,9 +266,10 @@ internal sealed partial class LatexWriter
             Warn("texto curvado: en LaTeX va recto");
         }
 
-        var round = shape.Geometry == ShapeGeometry.Ellipse && shape.Paths.IsEmpty ? 0.1464 : 0;
-        var (left, top) = (x + shape.PaddingLeft.Points + (round * shape.Width.Points), y + shape.PaddingTop.Points + (round * shape.Height.Points));
-        var (right, bottom) = (x + shape.Width.Points - shape.PaddingRight.Points - (round * shape.Width.Points), y + shape.Height.Points - shape.PaddingBottom.Points - (round * shape.Height.Points));
+        // El texto va en el rectángulo de su geometría, como en las páginas: dentro del cuerpo de una flecha, por ejemplo.
+        var inscribed = shape.TextBox ?? (shape.Geometry == ShapeGeometry.Ellipse && shape.Paths.IsEmpty ? new InnerBox(0.1464, 0.1464, 0.8536, 0.8536) : new InnerBox(0, 0, 1, 1));
+        var (left, top) = (x + shape.PaddingLeft.Points + (inscribed.Left * shape.Width.Points), y + shape.PaddingTop.Points + (inscribed.Top * shape.Height.Points));
+        var (right, bottom) = (x + (inscribed.Right * shape.Width.Points) - shape.PaddingRight.Points, y + (inscribed.Bottom * shape.Height.Points) - shape.PaddingBottom.Points);
         var width = Math.Max(10, right - left);
 
         // Es un texto aparte: no hereda el tamaño del párrafo donde está la forma.
@@ -284,6 +285,7 @@ internal sealed partial class LatexWriter
             _ => ("north west", top),
         };
         tex.Append("\\node[anchor=").Append(anchor).Append(",inner sep=0pt] at (").Append(Number(left)).Append(',').Append(Number(at)).Append(") {\\begin{minipage}{").Append(Number(width)).Append("bp}\\normalfont\\normalsize")
+            .Append(shape.Blocks.OfType<Paragraph>().All(p => AlignmentOf(p) != ParagraphAlignment.Justify) ? "\\raggedright" : string.Empty) // Una minipage justifica aunque el documento no lo haga.
             .Append(shape.TextColor is { } color && IsColor(color) ? "\\color[HTML]{" + color.ToUpperInvariant() + "}" : string.Empty)
             .Append('\n').Append(inner.ToString().Trim().Replace("\n\n", "\\par\n", StringComparison.Ordinal)).Append("\n\\end{minipage}};\n");
     }

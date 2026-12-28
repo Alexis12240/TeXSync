@@ -706,10 +706,15 @@ public static partial class Editing
         return blocks.SetItem(container[0], WithInner(blocks[container[0]], container[1], container[2], inner => Update(inner, rest, update)));
     }
 
-    private static IEnumerable<BlockPath> Paragraphs(ImmutableArray<Block> blocks, ImmutableArray<int> prefix)
+    private static IEnumerable<BlockPath> Paragraphs(ImmutableArray<Block> blocks, ImmutableArray<int> prefix, Func<Block, bool>? only = null)
     {
         for (var i = 0; i < blocks.Length; i++)
         {
+            if (only?.Invoke(blocks[i]) == false)
+            {
+                continue;
+            }
+
             switch (blocks[i])
             {
                 case Paragraph:
