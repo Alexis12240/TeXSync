@@ -65,6 +65,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 13. **El espacio sobre una raya va detrás del texto de arriba.** Word acorta el borde de un párrafo cuyo espacio anterior toca una figura con texto alrededor.
 14. **Cada ecuación lleva su alto como interlineado mínimo.** Word no le deja aire arriba ni abajo; TeXSync sí, salvo que tenga ese mínimo. Así mide lo mismo en los dos y el aire lo pone el espacio de los párrafos. Word pone encima todo lo que falte para el mínimo, así que no puede incluir aire: la dejaría pegada a lo de abajo.
 15. **El margen de abajo deja algo menos de medio renglón libre**, para que el último de una página llena quepa en Word, donde lo anterior puede haber bajado dos o tres puntos.
+16. **En una tabla sin rayas a los lados, el blanco separa las columnas que no tienen raya**, si cruza todos sus renglones: las de LaTeX suelen llevar solo la que aparta los nombres.
 
 ## Consecuencias
 

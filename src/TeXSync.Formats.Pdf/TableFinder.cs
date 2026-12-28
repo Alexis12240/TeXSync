@@ -12,7 +12,7 @@ internal static class TableFinder
     public const double Thin = 3;
 
     /// <summary>Blanco entre dos columnas, en veces la letra: más que un espacio, también en la letra de máquina.</summary>
-    private const double ColumnGap = 0.7;
+    public const double ColumnGap = 0.7;
 
     public static List<(PdfBox Box, TablePiece Table)> Find(PdfPage page, IReadOnlyList<Rule> rules, IReadOnlyList<(PdfBox Box, string Color)> fills, IReadOnlyList<Word> words)
     {

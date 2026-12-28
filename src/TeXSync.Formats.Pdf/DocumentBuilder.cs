@@ -1375,6 +1375,13 @@ internal sealed partial class DocumentBuilder
                 return ParagraphAlignment.Center; // Todas miden lo mismo: lo dice su sitio entre las rayas.
             }
 
+            // Y si acaban donde acaba su rótulo pero no empiezan donde él, van a la derecha.
+            if (!isFilled && Math.Max(left, right) < 1 && heading > 0 && cells.Count > 1 && table.SpanOf(heading - 1, column).Columns == 1 && table.Rows[heading - 1][column] is [var title]
+                && Math.Abs(title.Right - cells[0].Right) < 1 && Math.Abs(title.Left - cells[0].Left) > 3)
+            {
+                return ParagraphAlignment.Right;
+            }
+
             return left <= Math.Min(right, middle) + 1 || isFilled ? !_isJustified || isFilled ? null : ParagraphAlignment.Left : right <= middle + 1 ? ParagraphAlignment.Right : ParagraphAlignment.Center;
         }
     }
