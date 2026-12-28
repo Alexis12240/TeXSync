@@ -198,6 +198,11 @@ internal sealed partial class DocumentBuilder
     /// <summary>La página de las que son como esta, con los márgenes que deja su texto.</summary>
     private PageSetup SetupOf(PageContent shape)
     {
+        if (shape.Width < 1 || shape.Height < 1)
+        {
+            return new PageSetup(Length.FromPoints(612), Length.FromPoints(792), PageOrientation.Portrait, PageSetup.Default.Margins); // Sin tamaño es carta, como en los lectores de PDF.
+        }
+
         var text = _parts[shape].Where(p => p.Rows.Count > 0).Select(p => (Left: LettersOf(p).Min(r => r.Left) + ShiftOf(p), Right: p.Width - RightEnd(p) - ShiftOf(p), Top: p.Rows.Min(TopOf), Bottom: p.Height - p.Rows.Max(BottomOf), Rows: p.Rows.Count, HasText: p.Rows.Exists(r => r.Block is null))).ToList();
 
         // En una sección que es casi toda una tabla, los lados los dice lo que lleva encima: la tabla puede salirse un poco.
