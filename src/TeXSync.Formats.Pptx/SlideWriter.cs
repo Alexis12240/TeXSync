@@ -52,6 +52,11 @@ internal sealed partial class SlideWriter
     /// <summary>Gráficos editados de esta diapositiva, por su parte.</summary>
     public Dictionary<string, Chart> Charts { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>El fondo propio de una diapositiva nueva; <c>null</c> si es el de su maqueta.</summary>
+    public Shape? Background { get; init; }
+
+    private string Backdrop() => Background is { } own ? $"<p:bg><p:bgPr>{DrawingWriter.Fill(own, PictureLink)}<a:effectLst/></p:bgPr></p:bg>" : string.Empty;
+
     /// <summary>El XML de la diapositiva con los objetos de su ancla.</summary>
     public string Write(Paragraph anchor)
     {
@@ -74,7 +79,7 @@ internal sealed partial class SlideWriter
 
         if (_part is null)
         {
-            return $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"{A}\" xmlns:r=\"{R}\" xmlns:p=\"{P}\"><p:cSld><p:spTree>"
+            return $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"{A}\" xmlns:r=\"{R}\" xmlns:p=\"{P}\"><p:cSld>{Backdrop()}<p:spTree>"
                 + "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
                 + string.Concat(items.Select(i => i.Text)) + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
         }
@@ -685,7 +690,7 @@ internal sealed partial class SlideWriter
             var index = placeholder.Index is null ? string.Empty : $" idx=\"{placeholder.Index}\"";
             var box = (x, y, shape.Width, shape.Height) == placeholder.Box ? "<p:spPr/>" : $"<p:spPr>{DrawingWriter.Transform(shape, x, y)}</p:spPr>";
             var name = Escape.Attribute(placeholder.Name);
-            return $"<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph{type}{index}/></p:nvPr></p:nvSpPr>{box}{NewBody(shape, placeholder.Levels, Fit(shape) is { Length: > 0 } fit ? $"<a:bodyPr>{fit}</a:bodyPr>" : "<a:bodyPr/>")}</p:sp>";
+            return $"<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"{name}\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph{type}{index}/></p:nvPr></p:nvSpPr>{box}{NewBody(shape, placeholder.Levels, IsPlacedAlike(shape, placeholder.Read) ? Fit(shape) is { Length: > 0 } fit ? $"<a:bodyPr>{fit}</a:bodyPr>" : "<a:bodyPr/>" : null)}</p:sp>";
         }
 
         if (DrawingWriter.IsLine(shape))
@@ -696,6 +701,10 @@ internal sealed partial class SlideWriter
         var plain = shape is { Fill: null, Gradient: null, FillPicture: null, Line: null };
         return $"<p:sp><p:nvSpPr>{Names(plain ? "CuadroTexto" : "Forma")}<p:cNvSpPr{(plain ? " txBox=\"1\"" : string.Empty)}/><p:nvPr/></p:nvSpPr><p:spPr>{DrawingWriter.Properties(shape, x, y, PictureLink)}</p:spPr>{NewBody(shape, _source.Levels, null)}</p:sp>";
     }
+
+    /// <summary>El texto va en la caja igual que en su maqueta; si no, hay que decirlo.</summary>
+    private static bool IsPlacedAlike(Shape shape, Shape layout) => shape.TextAnchor == layout.TextAnchor && shape.PaddingLeft == layout.PaddingLeft && shape.PaddingTop == layout.PaddingTop
+        && shape.PaddingRight == layout.PaddingRight && shape.PaddingBottom == layout.PaddingBottom && shape.NoWrap == layout.NoWrap && shape.CentersText == layout.CentersText;
 
     /// <summary>El ajuste que reduce el texto para que quepa en su forma, si lo tiene.</summary>
     private static string Fit(Shape shape) =>

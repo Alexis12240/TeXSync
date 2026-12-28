@@ -127,6 +127,11 @@ internal sealed partial class LatexReader
 
     private Document Read(string? name)
     {
+        if (SlideObjectsReader.Read(_source, tex => new LatexReader(tex, _source.Encoding, _source.Directory, _source.Loose).Read(null)) is { } placed)
+        {
+            return placed;
+        }
+
         var (start, end) = Body();
         _source.IsFragment = start == 0;
         ReadLocalPackages(); // Primero: lo que define el documento manda.

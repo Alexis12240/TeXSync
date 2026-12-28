@@ -17,6 +17,45 @@ public static partial class Slides
         return content.ArePlaced() ? content : new SlideComposer(content, template).Compose() with { Info = content.Info };
     }
 
+    /// <summary>
+    /// Una presentación colocada que no viene de PowerPoint, en <paramref name="template"/>, una nueva de su tamaño: lo que tienen de
+    /// fondo pasa a ser lo primero de cada diapositiva, y sus títulos, marcadores de título.
+    /// </summary>
+    public static Document OnTemplate(this Document content, Document template)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(template);
+        var titled = template.SlideLayouts.FirstOrDefault(l => l.Placeholders is [{ Role: SlideRole.Title }]);
+        var blank = template.SlideLayouts.FirstOrDefault(l => l.Placeholders.IsEmpty) ?? titled ?? template.SlideLayouts[0];
+        var slides = content.SlidesOf().Select((slide, i) =>
+        {
+            var sheet = slide.Page.Slide;
+            var behind = (sheet?.Background is { } back && !IsFill(back) ? [back] : Enumerable.Empty<Shape>()).Concat(sheet?.Objects ?? []).ToList();
+            var title = titled is null ? null : slide.Anchor.Inlines.Select(AsShape).FirstOrDefault(s => s?.Role == SlideRole.Title);
+            var layout = title is null ? blank : titled!;
+            var objects = behind.Select((s, at) => Place(s with { Floating = At(s.X, s.Y, at + 1), X = default, Y = default }))
+                .Concat(slide.Anchor.Inlines.Select(inline => inline switch
+                {
+                    PreservedInline { Shape: { Floating: { } floating } shape } own => own with { Shape = shape with { Floating = floating with { Order = floating.Order + behind.Count }, Source = ReferenceEquals(shape, title) ? titled!.Placeholders[0].Source : null } },
+                    Image { Floating: { } floating } image => image with { Floating = floating with { Order = floating.Order + behind.Count } },
+                    _ => inline,
+                }));
+            return (Anchor(objects, null) with { Notes = slide.Anchor.Notes }, Page(slide.Page.Width, slide.Page.Height, layout.Sheet with
+            {
+                Hidden = sheet?.Hidden == true,
+                Background = sheet?.Background is { } own && IsFill(own) && (own.Gradient is not null || own.Fill != layout.Sheet.Background?.Fill) ? own : layout.Sheet.Background,
+            }));
+        }).ToList();
+        return (template with
+        {
+            Styles = template.Styles with { Paragraphs = template.Styles.Paragraphs.SetItems(content.Styles.Paragraphs), Lists = template.Styles.Lists.SetItems(content.Styles.Lists) },
+            Resources = content.Resources,
+            Info = content.Info,
+        }).WithSlides(slides);
+
+        static bool IsFill(Shape shape) => shape is { Picture: null } and ({ Fill: not null } or { Gradient: not null });
+    }
+
     private sealed class SlideComposer
     {
         /// <summary>El texto de un artículo no baja de aquí: antes pasa a otra diapositiva.</summary>
@@ -117,7 +156,7 @@ public static partial class Slides
                     {
                         if (!blank)
                         {
-                            opening.Add((style.Id == "Title", Plain(paragraph.Inlines, f => f with { Size = null, Font = null })));
+                            opening.Add((style.Id == "Title", PlainInlines(paragraph.Inlines, f => f with { Size = null, Font = null })));
                         }
 
                         continue;
@@ -131,7 +170,7 @@ public static partial class Slides
                         notes = paragraph.Notes;
                         if (_article || paragraph.StyleId == TitleStyle)
                         {
-                            title = Plain(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = _article ? null : f.Color ?? style.Color });
+                            title = PlainInlines(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = _article ? null : f.Color ?? style.Color });
                             continue;
                         }
                     }
@@ -256,7 +295,7 @@ public static partial class Slides
             Picture = shape.Picture is { Length: > 0 } picture ? Picture(picture) : shape.Picture,
             FillPicture = shape.FillPicture is { Length: > 0 } fill ? Picture(fill) : shape.FillPicture,
             Children = [.. shape.Children.Select(Mapped)],
-            Blocks = [.. shape.Blocks.OfType<Paragraph>().Select(p => new Paragraph(null, Plain(p.Inlines, f => f)) { Alignment = p.Alignment })],
+            Blocks = [.. shape.Blocks.OfType<Paragraph>().Select(p => new Paragraph(null, PlainInlines(p.Inlines, f => f)) { Alignment = p.Alignment })],
         };
 
         private string Picture(string id)
@@ -287,7 +326,7 @@ public static partial class Slides
         {
             var normal = _document.Styles.DefaultParagraph.FontSize;
             var heading = style.HeadingLevel is not null || style.UnlistedLevel is not null || style.Id == BlockTitleStyle;
-            var plain = Plain(inlines, format =>
+            var plain = PlainInlines(inlines, format =>
             {
                 var ratio = style.Id == "Caption" ? 0.6 : (format.Size ?? (heading ? normal : style.FontSize)) / normal;
                 return format with
@@ -358,7 +397,7 @@ public static partial class Slides
             static ImmutableArray<Block> Contents(TableCell cell)
             {
                 var blocks = cell.Blocks.Select(b => (Block)(b is Paragraph p
-                    ? new Paragraph(null, Plain(p.Inlines, f => f with { Size = null, Font = null })) { Alignment = p.Alignment is ParagraphAlignment.Justify ? null : p.Alignment }
+                    ? new Paragraph(null, PlainInlines(p.Inlines, f => f with { Size = null, Font = null })) { Alignment = p.Alignment is ParagraphAlignment.Justify ? null : p.Alignment }
                     : new Paragraph(null, [new TextRun(b.PlainText)]))).ToImmutableArray();
                 return blocks.IsEmpty ? [new Paragraph(null, [])] : blocks;
             }

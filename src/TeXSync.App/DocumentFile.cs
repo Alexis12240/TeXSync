@@ -212,6 +212,11 @@ internal static class DocumentFile
             document = document.AsSlides(PptxFile.New(width, Slides.WideHeight, document.Styles.DefaultParagraph.Language ?? Language));
         }
 
+        else if (!PptxFile.IsSourceOf(document) && document.Page is { } sheet)
+        {
+            document = document.OnTemplate(PptxFile.New(sheet.Width, sheet.Height, document.Styles.DefaultParagraph.Language ?? Language)); // La de un .tex con diseño (ADR-0047).
+        }
+
         return Pictures.WithPixels(document);
     }
 }

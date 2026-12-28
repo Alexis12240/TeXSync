@@ -31,6 +31,9 @@ public static class PptxFile
     /// <summary>Una presentación nueva a partir de una plantilla: cada marca, como <c>[Título]</c>, sale como su texto, también en las propiedades.</summary>
     public static Document LoadTemplate(byte[] package, IReadOnlyDictionary<string, string> marks) => Open(OfficePackage.Fill(package, marks));
 
+    /// <summary>¿Se abrió de un archivo de PowerPoint, o es una presentación nueva?</summary>
+    public static bool IsSourceOf(Document document) => document?.Source is PptxSource;
+
     /// <summary>¿Viene de un archivo con macros? No se ejecutan nunca; se conservan si se guarda con ellas.</summary>
     public static bool HasMacros(Document document) => document?.Source is PptxSource source && OfficePackage.HasMacros(source.Package);
 

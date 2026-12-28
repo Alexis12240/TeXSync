@@ -207,7 +207,7 @@ internal sealed partial class PptxReader
             shapes.Add(read with
             {
                 Blocks = [new Paragraph(_styles.Style(levels, 0, role), [])],
-                Source = new PlaceholderSource((string?)placeholder.Attribute("type"), (string?)placeholder.Attribute("idx"), name, (read.X, read.Y, read.Width, read.Height), levels),
+                Source = new PlaceholderSource((string?)placeholder.Attribute("type"), (string?)placeholder.Attribute("idx"), name, (read.X, read.Y, read.Width, read.Height), levels, read),
             });
         }
 

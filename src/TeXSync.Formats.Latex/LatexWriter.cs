@@ -45,7 +45,14 @@ internal sealed partial class LatexWriter
     public LatexWriter(Document document, string figureFolder, LatexPainter? painter = null)
     {
         var given = document;
-        document = document.AsFlow(); // LaTeX no coloca objetos: una presentación de PowerPoint se escribe seguida.
+        if (document.ArePlaced() && (document.Source is LatexSource || PlacedSlides.HasDesign(document)))
+        {
+            _placed = new PlacedSlides(document);
+            var normal = ParagraphStyle.Default with { FontFamily = _placed.MainFont, FontSize = PlacedSlides.NormalSize, SpaceAfter = 0, Language = document.Styles.DefaultParagraph.Language };
+            document = document with { Styles = new StyleSheet(Slides.FlowStyles(normal), ImmutableDictionary<string, BorderSet>.Empty, normal) { Lists = _placed.Lists, AddsParagraphSpacing = true } };
+        }
+
+        document = _placed is null ? document.AsFlow() : document; // Sin un diseño que conservar, una presentación de PowerPoint se escribe seguida.
         _fromTop = !ReferenceEquals(given, document);
         _painter = painter;
         _document = document;
@@ -87,7 +94,15 @@ internal sealed partial class LatexWriter
         Survey();
         var stretch = _stretch = _isBeamer ? 1 : Math.Round(LinePitch(Normal) / BaseLine, 3);
         var body = new StringBuilder(_isBeamer ? string.Empty : OpenDocument());
-        WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
+        if (_placed is not null)
+        {
+            body.Append(PlacedBody(_placed));
+        }
+        else
+        {
+            WriteBlocks(body, _document.Blocks, inTable: false, _textWidth);
+        }
+
         if (_isBeamer)
         {
             CloseSlide(body);
@@ -264,7 +279,12 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append("% Generado por TeXSync. Compila con LuaLaTeX o XeLaTeX; pdfLaTeX también sirve con texto latino.\n");
-        if (_isBeamer)
+        if (_placed is not null)
+        {
+            tex.Append(BeamerClass(11)); // Cada objeto dice su letra; las de 17 y 20 piden otro paquete.
+            WriteFonts(tex);
+        }
+        else if (_isBeamer)
         {
             tex.Append(BeamerClass(Normal.FontSize));
             tex.Append("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n  \\usepackage{lmodern}\n\\else\n  \\usepackage{fontspec}\n\\fi\n");
@@ -866,7 +886,7 @@ internal sealed partial class LatexWriter
                         run.Format.Bold || basis.Bold,
                         run.Format.Italic || basis.Italic,
                         run.Format.Underline,
-                        Font: run.Format.Font is { } own && !heading && !SameFont(own, style.FontFamily ?? MainFont) && (Source?.FontCommands.ContainsKey(own) ?? true) ? own : null,
+                        Font: run.Format.Font is { } own && !heading && !SameFont(own, _objectFont ?? style.FontFamily ?? MainFont) && (Source?.FontCommands.ContainsKey(own) ?? true) ? own : null,
                         Size: run.Format.Size,
                         Color: heading ? run.Format.Color : run.Format.Color ?? basis.Color,
                         Strike: run.Format.Strike,
@@ -1093,7 +1113,7 @@ internal sealed partial class LatexWriter
         {
             path = Invariant($"{_figureFolder}/imagen{++number}.{extension}");
         }
-        while (Source?.Text.Contains($"{_figureFolder}/imagen{number}.", StringComparison.Ordinal) ?? false); // Una imagen guardada antes no se pisa.
+        while ((Source ?? Placing)?.Text.Contains($"{_figureFolder}/imagen{number}.", StringComparison.Ordinal) ?? false); // Una imagen guardada antes no se pisa.
 
         _figures.Add(new LatexFigure(path, bytes));
         return path;
@@ -1107,7 +1127,7 @@ internal sealed partial class LatexWriter
             return known;
         }
 
-        if (Source?.Images.GetValueOrDefault(resourceId) is { } original)
+        if ((Source ?? Placing)?.Images.GetValueOrDefault(resourceId) is { } original)
         {
             return original;
         }

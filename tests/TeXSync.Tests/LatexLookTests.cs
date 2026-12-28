@@ -1,4 +1,5 @@
 using System.Text;
+using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
 
@@ -263,5 +264,18 @@ public sealed class LatexLookTests
         Assert.False(document.Styles.Lists.GetValueOrDefault(document.Styles.ListOf(section)?.List ?? 0)?.IsNumbered(0) ?? false);
         Assert.Equal("1E3A8A", document.Styles.Resolve(section).Borders.Bottom?.Color);
         Assert.Equal(Tex, Save(document));
+    }
+
+    /// <summary>Word deja la primera letra junto a «Capítulo 1» si entre los dos no hay dónde cortar el renglón.</summary>
+    [Fact]
+    public void A_numbered_chapter_can_break_after_its_number_in_Word()
+    {
+        const string Tex = "\\documentclass{report}\n\\begin{document}\n\\chapter*{Resumen}\n\\chapter{Uno}\n\\section{Parte}\n\\appendix\n\\chapter{Datos}\n\\end{document}\n";
+        var document = Load(Tex);
+        using var word = new MemoryStream();
+        DocxFile.Save(document, word);
+        Assert.Equal(["Resumen", " Uno", "Parte", " Datos"], DocxFile.Load(new MemoryStream(word.ToArray())).Blocks.OfType<Paragraph>().Select(p => p.PlainText).Where(t => t.Length > 0));
+        Assert.Equal(["Resumen", "Uno", "Parte", "Datos"], document.Blocks.OfType<Paragraph>().Select(p => p.PlainText).Where(t => t.Length > 0));
+        Assert.Contains("{Uno}", Save(DocxFile.Load(new MemoryStream(word.ToArray()))), StringComparison.Ordinal);
     }
 }

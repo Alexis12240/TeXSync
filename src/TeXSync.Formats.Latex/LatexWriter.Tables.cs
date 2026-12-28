@@ -109,6 +109,14 @@ internal sealed partial class LatexWriter
         }
 
         var shape = ImitatesWord ? ShapeOf(table) : null;
+        var (topPad, bottomPad) = (shape?.Top ?? 0, shape?.Bottom ?? 0);
+        if (_inSlideTable && shape is not null)
+        {
+            // En una diapositiva cada fila dice su alto entero y las celdas se reparten en él: sus renglones van sin aire.
+            shape = shape with { Above = shape.Above - topPad, Below = shape.Below - bottomPad, Top = 0, Bottom = 0 };
+            _dress = NoDress;
+        }
+
         var side = shape?.Side ?? CellPadding;
         var placed = Cells(table with { Grid = table.Grid.Length == columns ? table.Grid : [.. widths.Select(Length.FromPoints)] }).ToList();
         static bool Visible(Border? border) => border is { IsVisible: true };
@@ -123,7 +131,7 @@ internal sealed partial class LatexWriter
         ParagraphAlignment AlignmentIn(TableCell cell, TablePart? part) => cell.Blocks.OfType<Paragraph>().FirstOrDefault(p => p.PlainText.Trim().Length > 0) is { } first ? InPart(part, () => AlignmentOf(first)) : ParagraphAlignment.Left;
         var alignments = Enumerable.Range(0, columns).Select(c => Source is not null ? ParagraphAlignment.Justify : cells.Where(x => x.Column == c && x.Span == 1)
             .GroupBy(x => AlignmentIn(x.Cell, x.Part)).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? ParagraphAlignment.Left).ToArray();
-        var middle = Source is null && columns > 1 && cells.Count(c => c.Cell.VerticalAlignment == CellAlignment.Center) * 2 > cells.Count;
+        var middle = _inSlideTable || Source is null && columns > 1 && cells.Count(c => c.Cell.VerticalAlignment == CellAlignment.Center) * 2 > cells.Count;
         var bottom = Source is null && cells.Count(c => c.Cell.VerticalAlignment == CellAlignment.Bottom) * 2 > cells.Count;
         if (Source is null)
         {
@@ -139,7 +147,7 @@ internal sealed partial class LatexWriter
         // longtable no funciona dentro de multicols ni en una diapositiva, que no tiene salto de página que partir.
         var whole = inTable || InColumns || _isBeamer;
         var environment = whole ? "tabular" : "longtable";
-        var centered = whole && !inTable && (_isBeamer || table.Alignment == ParagraphAlignment.Center);
+        var centered = whole && !inTable && ((_isBeamer && _placed is null) || table.Alignment == ParagraphAlignment.Center);
         _centersTables |= centered && ImitatesWord;
         var (grouped, dressed) = (false, string.Empty);
         if (shape is not null)
@@ -151,7 +159,7 @@ internal sealed partial class LatexWriter
         var surrounding = _surrounding;
         _surrounding = grouped ? shape!.Text.FontSize : surrounding;
         tex.Append(centered ? "\\begin{center}\n" : string.Empty).Append(grouped ? "{" : string.Empty).Append(dressed);
-        var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1, alignments[c])));
+        var spec = string.Concat(Enumerable.Range(0, columns).Select(c => Spec(c, 1, alignments[c]))) + (_inSlideTable ? SlideObjects.LastColumn : string.Empty);
         if (whole)
         {
             tex.Append("\\begin{tabular}{").Append(spec).Append("}\n");
@@ -164,9 +172,11 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append(RuleAt(0));
+        var above = new string?[columns]; // El color de las celdas combinadas hacia abajo.
         var heads = whole ? 0 : table.Rows.TakeWhile(r => r.RepeatHeader).Count();
         for (var r = 0; r < table.Rows.Length; r++)
         {
+            var height = _inSlideTable ? Math.Max(table.Rows[r].MinHeight.Points - (RuleAt(r + 1).Length > 0 ? shape!.Rule : 0), shape!.Above + shape.Below + topPad + bottomPad) : 0;
             var texts = new List<string>();
             foreach (var (cell, _, column, wide, part, _) in placed.Where(c => c.Row == r))
             {
@@ -179,13 +189,20 @@ internal sealed partial class LatexWriter
 
                 var merges = cell.Merge == VerticalMerge.Continue;
                 var fill = cell.Shading ?? (shape is null ? null : part?.Shading);
-                var tall = middle && shape is not null && cell.Blocks.OfType<Paragraph>().Count(p => p.PlainText.Trim().Length > 0) > 1; // Sus líneas se reparten desde arriba.
+                fill = merges && _inSlideTable ? above[column] ?? fill : fill;
+                above[column] = fill;
+                var tall = middle && !_inSlideTable && shape is not null && cell.Blocks.OfType<Paragraph>().Count(p => p.PlainText.Trim().Length > 0) > 1; // Sus líneas se reparten desde arriba.
                 var own = tall || span > 1 || (column == 0 && fill is not null);
                 var alignment = own && Source is null ? AlignmentIn(cell, part) : alignments[column];
                 _columnAlignment = Source is null ? alignment : null;
-                var content = merges ? string.Empty : InPart(shape is null ? null : part, () => CellContent(cell, Inside(column, span), shape is null ? null : (shape, middle && !tall)));
+                var content = merges ? _inSlideTable ? "\\sigue{}" : string.Empty : InPart(shape is null ? null : part, () => CellContent(cell, Inside(column, span), shape is null ? null : (shape, middle && !tall)));
                 _columnAlignment = null;
-                if (fill is { } shading && !merges && IsColor(shading))
+                if (_inSlideTable && !merges && content.Length > 0 && cell.VerticalAlignment != CellAlignment.Center)
+                {
+                    content = "\\celda{" + (cell.VerticalAlignment == CellAlignment.Bottom ? "b" : "t") + "}{" + Number(height - topPad - bottomPad) + "}{" + content + "}";
+                }
+
+                if (fill is { } shading && (!merges || _inSlideTable) && IsColor(shading))
                 {
                     Use("xcolor", "table");
                     content = "\\cellcolor[HTML]{" + shading.ToUpperInvariant() + "}" + content;
@@ -196,7 +213,7 @@ internal sealed partial class LatexWriter
 
             // Una fila que en Word va con la siguiente no se separa de ella al cambiar de página.
             var keeps = !whole && shape is not null && r < table.Rows.Length - 1 && r != heads - 1 && KeepsWithNext(table.Rows[r]);
-            tex.Append(string.Join(" & ", texts)).Append(keeps ? " \\\\*" : " \\\\").Append(shape is null ? RowSpace(table.Rows[r]) : RowSpace(table.Rows[r], shape, placed.Where(c => c.Row == r))).Append('\n');
+            tex.Append(string.Join(" & ", texts)).Append(_inSlideTable ? " & \\alto{" + Number(height) + "}" : string.Empty).Append(keeps ? " \\\\*" : " \\\\").Append(_inSlideTable ? string.Empty : shape is null ? RowSpace(table.Rows[r]) : RowSpace(table.Rows[r], shape, placed.Where(c => c.Row == r))).Append('\n');
             tex.Append(RuleAt(r + 1));
             if (r == heads - 1 && heads < table.Rows.Length)
             {
@@ -260,7 +277,10 @@ internal sealed partial class LatexWriter
     private bool KeepsWithNext(TableRow row) => row.Cells.All(c => c.Blocks.OfType<Paragraph>().All(p => _styles.Resolve(p).KeepWithNext));
 
     /// <summary>Las medidas de tabla que ya están puestas donde se escribe: solo se cambia la que es otra.</summary>
-    private (double Side, double Extra, double Stretch, double Rule, string? Color) _dress = (CellPadding, 0, 1, 0.4, null);
+    private (double Side, double Extra, double Stretch, double Rule, string? Color) _dress = NoDress;
+
+    /// <summary>Las de LaTeX.</summary>
+    private static readonly (double Side, double Extra, double Stretch, double Rule, string? Color) NoDress = (CellPadding, 0, 1, 0.4, null);
 
     /// <summary>Las órdenes que dan a la tabla que sigue sus medidas. Con otro tamaño de letra van en su grupo.</summary>
     private string Dress(TableShape shape, bool grouped)

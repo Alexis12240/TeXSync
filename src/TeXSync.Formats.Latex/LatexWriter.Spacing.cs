@@ -20,7 +20,10 @@ internal sealed partial class LatexWriter
     /// Se escribe un artículo entero que debe ocupar lo mismo que en Word; en un <c>.tex</c> abierto o en beamer mandan su
     /// clase y su tema.
     /// </summary>
-    private bool ImitatesWord => Source is null && !_isBeamer;
+    private bool ImitatesWord => Source is null && (!_isBeamer || _inSlideTable);
+
+    /// <summary>Se escribe una tabla de una diapositiva con diseño, que mide lo que en PowerPoint.</summary>
+    private bool _inSlideTable;
 
     private readonly Dictionary<string, string> _fontCommands = new(StringComparer.OrdinalIgnoreCase);
 
@@ -362,7 +365,7 @@ internal sealed partial class LatexWriter
             return Source.FontCommands.GetValueOrDefault(font, string.Empty);
         }
 
-        if (_isBeamer)
+        if (_isBeamer && _placed is null)
         {
             return SameFont(font, MonospaceFont) ? "\\ttfamily" : "\\sffamily"; // La del tema.
         }

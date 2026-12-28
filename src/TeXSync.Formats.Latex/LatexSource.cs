@@ -45,6 +45,12 @@ internal sealed class LatexSource
     /// <summary>El cuerpo: lo que hay entre <c>\begin{document}</c> y <c>\end{document}</c>, o todo si es un fragmento.</summary>
     public Story Body { get; set; } = new();
 
+    /// <summary>Los aspectos con nombre (<c>\estiloobjeto</c>) de una presentación con sus objetos en su sitio: el nombre de cada lista de opciones.</summary>
+    public Dictionary<string, string> ObjectStyles { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Presentación con sus objetos en su sitio: cada bloque del cuerpo es una diapositiva entera (<see cref="SlideObjectsReader"/>).</summary>
+    public bool IsPlaced { get; set; }
+
     /// <summary>Documento tal como se importó, para saber si cambiaron la página o los encabezados.</summary>
     public Document? Original { get; set; }
 

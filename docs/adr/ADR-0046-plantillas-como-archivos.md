@@ -19,5 +19,5 @@ Las siete plantillas de «Proyecto nuevo» se armaban con código, y solo daban 
 ## Consecuencias
 
 - Agregar una plantilla es agregar un archivo y un renglón en `Templates.All`; las pruebas la revisan sola.
-- De PowerPoint a LaTeX pasan el texto, las tablas, las gráficas y las notas, pero no el diseño: ni fondos ni recuadros. El texto blanco de un recuadro toma el color de este para que se lea.
+- De PowerPoint a LaTeX pasan con su diseño (ADR-0047).
 - Una marca escrita en trozos de formato distinto dentro de una plantilla propia no se reconoce.
