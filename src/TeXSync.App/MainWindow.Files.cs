@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -32,7 +33,8 @@ public sealed partial class MainWindow
     /// <summary>Copia de recuperación cada dos minutos si hay cambios sin guardar.</summary>
     private readonly DispatcherTimer _recovery = new() { Interval = TimeSpan.FromMinutes(2) };
 
-    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+    /// <summary>El nombre de sus copias. La ventana que recupera un documento sigue con el de la copia que abrió.</summary>
+    private string _recoveryId = Guid.NewGuid().ToString("N");
 
     /// <summary>
     /// Abierto mientras la ventana vive: otra instancia de TeXSync no puede borrarlo, así que sus copias no se toman por
@@ -373,32 +375,51 @@ public sealed partial class MainWindow
 
         var name = Path.GetExtension(_name).Length > 0 ? _name : _name + DocumentFile.ExtensionFor(DocumentFile.FormatOf(_name, document), document);
         var native = ProjectFile.IsProject(name) ? Path.ChangeExtension(name, DocumentFile.ExtensionFor(DocumentFile.FormatOf(name, document), document)) : name;
-        WriteRecovery(name, target =>
+        if (WriteRecovery(name, target =>
         {
             using var stream = File.Create(target);
             DocumentFile.Save(document, stream, native);
-        }, Path.GetExtension(native));
-        _recovered = document;
+        }, Path.GetExtension(native)))
+        {
+            _recovered = document;
+        }
     }
 
     /// <param name="write">Escribe la copia en la ruta que se le da.</param>
     /// <param name="extension">La de la copia, si no es la de su nombre.</param>
-    private void WriteRecovery(string name, Action<string> write, string? extension = null)
+    /// <returns>Falso si no se pudo: se intentará en la siguiente.</returns>
+    private bool WriteRecovery(string name, Action<string> write, string? extension = null)
     {
         try
         {
             Directory.CreateDirectory(RecoveryFolder);
-            _recoveryLock ??= new FileStream(Path.Combine(RecoveryFolder, _recoveryId + ".lock"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            LockRecovery();
             var target = Path.Combine(RecoveryFolder, _recoveryId + (extension ?? Path.GetExtension(name)));
             write(target + ".tmp");
-            File.Move(target + ".tmp", target, overwrite: true);
             File.WriteAllText(Path.Combine(RecoveryFolder, _recoveryId + ".origen"), (_path ?? string.Empty) + "\n" + name);
+            File.Move(target + ".tmp", target, overwrite: true);
+
+            // Al guardar con otro formato queda la copia del anterior: al recuperar se abriría una de las dos.
+            foreach (var old in CopiesOf(_recoveryId).Where(f => !string.Equals(f, target, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                TryDelete(old);
+            }
+
+            return true;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception)
         {
-            // Sin copia de recuperación se sigue trabajando; se intentará en la siguiente.
+            // Sin copia de recuperación se sigue trabajando, falle el disco o la escritura del documento: la anterior sigue ahí.
+            return false;
         }
     }
+
+    /// <summary>Los documentos guardados con ese nombre de copia, sin lo que los acompaña.</summary>
+    private static IEnumerable<string> CopiesOf(string id) =>
+        Directory.EnumerateFiles(RecoveryFolder, id + ".*").Where(f => DocumentFile.Extensions.Append(DocumentFile.Pdf).Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
+
+    private void LockRecovery() =>
+        _recoveryLock ??= new FileStream(Path.Combine(RecoveryFolder, _recoveryId + ".lock"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
 
     private void DeleteRecovery()
     {
@@ -408,21 +429,29 @@ public sealed partial class MainWindow
             return;
         }
 
-        foreach (var file in Directory.EnumerateFiles(RecoveryFolder, _recoveryId + ".*"))
-        {
-            if (!file.EndsWith(".lock", StringComparison.Ordinal))
-            {
-                TryDelete(file);
-            }
-        }
-
+        DeleteCopies(_recoveryId);
         _recoveryLock.Dispose();
         _recoveryLock = null;
     }
 
+    private static void DeleteCopies(string id)
+    {
+        foreach (var file in Directory.EnumerateFiles(RecoveryFolder, id + ".*").Where(f => !f.EndsWith(".lock", StringComparison.Ordinal)).ToList())
+        {
+            TryDelete(file);
+        }
+    }
+
+    /// <summary>Las copias de recuperación que no se pudieron abrir: se guardan aquí, porque pueden ser lo único que queda del trabajo.</summary>
+    internal static string UnopenedFolder => Path.Combine(RecoveryFolder, "Sin abrir");
+
+    /// <summary>Tras estos arranques en los que TeXSync se cerró al abrir la misma copia, se deja de intentar.</summary>
+    private const int MaxRecoveryAttempts = 2;
+
     /// <summary>
     /// Abre los documentos que quedaron sin guardar cuando TeXSync se cerró de golpe: cada uno en su ventana, con sus
-    /// cambios pendientes y su archivo de antes, para guardarlo con Ctrl+S.
+    /// cambios pendientes y su archivo de antes, para guardarlo con Ctrl+S. La copia sigue en el disco hasta que se guarda;
+    /// la que no se puede abrir, o cierra TeXSync cada vez, se aparta sin borrarla.
     /// </summary>
     public void RecoverDocuments()
     {
@@ -431,6 +460,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        var unopened = new List<string>();
         foreach (var origin in Directory.EnumerateFiles(RecoveryFolder, "*.origen").ToList())
         {
             var id = Path.GetFileNameWithoutExtension(origin);
@@ -440,40 +470,135 @@ public sealed partial class MainWindow
                 continue; // Es de otra ventana de TeXSync que sigue abierta.
             }
 
-            var copy = Directory.EnumerateFiles(RecoveryFolder, id + ".*").FirstOrDefault(f => DocumentFile.Extensions.Append(DocumentFile.Pdf).Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
-            try
+            var copy = CopiesOf(id).FirstOrDefault();
+            if (copy is null)
             {
-                if (copy is not null && File.ReadAllText(origin).Split('\n') is [var path, var name, ..])
+                DeleteCopies(id);
+                continue;
+            }
+
+            var lines = ReadSetting(origin, trim: false)?.Split('\n') ?? [];
+            var original = lines is [{ Length: > 0 } path, ..] ? path : null;
+            var name = lines is [_, { Length: > 0 } called, ..] ? called : "Documento" + Path.GetExtension(copy);
+            var attempts = Path.Combine(RecoveryFolder, id + ".intentos");
+            var attempt = int.TryParse(ReadSetting(attempts), out var before) ? before + 1 : 1;
+            if (attempt > MaxRecoveryAttempts || !TryRecover(id, copy, original, name, () => File.WriteAllText(attempts, attempt.ToString(CultureInfo.InvariantCulture))))
+            {
+                if (SetAside(copy, name))
                 {
-                    var original = path.Length > 0 ? path : null;
-                    var window = FreeWindow();
-                    if (DocumentFile.IsPdf(copy))
-                    {
-                        window.ShowPdf(ReadPdf(File.ReadAllBytes(copy)), original, name);
-                        window._pdf!.MarkEdited();
-                    }
-                    else
-                    {
-                        var file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
-                        var document = DocumentFile.Load(File.ReadAllBytes(copy), Path.ChangeExtension(name, Path.GetExtension(copy)), Path.GetDirectoryName(file?.DocumentPath ?? original));
-                        window.Show(document, original, name, file);
-                        window._saved = null;
-                    }
-
-                    window.ShowStatus();
-                    window.WriteRecovery();
-                    window.Status.Text = $"Recuperado: {name}. Tenía cambios sin guardar cuando TeXSync se cerró; guárdalo para conservarlos.";
+                    DeleteCopies(id);
                 }
-            }
-            catch (Exception exception) when (FileErrors.IsOpening(exception))
-            {
-                Status.Text = $"No se pudo recuperar un documento: {FileErrors.ExplainOpening(exception)}";
+
+                unopened.Add(name);
+                continue;
             }
 
-            foreach (var file in Directory.EnumerateFiles(RecoveryFolder, id + ".*").ToList())
+            // Ya dibujado y un rato después sigue abierto: no es esta copia la que cierra TeXSync.
+            DispatcherTimer.RunOnce(() => TryDelete(attempts), TimeSpan.FromSeconds(15));
+        }
+
+        if (unopened.Count > 0)
+        {
+            WhenShown(() => _ = SayUnopenedAsync(unopened));
+        }
+    }
+
+    /// <summary>Abre una copia en una ventana, que desde ahí la mantiene al día como suya.</summary>
+    private bool TryRecover(string id, string copy, string? original, string name, Action trying)
+    {
+        MainWindow? window = null;
+        try
+        {
+            trying();
+            var bytes = File.ReadAllBytes(copy);
+            if (DocumentFile.IsPdf(copy))
             {
-                TryDelete(file);
+                var pdf = ReadPdf(bytes);
+                window = FreeWindow();
+                window.ShowPdf(pdf, original, name);
+                window._pdf!.MarkEdited();
             }
+            else
+            {
+                var file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
+                var document = DocumentFile.Load(bytes, Path.ChangeExtension(name, Path.GetExtension(copy)), Path.GetDirectoryName(file?.DocumentPath ?? original));
+                window = FreeWindow();
+                window.Show(document, original, name, file);
+                window._saved = null;
+            }
+
+            window.DeleteRecovery();
+            window._recoveryId = id;
+            window._recovered = window.Pages.Document;
+            window.LockRecovery();
+            window.ShowStatus();
+            window.Status.Text = $"Recuperado: {name}. Tenía cambios sin guardar cuando TeXSync se cerró; guárdalo para conservarlos.";
+            return true;
+        }
+        catch (Exception)
+        {
+            // Sea lo que sea, la copia no se pierde ni impide abrir TeXSync ni las demás.
+            if (ReferenceEquals(window, this))
+            {
+                ShowHome();
+            }
+            else if (window is not null)
+            {
+                window._closing = true;
+                window.Close();
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Pasa la copia a la carpeta de las que no se abrieron, con el nombre del documento. Falso si no se pudo y sigue donde estaba.</summary>
+    private static bool SetAside(string copy, string name)
+    {
+        try
+        {
+            Directory.CreateDirectory(UnopenedFolder);
+            var stem = Path.GetFileNameWithoutExtension(name);
+            var target = Path.Combine(UnopenedFolder, stem + Path.GetExtension(copy));
+            for (var i = 2; File.Exists(target); i++)
+            {
+                target = Path.Combine(UnopenedFolder, $"{stem} ({i}){Path.GetExtension(copy)}");
+            }
+
+            File.Move(copy, target);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private async Task SayUnopenedAsync(List<string> names)
+    {
+        var which = names.Count == 1 ? $"los cambios sin guardar de {names[0]}" : $"los cambios sin guardar de {names.Count} documentos";
+        if (await Prompt.ChooseAsync(this, $"No se pudieron abrir {which}", "La copia no se ha borrado: está en una carpeta aparte, por si se puede abrir con Word u otro programa.", [("Abrir la carpeta", true)], cancel: "Cerrar") == true)
+        {
+            var kept = Directory.Exists(UnopenedFolder) ? Directory.EnumerateFiles(UnopenedFolder).MaxBy(File.GetLastWriteTimeUtc) : null;
+            ShowInFolder(kept ?? Path.Combine(RecoveryFolder, "copia"));
+        }
+    }
+
+    /// <summary>Ahora o, si la ventana aún no ha salido, cuando salga.</summary>
+    private void WhenShown(Action act)
+    {
+        if (IsVisible)
+        {
+            Dispatcher.UIThread.Post(act);
+            return;
+        }
+
+        Opened += Once;
+
+        void Once(object? sender, EventArgs e)
+        {
+            Opened -= Once;
+            Dispatcher.UIThread.Post(act);
         }
     }
 
@@ -531,11 +656,11 @@ public sealed partial class MainWindow
 
     // Preferencias.
 
-    private static string? ReadSetting(string file)
+    private static string? ReadSetting(string file, bool trim = true)
     {
         try
         {
-            return File.Exists(file) ? File.ReadAllText(file).Trim() : null;
+            return File.Exists(file) ? trim ? File.ReadAllText(file).Trim() : File.ReadAllText(file) : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
