@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using SkiaSharp;
 using TeXSync.Model;
 
 namespace TeXSync.Rendering;
@@ -70,9 +72,9 @@ internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
         var reach = Units.FromPoints(Math.Max(effects.Glow?.Radius ?? 0, Math.Max(effects.Shadow?.Blur ?? 0, effects.Reflection?.Blur ?? 0))) + line + hanging + 2;
         var area = new Rect(box.Size).Inflate(reach);
         var scale = Math.Min(Detail, Math.Sqrt(Largest / (area.Width * area.Height)));
-        FilterImage Render(params Action<DrawingContext>?[] parts)
+        RenderTargetBitmap Paint(params Action<DrawingContext>?[] parts)
         {
-            using var target = new RenderTargetBitmap(new PixelSize(Math.Max((int)Math.Ceiling(area.Width * scale), 1), Math.Max((int)Math.Ceiling(area.Height * scale), 1)));
+            var target = new RenderTargetBitmap(new PixelSize(Math.Max((int)Math.Ceiling(area.Width * scale), 1), Math.Max((int)Math.Ceiling(area.Height * scale), 1)));
             using (var context = target.CreateDrawingContext())
             using (context.PushTextOptions(Pictures.SmoothText))
             using (context.PushTransform(Matrix.CreateTranslation(-box.X - area.X, -box.Y - area.Y) * Matrix.CreateScale(scale, scale)))
@@ -83,11 +85,21 @@ internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
                 }
             }
 
-            return FilterImage.From(target);
+            return target;
         }
 
         double Pixels(double points) => Units.FromPoints(points) * scale;
-        var drawn = Render(shape);
+        using var painted = Paint(shape);
+
+        // La imagen mide un número entero de puntos: su área se ajusta para no estirarla.
+        Rect Of(Rect wanted) => new(wanted.X, wanted.Y, painted.PixelSize.Width / scale, painted.PixelSize.Height / scale);
+        if (effects is { Shadow: { } only, SoftEdge: <= 0, Reflection: null, Glow: null, InnerShadow: null, Bevel: null })
+        {
+            _below.Add(Shadowed(painted, only, box.Size, area, scale, angle)); // La sombra sola, lo más corriente: no hace falta pasar por los puntos uno a uno.
+            return;
+        }
+
+        var drawn = FilterImage.From(painted);
         if (effects.SoftEdge > 0)
         {
             var edge = Pixels(effects.SoftEdge);
@@ -99,13 +111,19 @@ internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
 
         if (effects.Reflection is { } reflection)
         {
-            var whole = inside is null || effects.SoftEdge > 0 ? drawn : Render(shape, inside);
+            var whole = drawn;
+            if (inside is not null && effects.SoftEdge <= 0)
+            {
+                using var filled = Paint(shape, inside);
+                whole = FilterImage.From(filled);
+            }
+
             _below.Add((Reflected(whole, reflection, box.Size, area, scale), ReflectedArea(reflection, box.Size, area, angle)));
         }
 
         if (effects.Shadow is { } shadow)
         {
-            _below.Add(Shadowed(drawn, shadow, box.Size, area, scale, angle));
+            _below.Add(Shadowed(_body?.Image ?? painted, shadow, box.Size, area, scale, angle));
         }
 
         if (effects.Glow is { } glow)
@@ -138,9 +156,6 @@ internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
         }
 
         _above = (over.ToBitmap(), Of(area));
-
-        // La imagen mide un número entero de puntos: su área se ajusta para no estirarla.
-        Rect Of(Rect wanted) => new(wanted.X, wanted.Y, drawn.Width / scale, drawn.Height / scale);
     }
 
     /// <summary>Lo que se aparta una sombra, en DIP y en las coordenadas de la forma sin girar.</summary>
@@ -151,14 +166,14 @@ internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
         return (distance * Math.Cos(direction), distance * Math.Sin(direction));
     }
 
-    private static (Bitmap Image, Rect Area) Shadowed(FilterImage drawn, ShapeShadow shadow, Size size, Rect area, double scale, double angle)
+    private static (Bitmap Image, Rect Area) Shadowed(Bitmap drawn, ShapeShadow shadow, Size size, Rect area, double scale, double angle)
     {
         var sigma = Units.FromPoints(shadow.Blur) * scale / 3;
-        var tinted = Tinted(drawn, shadow.Color, shadow.Opacity);
+        var (width, height) = (drawn.PixelSize.Width / scale, drawn.PixelSize.Height / scale);
         var (dx, dy) = Fall(shadow, angle);
         if (shadow is { ScaleX: 1, ScaleY: 1, SkewX: 0, SkewY: 0 })
         {
-            return (SvgFilter.Blur(tinted, sigma, sigma).ToBitmap(), new Rect(area.X + dx, area.Y + dy, drawn.Width / scale, drawn.Height / scale));
+            return (Blurred(drawn, sigma, shadow), new Rect(area.X + dx, area.Y + dy, width, height));
         }
 
         // Deformada alrededor de su ancla y desenfocada después, para que el borde quede igual de blando por todos lados.
@@ -167,15 +182,40 @@ internal sealed class EffectLayers(ShapeEffects effects, double hanging = 0)
             * new Matrix(shadow.ScaleX, Math.Tan(shadow.SkewY * Math.PI / 180) * shadow.ScaleX, Math.Tan(shadow.SkewX * Math.PI / 180) * shadow.ScaleY, shadow.ScaleY, 0, 0)
             * Matrix.CreateTranslation(anchor.X + dx, anchor.Y + dy);
         var target = new Rect(size).TransformToAABB(shape).Inflate(Units.FromPoints(shadow.Blur) + 2);
-        using var flat = tinted.ToBitmap();
+        using var flat = Blurred(drawn, 0, shadow);
         using var surface = new RenderTargetBitmap(new PixelSize(Math.Max((int)Math.Ceiling(target.Width * scale), 1), Math.Max((int)Math.Ceiling(target.Height * scale), 1)));
         using (var context = surface.CreateDrawingContext())
         using (context.PushTransform(shape * Matrix.CreateTranslation(-target.X, -target.Y) * Matrix.CreateScale(scale, scale)))
         {
-            context.DrawImage(flat, new Rect(flat.Size), new Rect(area.X, area.Y, drawn.Width / scale, drawn.Height / scale));
+            context.DrawImage(flat, new Rect(flat.Size), new Rect(area.X, area.Y, width, height));
         }
 
-        return (SvgFilter.Blur(FilterImage.From(surface), sigma, sigma).ToBitmap(), new Rect(target.X, target.Y, surface.PixelSize.Width / scale, surface.PixelSize.Height / scale));
+        return (Blurred(surface, sigma, null), new Rect(target.X, target.Y, surface.PixelSize.Width / scale, surface.PixelSize.Height / scale));
+    }
+
+    /// <summary>Un dibujo desenfocado con <paramref name="sigma"/> puntos de desviación y, si se da una sombra, solo su silueta y con el color de ella.</summary>
+    private static Bitmap Blurred(Bitmap image, double sigma, ShapeShadow? shadow)
+    {
+        var size = image.PixelSize;
+        using var source = new SKBitmap(new SKImageInfo(size.Width, size.Height, image.Format == PixelFormat.Rgba8888 ? SKColorType.Rgba8888 : SKColorType.Bgra8888, SKAlphaType.Premul));
+        image.CopyPixels(new PixelRect(size), source.GetPixels(), source.ByteCount, source.RowBytes);
+        using var result = new SKBitmap(new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        result.Erase(SKColors.Transparent);
+        using (var canvas = new SKCanvas(result))
+        using (var blur = sigma > 0 ? SKImageFilter.CreateBlur((float)sigma, (float)sigma) : null)
+        using (var tint = shadow is null ? null : SKColorFilter.CreateBlendMode(Ink(shadow), SKBlendMode.SrcIn))
+        using (var paint = new SKPaint { ImageFilter = blur, ColorFilter = tint, BlendMode = SKBlendMode.Src })
+        {
+            canvas.DrawBitmap(source, 0, 0, paint);
+        }
+
+        return new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, result.GetPixels(), size, new Vector(96, 96), result.RowBytes);
+
+        static SKColor Ink(ShapeShadow shadow)
+        {
+            var color = Units.Brush(shadow.Color) is ISolidColorBrush { Color: var c } ? c : Colors.Black;
+            return new SKColor(color.R, color.G, color.B, (byte)Math.Round(Math.Clamp(shadow.Opacity, 0, 1) * 255));
+        }
     }
 
     /// <summary>La forma volcada hacia abajo, que se desvanece al alejarse de ella.</summary>
