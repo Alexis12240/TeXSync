@@ -6,7 +6,7 @@ Recibe los reportes anónimos de TeXSync y los pone como issues en un repositori
 
 1. En GitHub, crea un repositorio **privado**, `TeXSync-fallos`. Si se llama de otra forma, cámbialo en `wrangler.jsonc`.
 2. En GitHub, Settings, Developer settings, Fine-grained tokens, crea una llave que solo alcance ese repositorio, con el permiso **Issues: Read and write** y ningún otro.
-3. Crea una cuenta gratuita de Cloudflare. No hace falta poner una tarjeta ni elegir un plan de pago.
+3. Crea una cuenta de Cloudflare. Basta el plan gratuito.
 4. Desde esta carpeta, con Node instalado:
 
    ```text
