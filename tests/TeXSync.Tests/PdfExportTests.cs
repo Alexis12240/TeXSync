@@ -27,6 +27,14 @@ public sealed partial class PdfExportTests
         return output.ToArray();
     }
 
+    [Fact]
+    public async Task Plain_text_is_printed_as_outlines_not_as_an_image()
+    {
+        using var file = Pdfium.PdfFile.Open(await Export(Sample(3)), out _)!;
+        using var page = file.Page(1)!;
+        Assert.False(page.Blends());
+    }
+
     /// <summary>Flujos de contenido del PDF, descomprimidos.</summary>
     private static List<string> Contents(byte[] pdf)
     {

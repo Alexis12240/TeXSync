@@ -13,7 +13,9 @@ namespace TeXSync.Formats.Html;
 /// cambio de formato del texto. Entiende el HTML de los navegadores y el de Word (párrafos <c>MsoNormal</c>, listas
 /// <c>mso-list</c> con su viñeta en <c>&lt;![if !supportLists]&gt;</c>). Lo que no entiende se queda en su texto.
 /// </summary>
-internal sealed partial class HtmlReader(string html)
+/// <param name="comments">Los comentarios de Word, por su número.</param>
+/// <param name="equation">Convierte el OMML de una ecuación; sin él, o si no puede, queda lo que ven los demás programas.</param>
+internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string, Comment>? comments = null, Func<string, Equation?>? equation = null)
 {
     /// <summary>Elementos cuyo contenido no es texto del documento.</summary>
     private static readonly HashSet<string> Hidden = ["head", "script", "style", "title", "xml", "template", "noscript", "textarea", "caption", "select"];
@@ -81,6 +83,11 @@ internal sealed partial class HtmlReader(string html)
     /// <summary>Lee la etiqueta, comentario o directiva que empieza en <paramref name="at"/>; devuelve dónde sigue.</summary>
     private int Tag(int at)
     {
+        if (html.AsSpan(at).StartsWith(OfficeMathHtml.Start, StringComparison.OrdinalIgnoreCase))
+        {
+            return Equation(at);
+        }
+
         if (html.AsSpan(at).StartsWith("<!--"))
         {
             var end = html.IndexOf("-->", at + 4, StringComparison.Ordinal);
@@ -123,7 +130,7 @@ internal sealed partial class HtmlReader(string html)
             return at + 1;
         }
 
-        var tagEnd = TagEnd(at);
+        var tagEnd = TagEnd(html, at);
         var nameEnd = nameStart;
         while (nameEnd < tagEnd && !char.IsWhiteSpace(html[nameEnd]) && html[nameEnd] is not ('/' or '>'))
         {
@@ -142,15 +149,118 @@ internal sealed partial class HtmlReader(string html)
         if (Hidden.Contains(name))
         {
             var end = html.IndexOf("</" + name, tagEnd, StringComparison.OrdinalIgnoreCase);
-            return end < 0 ? html.Length : TagEnd(end) + 1;
+            return end < 0 ? html.Length : TagEnd(html, end) + 1;
+        }
+
+        if (name is "a" or "span" && IsCommentMark(name, attributes) && html.IndexOf("</" + name, tagEnd, StringComparison.OrdinalIgnoreCase) is >= 0 and var after)
+        {
+            return TagEnd(html, after) + 1;
         }
 
         Open(name, attributes, body.TrimEnd().EndsWith('/'));
         return tagEnd + 1;
     }
 
+    /// <summary>
+    /// Una ecuación de Word; devuelve dónde sigue. Detrás va lo mismo para los demás programas (una imagen), que solo se lee si la
+    /// ecuación no se entendió.
+    /// </summary>
+    private int Equation(int at)
+    {
+        var close = html.IndexOf(OfficeMathHtml.End, at, StringComparison.OrdinalIgnoreCase);
+        if (close < 0)
+        {
+            return html.Length;
+        }
+
+        var next = close + OfficeMathHtml.End.Length;
+        if (equation is null || OfficeMathHtml.Read(html[(at + OfficeMathHtml.Start.Length)..close]) is not { } omml || equation(omml) is not { } read)
+        {
+            return next;
+        }
+
+        Ensure();
+        _inlines.Add(read);
+        _space = false;
+        return html.AsSpan(next).TrimStart().StartsWith(OfficeMathHtml.OthersStart, StringComparison.OrdinalIgnoreCase) ? DirectiveEnd(next) : next;
+    }
+
+    /// <summary>Dónde acaba el <c>&lt;![if ...]&gt;</c> que hay en <paramref name="at"/>, con los que lleva dentro.</summary>
+    private int DirectiveEnd(int at)
+    {
+        var depth = 0;
+        while ((at = html.IndexOf("<!", at, StringComparison.Ordinal)) >= 0)
+        {
+            var rest = html.AsSpan(at);
+            if (rest.StartsWith("<!--"))
+            {
+                at = html.IndexOf("-->", at, StringComparison.Ordinal);
+                if (at < 0)
+                {
+                    break;
+                }
+
+                continue;
+            }
+
+            depth += rest.StartsWith("<![if", StringComparison.OrdinalIgnoreCase) ? 1 : rest.StartsWith(OfficeMathHtml.OthersEnd, StringComparison.OrdinalIgnoreCase) ? -1 : 0;
+            at = html.IndexOf('>', at);
+            if (at < 0)
+            {
+                break;
+            }
+
+            at++;
+            if (depth == 0)
+            {
+                return at;
+            }
+        }
+
+        return html.Length;
+    }
+
+    /// <summary>
+    /// ¿Es la marca <c>[AL1]</c> de un comentario de Word o su espacio, que no son texto? En su sitio queda el comentario. También
+    /// anota dónde empieza el tramo comentado, que sí es texto.
+    /// </summary>
+    private bool IsCommentMark(string name, Dictionary<string, string> attributes)
+    {
+        var css = attributes.GetValueOrDefault("style") ?? string.Empty;
+        if (name == "span")
+        {
+            return css.Contains("mso-special-character:comment", StringComparison.OrdinalIgnoreCase);
+        }
+
+        Comment? Find(string? reference) => comments?.GetValueOrDefault(WordComments.NumberOf(reference) ?? string.Empty);
+        if (attributes.GetValueOrDefault("class") == "msocomanchor")
+        {
+            if (Find(attributes.GetValueOrDefault("href")) is { } comment)
+            {
+                Ensure();
+                if (comment.ParentId is null)
+                {
+                    _inlines.Add(new CommentMark(comment.Id, IsEnd: true));
+                }
+
+                _inlines.Add(comment);
+            }
+
+            return true;
+        }
+
+        // Una respuesta va con el comentario al que contesta, sin tramo propio.
+        if (css.Contains("mso-comment-reference", StringComparison.OrdinalIgnoreCase) && Find(Css(css).GetValueOrDefault("mso-comment-reference")) is { ParentId: null } opened)
+        {
+            Ensure();
+            _inlines.Add(new CommentMark(opened.Id));
+        }
+
+        return false;
+    }
+
     /// <summary>Posición del <c>&gt;</c> que cierra la etiqueta, saltando el de dentro de los valores entre comillas.</summary>
-    private int TagEnd(int at)
+    internal static int TagEnd(string html, int at)
     {
         char? quote = null;
         for (var i = at + 1; i < html.Length; i++)
@@ -796,7 +906,7 @@ internal sealed partial class HtmlReader(string html)
     };
 
     /// <summary>Atributos de una etiqueta, en minúsculas y ya decodificados.</summary>
-    private static Dictionary<string, string> Attributes(string body)
+    internal static Dictionary<string, string> Attributes(string body)
     {
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Match match in AttributeRegex().Matches(body))
@@ -809,7 +919,7 @@ internal sealed partial class HtmlReader(string html)
     }
 
     /// <summary>Propiedades de un atributo <c>style</c>, con el nombre en minúsculas.</summary>
-    private static Dictionary<string, string> Css(string? style)
+    internal static Dictionary<string, string> Css(string? style)
     {
         var css = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var declaration in (style ?? string.Empty).Split(';'))

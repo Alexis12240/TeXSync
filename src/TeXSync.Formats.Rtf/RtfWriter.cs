@@ -11,7 +11,8 @@ namespace TeXSync.Formats.Rtf;
 /// número escrito, tablas (también anidadas), imágenes PNG, JPEG, EMF y WMF, y formas.
 /// </summary>
 /// <param name="png">Convierte a PNG una imagen que RTF no tiene (GIF, BMP, TIFF); <c>null</c> si no se puede.</param>
-internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
+/// <param name="equation">El OMML de una ecuación; sin él, va como código LaTeX.</param>
+internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png, Func<Equation, string>? equation = null)
 {
     private readonly StyleSheet _styles = clipping.Styles;
     private readonly List<string> _fonts = ["Calibri"];
@@ -143,8 +144,12 @@ internal sealed class RtfWriter(Clipping clipping, Func<Resource, byte[]?>? png)
                 case Image image when Picture(image.ResourceId, image.Width, image.Height, image.Crop) is { } picture:
                     rtf.Append(@"{\*\shppict").Append(picture).Append('}');
                     break;
-                case Equation equation:
-                    AppendRun(rtf, equation.Display ? $"\\[{equation.Latex}\\]" : $"${equation.Latex}$", new RunFormat(Font: "Cambria Math"), style);
+                case Equation formula when equation is not null:
+                    var ink = style.Color is { } color ? Invariant($@"\cf{Color(color)}") : string.Empty;
+                    rtf.Append(RtfMath.Write(equation(formula), Invariant($@"\f{Font("Cambria Math")}\fs{(int)Math.Round(style.FontSize * 2)}{ink}"), Escape));
+                    break;
+                case Equation formula:
+                    AppendRun(rtf, formula.Display ? $"\\[{formula.Latex}\\]" : $"${formula.Latex}$", new RunFormat(Font: "Cambria Math"), style);
                     break;
                 case PreservedInline preserved when preserved.Text.Length > 0:
                     AppendRun(rtf, preserved.Text, default, style);

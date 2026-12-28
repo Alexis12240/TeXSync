@@ -15,7 +15,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0027](ADR-0027-referencias-y-notas.md) | Vigente | Índice, referencias, citas, notas y números de ecuación en el modelo, con la notación de campos de Word; un solo cálculo (`Fields.Update`) y paso en los dos sentidos. |
 | [0028](ADR-0028-figuras-en-pdf-con-pdfium.md) | Vigente | Figuras en PDF dibujadas con PDFium; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0029](ADR-0029-ortografia-con-hunspell.md) | Vigente | Ortografía con los diccionarios Hunspell de LibreOffice y un lector propio en `TeXSync.Spelling`, sin dependencias. |
-| [0030](ADR-0030-exportar-a-pdf-e-imprimir.md) | Vigente | Exportar a PDF con el lienzo PDF de Skia, con las mismas páginas que se ven; imprimir manda ese PDF al sistema. |
+| [0030](ADR-0030-exportar-a-pdf-e-imprimir.md) | Vigente | Exportar a PDF con el lienzo PDF de Skia, con las mismas páginas que se ven; imprimir manda ese PDF a la impresora elegida, sin otro programa. |
 | [0032](ADR-0032-eps-con-interprete-propio.md) | Vigente | Figuras EPS dibujadas con un intérprete propio de PostScript, sin Ghostscript; a Word pasan como PNG y en LaTeX sigue el original. |
 | [0033](ADR-0033-articulos-y-presentaciones.md) | Vigente | Artículo o presentación como dato del documento (`Document.Kind`), que fija el formato o la clase y no la página. Cómo se convierte uno en otro. |
 | [0034](ADR-0034-abrir-pdf.md) | Vigente | Abrir un PDF como documento: se deducen párrafos, títulos, listas, tablas y figuras en `TeXSync.Formats.Pdf`. PDFium pasa a su propio módulo, `TeXSync.Pdfium`. El PDF nunca se sobrescribe. |

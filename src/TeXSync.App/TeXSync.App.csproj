@@ -43,6 +43,7 @@
     <ProjectReference Include="..\TeXSync.Distribution\TeXSync.Distribution.csproj" />
     <ProjectReference Include="..\TeXSync.Tex\TeXSync.Tex.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.OpenXml\TeXSync.Formats.OpenXml.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Pdf\TeXSync.Formats.Pdf.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Pptx\TeXSync.Formats.Pptx.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Html\TeXSync.Formats.Html.csproj" />

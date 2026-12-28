@@ -274,6 +274,7 @@ public static partial class Editing
         var lists = new Dictionary<int, int>();
         var sequences = new Dictionary<int, int>();
         var images = new Dictionary<string, string>();
+        var comments = clipping.WithComments ? NewCommentIds(document, clipping) : [];
 
         int List(int id)
         {
@@ -419,8 +420,13 @@ public static partial class Editing
                     return entry with { Origin = null, Wrapper = null }; // Sus marcas de campo no vienen: se escribe entera.
                 case Bookmark bookmark:
                     return whole ? new Bookmark(bookmark.Name, bookmark.IsEnd) : null;
-                case CommentMark or Comment:
-                    return null; // Un comentario se queda donde se escribió: la copia lleva solo el texto.
+                case CommentMark mark:
+                    return comments.TryGetValue(mark.Id, out var marked) ? new CommentMark(marked, mark.IsEnd) : null;
+                case Comment comment:
+                    // Lo normal es que un comentario se quede donde se escribió y la copia lleve solo el texto.
+                    return comments.TryGetValue(comment.Id, out var number)
+                        ? comment with { Id = number, ParentId = comment.ParentId is { } parent ? comments.GetValueOrDefault(parent) : null, Blocks = CommentBlocks(document, comment.Text), Source = null, Origin = null, Wrapper = null }
+                        : null;
                 case Note note:
                     return note with { Blocks = [.. note.Blocks.Select(MapNote)], Origin = null, Wrapper = null };
                 case TextRun { Wrapper: { } wrapper } when wrapper.Is(Wrapper.Deletion):

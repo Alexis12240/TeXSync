@@ -23,6 +23,12 @@ public sealed record Clipping(ImmutableArray<Block> Blocks)
     /// </summary>
     public object? Source { get; init; }
 
+    /// <summary>
+    /// Sus comentarios se pegan con el texto, como comentarios nuevos: los trae lo copiado en Word. Lo copiado en TeXSync los deja
+    /// donde se escribieron.
+    /// </summary>
+    public bool WithComments { get; init; }
+
     /// <summary>Texto plano, con un salto de línea entre bloques.</summary>
     public string PlainText => string.Join('\n', Blocks.Select(b => b.PlainText));
 }

@@ -94,7 +94,7 @@ public sealed class HtmlClipboardTests
 
         var bytes = Encoding.UTF8.GetBytes(html);
         int Offset(string name) => int.Parse(html.Split(name + ":")[1][..10], System.Globalization.CultureInfo.InvariantCulture);
-        Assert.StartsWith("<html>", Encoding.UTF8.GetString(bytes[Offset("StartHTML")..]), StringComparison.Ordinal);
+        Assert.StartsWith("<html ", Encoding.UTF8.GetString(bytes[Offset("StartHTML")..]), StringComparison.Ordinal);
         Assert.StartsWith("<!--EndFragment-->", Encoding.UTF8.GetString(bytes[Offset("EndFragment")..]), StringComparison.Ordinal);
         Assert.Equal(bytes.Length, Offset("EndHTML"));
 

@@ -5,8 +5,8 @@ using Microsoft.Win32;
 namespace TeXSync.App;
 
 /// <summary>
-/// Impresoras del sistema y envío de un PDF a una de ellas, sin controlador de impresión propio: en Windows, el programa
-/// de PDF del sistema con el verbo <c>printto</c>; en macOS y Linux, <c>lp</c> de CUPS.
+/// Impresoras del sistema y envío de un PDF a una de ellas: en Windows, dibujándolo en ella (<see cref="WindowsPrinter"/>); en
+/// macOS y Linux, con <c>lp</c> de CUPS.
 /// </summary>
 internal static class Printers
 {
@@ -35,54 +35,69 @@ internal static class Printers
         }
     }
 
-    /// <summary>Si el sistema puede pedir a la impresora que imprima por las dos caras (CUPS, con <c>lp -o sides</c>).</summary>
-    public static bool CanDuplex => !OperatingSystem.IsWindows();
+    /// <summary>¿Puede la impresora (o la predeterminada, con <c>null</c>) imprimir por las dos caras? Con CUPS se le pide siempre.</summary>
+    public static bool CanDuplex(string? printer) =>
+        !OperatingSystem.IsWindows() || ((printer ?? WindowsPrinter.Default()) is { } name && WindowsPrinter.CanDuplex(name));
 
     /// <summary>
     /// Manda el PDF a la impresora (o a la predeterminada, con <c>null</c>) tantas veces como copias; con
-    /// <paramref name="duplex"/>, por las dos caras volteando por el borde largo. Devuelve qué se hizo.
+    /// <paramref name="duplex"/>, por las dos caras volteando por el borde largo. Devuelve qué se hizo. Lanza
+    /// <see cref="IOException"/>, con la causa, si no se pudo, y <see cref="OperationCanceledException"/> si se canceló.
     /// </summary>
-    public static string Send(string path, string? printer, int copies, bool duplex = false)
+    public static Task<string> SendAsync(byte[] pdf, string title, string? printer, int copies, bool duplex = false) => Task.Run(() =>
     {
-        if (!OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows())
         {
-            var arguments = new List<string> { "-n", copies.ToString(System.Globalization.CultureInfo.InvariantCulture) };
-            if (duplex)
-            {
-                arguments.AddRange(["-o", "sides=two-sided-long-edge"]);
-            }
-
-            if (printer is not null)
-            {
-                arguments.AddRange(["-d", printer]);
-            }
-
-            arguments.Add(path);
-            using var lp = Process.Start(new ProcessStartInfo("lp", arguments) { UseShellExecute = false });
-            return Sent(printer, copies);
+            WindowsPrinter.Print(pdf, title, printer ?? WindowsPrinter.Default() ?? throw new IOException("no hay ninguna impresora instalada."), copies, duplex);
+        }
+        else
+        {
+            Lp(pdf, title, printer, copies, duplex);
         }
 
+        return $"Enviado a {printer ?? "la impresora predeterminada"}{(copies > 1 ? $": {copies} copias" : string.Empty)}.";
+    });
+
+    private static void Lp(byte[] pdf, string title, string? printer, int copies, bool duplex)
+    {
+        var arguments = new List<string> { "-n", copies.ToString(System.Globalization.CultureInfo.InvariantCulture), "-t", title, "-o", duplex ? "sides=two-sided-long-edge" : "sides=one-sided" };
+        if (printer is not null)
+        {
+            arguments.AddRange(["-d", printer]);
+        }
+
+        Process lp;
         try
         {
-            for (var copy = 0; copy < copies; copy++)
-            {
-                using var print = Process.Start(printer is null
-                    ? new ProcessStartInfo(path) { UseShellExecute = true, Verb = "print" }
-                    : new ProcessStartInfo(path) { UseShellExecute = true, Verb = "printto", Arguments = $"\"{printer}\"" });
-            }
-
-            return Sent(printer, copies);
+            lp = Process.Start(new ProcessStartInfo("lp", arguments) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
         }
         catch (Win32Exception)
         {
-            // El programa de PDF no imprime sin abrirse (Edge, por ejemplo): se abre y se imprime desde él.
-            using var open = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            return "Abierto en el visor de PDF para imprimirlo.";
+            throw new IOException("falta el sistema de impresión (CUPS).");
+        }
+
+        using (lp)
+        {
+            // Sin archivo, lp lee el documento de su entrada. Si se niega, la cierra antes de tiempo y lo que cuenta es su aviso.
+            var error = lp.StandardError.ReadToEndAsync();
+            var output = lp.StandardOutput.ReadToEndAsync();
+            try
+            {
+                lp.StandardInput.BaseStream.Write(pdf);
+                lp.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+            }
+
+            lp.WaitForExit();
+            _ = output.Result;
+            if (lp.ExitCode != 0)
+            {
+                throw new IOException(error.Result.Trim() is { Length: > 0 } said ? said : "la impresora no aceptó el documento.");
+            }
         }
     }
-
-    private static string Sent(string? printer, int copies) =>
-        $"Enviado a {(printer is null ? "la impresora predeterminada" : printer)}{(copies > 1 ? $": {copies} copias" : string.Empty)}.";
 
     private static string Run(string program, string arguments)
     {
