@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -142,9 +143,9 @@ internal sealed partial class SettingsView : UserControl
     private static void Toggle(StackPanel rows, string title, string? detail, bool on, Action<bool> change) =>
         Add(rows, SettingsControls.Row(title, detail, SettingsControls.Switch(on, change, title)));
 
-    private static ComboBox Choice(string title, IReadOnlyList<(string Name, string Value)> options, string current, Action<string> choose)
+    internal static ComboBox Choice(string title, IReadOnlyList<(string Name, string Value)> options, string current, Action<string> choose)
     {
-        var box = new ComboBox { MinWidth = 180, CornerRadius = new CornerRadius(8), ItemsSource = options.Select(o => o.Name).ToList(), SelectedIndex = Math.Max(0, options.ToList().FindIndex(o => o.Value == current)) };
+        var box = new ComboBox { MinWidth = 180, CornerRadius = new CornerRadius(8), ItemsSource = options.Select(o => o.Name).ToList(), ItemTemplate = new FuncDataTemplate<string>((name, _) => new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis }), SelectedIndex = Math.Max(0, options.ToList().FindIndex(o => o.Value == current)) };
         AutomationProperties.SetName(box, title);
         box.SelectionChanged += (_, _) =>
         {
