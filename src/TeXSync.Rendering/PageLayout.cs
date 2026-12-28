@@ -3570,6 +3570,14 @@ internal sealed partial class PageLayout
             string text, int offset, List<ValueSpan<TextRunProperties>> spans, List<InlineObject> objects, TextRunProperties defaults, Dictionary<int, double> tabs, double size)
             : ITextSource
         {
+            /// <summary>
+            /// Con letras de dos <c>char</c>, como 𝑝, Avalonia cuenta mal los trozos ya compuestos aquí y falla al llegar a uno que no lo esté:
+            /// se componen aquí todos (<c>true</c>) o, con escritura de derecha a izquierda, ninguno (<c>false</c>).
+            /// </summary>
+            private readonly bool? _shapesAll = text.AsSpan(offset).ContainsAnyInRange('\uD800', '\uDFFF') && spans.Exists(s => IsShaped(s.Value)) ? LetterMetrics.Shapes(text.AsSpan(offset)) : null;
+
+            private static bool IsShaped(TextRunProperties properties) => properties is ScaledRunProperties { Letters: var letters, Symbols: var symbols } && (letters != LetterMetrics.None || symbols is not null);
+
             public Avalonia.Media.TextFormatting.TextRun? GetTextRun(int textSourceIndex)
             {
                 // Sin marca de fin de párrafo: ocuparía una posición más y la última línea no acabaría en el texto.
@@ -3622,8 +3630,13 @@ internal sealed partial class PageLayout
                     }
                 }
 
+                if (_shapesAll == true && text[at] == '\n')
+                {
+                    return new TextEndOfLine();
+                }
+
                 // Los símbolos también: si Avalonia les cambia la letra, pierden de qué fuente eran.
-                return properties is ScaledRunProperties { Letters: var letters, Symbols: var symbols } && (letters != LetterMetrics.None || symbols is not null) && letters.Shape(text.AsMemory(at, end - at), properties) is { } shaped
+                return (_shapesAll ?? IsShaped(properties)) && ((properties as ScaledRunProperties)?.Letters ?? LetterMetrics.None).Shape(text.AsMemory(at, end - at), properties) is { } shaped
                     ? shaped
                     : new TextCharacters(text.AsMemory(at, end - at), properties);
             }
