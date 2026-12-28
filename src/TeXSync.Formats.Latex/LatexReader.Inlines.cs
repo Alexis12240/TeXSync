@@ -76,13 +76,18 @@ internal sealed partial class LatexReader
 
         if (label && LatexLexer.CloseBracket(_s, at, end) is > 0 and var bracket)
         {
-            Keep(new PreservedInline("item", LatexLexer.PlainText(_s, at + 1, bracket) + " "), at, bracket + 1);
+            Keep(new PreservedInline("item", LatexLexer.PlainText(_s, at + 1, bracket) + " ") { Format = _labelFormat }, at, bracket + 1);
             at = LatexLexer.Blank(_s, bracket + 1, end);
         }
 
         while (at < end)
         {
             var c = _s[at];
+            if (!single && c == '\\' && _kind != DocumentKind.Presentation && open.Count == 0 && BreaksWithGap(at, end))
+            {
+                break;
+            }
+
             if (LatexLexer.TextAtom(_s, at, end, out var next, out var atom) || (single && LatexLexer.IsSpace(c)))
             {
                 var blank = LatexLexer.IsSpace(c);
@@ -399,7 +404,7 @@ internal sealed partial class LatexReader
                 latex = wrapper == "array" ? "\\begin{array}{rcl}" + latex + "\\end{array}" : "\\begin{" + wrapper + "}" + latex + "\\end{" + wrapper + "}";
             }
 
-            Keep(new Equation(latex, display) { Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
+            Keep(new Equation(latex, display) { Color = Format().Color, Space = display && _kind != DocumentKind.Presentation ? BySize(10, 11, 12) : null, Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
         }
     }
 
@@ -570,6 +575,13 @@ internal sealed partial class LatexReader
     /// </summary>
     private PreservedInline Gap(string name, double points, RunFormat format, bool ruled = false) =>
         new(name, "\u00A0") { Format = format with { LetterSpacing = Math.Round((points - WidthOf("\u00A0", format.Size ?? NormalSize, false, format.Font)) * 20) / 20, Underline = ruled || format.Underline } };
+
+    /// <summary>Formato de la etiqueta propia de un elemento (<c>\item[…]</c>): en <c>description</c>, negrita.</summary>
+    private RunFormat _labelFormat;
+
+    /// <summary>¿Es un salto de línea con su espacio (<c>\\[1cm]</c>)?</summary>
+    private bool BreaksWithGap(int at, int end) =>
+        LatexLexer.Is(_s, at, end, "\\\\") && at + 2 < end && _s[at + 2] is '[' or '*' && at + 2 is var next && LatexLexer.Arguments(_s, ref next, end, "*o")[1] is { } gap && Natural(_s[gap]) is > 2;
 
     /// <summary>LaTeX se come los espacios que siguen a una orden sin argumentos.</summary>
     private int AfterCommand(int next, int end)

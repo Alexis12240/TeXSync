@@ -2663,7 +2663,7 @@ internal sealed partial class PageLayout
         /// </summary>
         public void AppendEquation(Equation equation, int inline)
         {
-            var formula = Formula.For(equation.Latex, equation.Display);
+            var formula = Formula.For(equation.Color is { } color && !string.IsNullOrWhiteSpace(equation.Latex) ? $"\\textcolor{{#{color}}}{{{equation.Latex}}}" : equation.Latex, equation.Display);
             var (size, ascent) = formula.Measure(_size);
             if (!equation.Display)
             {
@@ -2676,7 +2676,7 @@ internal sealed partial class PageLayout
                 Break();
             }
 
-            var air = _size * 0.3;
+            var air = equation.Space is { } space ? Units.FromPoints(space) : _size * 0.3;
             var indent = _text.Length == 0 ? _first : 0;
             var line = new Size(Math.Max(size.Width, _body - indent - 1), size.Height + (2 * air));
             var numbers = Numbers(equation, size.Height);

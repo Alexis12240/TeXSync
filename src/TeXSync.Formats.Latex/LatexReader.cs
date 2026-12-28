@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -47,6 +48,17 @@ internal sealed partial class LatexReader
 
         /// <summary>Interlineado, en veces el sencillo.</summary>
         public required double Stretch { get; set; }
+
+        /// <summary>El <c>\parskip</c> que vale dentro; <c>null</c> es el del texto.</summary>
+        public double? ParSkip { get; set; }
+
+        /// <summary>El espacio que deja al cerrarse, como mínimo.</summary>
+        public double SkipAfter { get; set; }
+
+        /// <summary>Las medidas de la lista, si es una, y si ya empezó algún elemento.</summary>
+        public ListSkips? Skips { get; set; }
+
+        public bool HasItems { get; set; }
 
         /// <summary>Las medidas de las tablas al abrirlo, que vuelven al cerrarlo.</summary>
         public TableLook? Tables { get; set; }
@@ -188,12 +200,15 @@ internal sealed partial class LatexReader
         var itemText = string.Empty;
         double? space = null; // El de las órdenes que preceden al siguiente párrafo.
         var stays = false;
+        var skips = new Skips();
+        var spaced = _kind != DocumentKind.Presentation;
         var at = story.Start;
         var end = story.End;
 
         void Push(Frame frame)
         {
             frame.Tables = _tables;
+            frame.ParSkip ??= frames.Count > 0 ? frames.Peek().ParSkip : null;
             frames.Push(frame);
         }
 
@@ -224,10 +239,20 @@ internal sealed partial class LatexReader
                 Add(new Paragraph(Slides.TitleStyle, []), untitled.Position, untitled.Position, untitled.Scope, generated: true);
             }
 
+            var starts = inBody && (_break is not null || _open is null || pageBreak);
+            if (spaced && !(generated && node is Paragraph { StyleId: null, Inlines.Length: 0 }))
+            {
+                node = Spaced(node, skips, frames.Peek().ParSkip ?? _parSkip, starts, story.Blocks.LastOrDefault(), gap =>
+                {
+                    var last = story.Blocks[^1].End;
+                    Add(new Paragraph(null, []) { Format = new ParagraphFormat(SpaceBefore: 0, SpaceAfter: 0, ExactLineHeight: gap) }, last, last, scope: null, generated: true);
+                });
+            }
+
             if (inBody)
             {
-                var starts = _break is not null || _open is null;
-                if (space is { } given && !generated)
+                starts = _break is not null || _open is null;
+                if (!spaced && space is { } given && !generated)
                 {
                     node = !starts || stays ? WithSpace(node, given, starts, story.Blocks.LastOrDefault()) : node;
                     (space, stays) = (null, false);
@@ -330,6 +355,11 @@ internal sealed partial class LatexReader
             var inner = LatexLexer.Blank(_s, open + 1, close);
             var read = ReadInlines(inner, close, default, single: true);
             var paragraph = new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]);
+            if (style == "Caption" && !_centeredCaptions && WidthOf(paragraph) * (_captionSize / NormalSize) > LineWidth * 0.86)
+            {
+                paragraph = paragraph with { Alignment = ParagraphAlignment.Justify }; // Con el nombre y el número pasa de un renglón: no va centrada.
+            }
+
             if (level > 0)
             {
                 paragraph = paragraph with
@@ -342,7 +372,7 @@ internal sealed partial class LatexReader
             }
 
             Add(paragraph, inner, Math.Max(inner, read.End), scope, default, read.Inlines, numbered: paragraph.List is not null);
-            noIndent = level > 0;
+            noIndent = level > 0 && !_indentsFirst;
         }
 
         // El texto entre llaves de un título de diapositiva o de recuadro; from es donde empieza su orden, si la tiene.
@@ -360,6 +390,7 @@ internal sealed partial class LatexReader
         {
             var frame = frames.Peek();
             _stretch = null;
+            _labelFormat = frame.Format with { Bold = frame.Format.Bold || frame.Name == "description" };
             var text = ReadInlines(at, end, frame.Format, single: false, label, inBody);
             frame.Stretch = _stretch ?? frame.Stretch;
             if (text.Inlines.Count > 0)
@@ -367,7 +398,7 @@ internal sealed partial class LatexReader
                 var paragraph = new Paragraph(null, [.. text.Inlines.Select(i => (Inline)i.Node)]);
                 noIndent |= IsBlockDrawing(at);
                 paragraph = Style(paragraph, frame, text.Alignment);
-                if (!frame.HasContent && LatexCommands.Floats.Contains(frame.Name) && text.Inlines.Exists(i => i.Node is Image))
+                if (!spaced && !frame.HasContent && LatexCommands.Floats.Contains(frame.Name) && text.Inlines.Exists(i => i.Node is Image))
                 {
                     paragraph = paragraph with { Format = paragraph.Format with { SpaceBefore = FloatGap } };
                 }
@@ -453,16 +484,24 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
-                if (inBody && SpaceOf(name, ref next, end, out var kept) is { } added)
+                if (SpaceOf(name, ref next, end, out var kept) is { } added && (inBody || spaced))
                 {
                     space = (space ?? 0) + added;
                     stays |= kept;
+                    skips.Glue(added, kept);
                     extras.Add(at..next);
                     at = next;
                     continue;
                 }
 
                 if (TableOrder(name, ref next, end))
+                {
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
+                if (spaced && ListOrder(name, ref next, end, frame))
                 {
                     extras.Add(at..next);
                     at = next;
@@ -525,12 +564,16 @@ internal sealed partial class LatexReader
 
                         if (IsList(environment))
                         {
+                            var begins = StartsParagraph(at, story, skips);
                             Push(OpenList(environment, at, ref next, end, frame));
                             at = next;
                             if (environment == "thebibliography")
                             {
+                                BeginChapter(_source.HeadingCommands[0], inBody);
                                 Title(BibliographyTitle, "Heading1", at, frame.Scope);
                             }
+
+                            OpenSkips(frames.Peek(), frames.Peek().Skips!, begins, frame.ParSkip ?? _parSkip, skips);
 
                             continue;
                         }
@@ -549,7 +592,19 @@ internal sealed partial class LatexReader
                             var given = LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
                             _wrapSide = environment == "wrapfigure" && given.Length > 1 && given[1] is { } side ? _s[side] : _wrapSide;
                             var boxed = BoxTitle(environment, ref next, end);
+                            var begins = StartsParagraph(at, story, skips);
                             Push(OpenEnvironment(environment, at, next, frame, theorem));
+                            if (spaced && LatexCommands.Floats.Contains(environment) && environment is not ("wrapfigure" or "wraptable" or "subfigure" or "subtable"))
+                            {
+                                skips.Around(FloatSkip);
+                                (frames.Peek().ParSkip, frames.Peek().SkipAfter) = (0, FloatSkip);
+                            }
+                            else if (theorem is not null || environment is "center" or "flushleft" or "flushright" or "proof" or "quote" or "quotation" or "verse")
+                            {
+                                var around = SkipsAt(ListDepth(frame.Scope) + 1);
+                                OpenSkips(frames.Peek(), environment switch { "quote" or "verse" => around, "quotation" => around with { Paragraph = 0 }, _ => around with { Paragraph = frame.ParSkip ?? _parSkip } }, begins, frame.ParSkip ?? _parSkip, skips);
+                            }
+
                             at = next;
                             if (boxed is { } heading1)
                             {
@@ -616,6 +671,15 @@ internal sealed partial class LatexReader
                                 top.Scope!.Close = string.Empty;
                             }
 
+                            if (top.Scope is { IsFloat: true })
+                            {
+                                skips.Around(top.SkipAfter);
+                            }
+                            else
+                            {
+                                skips.AtLeast(top.SkipAfter);
+                            }
+
                             _wrapSide = closed == "wrapfigure" ? null : _wrapSide;
                             _numbered = top.Numbered;
                             if (closed == "proof" && story.Blocks.LastOrDefault() is { Node: Paragraph, IsGenerated: false } proven && top.Scope!.Contains(proven.Scope))
@@ -637,6 +701,12 @@ internal sealed partial class LatexReader
                         }
 
                         pendingItem = true;
+                        if (frame is { Skips: { } list, HasItems: true })
+                        {
+                            skips.AtLeast(list.Item);
+                        }
+
+                        frame.HasItems = true;
                         next = Overlay(next, end);
                         var opening = at;
                         if (name == "bibitem")
@@ -748,6 +818,19 @@ internal sealed partial class LatexReader
                         at = next;
                         continue;
 
+                    case "\\" when spaced:
+                        // \\[1cm]: ReadInlines acaba ahí el párrafo para que el hueco sea suyo.
+                        var breaking = next;
+                        if (LatexLexer.Arguments(_s, ref breaking, end, "*o")[1] is { } gap && Natural(_s[gap]) is { } height)
+                        {
+                            skips.Glue(height);
+                            (skips.SameParagraph, noIndent) = (true, true);
+                            next = breaking;
+                        }
+
+                        at = next;
+                        continue;
+
                     case "par" or "endgraf" or "\\" or "newline":
                         at = next;
                         continue;
@@ -813,6 +896,7 @@ internal sealed partial class LatexReader
                 {
                     LatexLexer.Arguments(_s, ref next, end, "*o");
                     next = LatexLexer.Blank(_s, next, end);
+                    BeginChapter(name, inBody);
                     if (next < end && _s[next] == '{' && LatexLexer.CloseBrace(_s, next, end) is > 0 and var close)
                     {
                         Single("Heading" + heading.ToString(System.Globalization.CultureInfo.InvariantCulture), heading, at, next, close, frame);
@@ -835,6 +919,7 @@ internal sealed partial class LatexReader
                     var file = LatexLexer.Arguments(_s, ref next, end, signature) is [{ } argument, ..] ? _s[argument] : string.Empty;
                     if (Contents(name, file) is var (title, field))
                     {
+                        BeginChapter(title.Length > 0 ? _source.HeadingCommands[0] : string.Empty, inBody);
                         Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field }, at, next, frame.Scope);
                     }
                     else if (name is "bibliography" or "printbibliography" && _bibliography.Count > 0)
@@ -926,6 +1011,22 @@ internal sealed partial class LatexReader
     private string Environment(ref int next, int end) =>
         LatexLexer.Arguments(_s, ref next, end, "m")[0] is { } name ? _s[name].Trim() : string.Empty;
 
+    /// <summary>Un capítulo empieza página, y en la suya no va el encabezado de las demás.</summary>
+    private void BeginChapter(string command, bool inBody)
+    {
+        if (command != "chapter" || !inBody || _class is "ctexart")
+        {
+            return;
+        }
+
+        if (_open is not null)
+        {
+            _break ??= _twoSided ? SectionStart.OddPage : SectionStart.NextPage;
+        }
+
+        _firstStyle ??= _pageStyle.Name is "plain" or "empty" ? null : StyleNamed("plain");
+    }
+
     /// <summary>Dónde acaba un entorno abierto, contando los del mismo nombre anidados; negativo si no se cierra.</summary>
     private (int Content, int End) EnvironmentEnd(string environment, int at, int end)
     {
@@ -993,6 +1094,30 @@ internal sealed partial class LatexReader
         }
 
         return false;
+    }
+
+    /// <summary>¿Lo que hay en <paramref name="at"/> empieza párrafo, tras una línea en blanco u otra cosa que no sea texto?</summary>
+    private bool StartsParagraph(int at, Story story, Skips skips) =>
+        skips.Any || story.Blocks.LastOrDefault()?.Node is not Paragraph { StyleId: null } || _s[..at].AsSpan().TrimEnd() is var before && (before.EndsWith("\\par", StringComparison.Ordinal) || _s.AsSpan(before.Length, at - before.Length).Count('\n') > 1);
+
+    /// <summary>El espacio con el que empieza y acaba una lista o un entorno que LaTeX hace con una.</summary>
+    private static void OpenSkips(Frame frame, ListSkips measures, bool startsParagraph, double outer, Skips skips)
+    {
+        var around = measures.Top + (startsParagraph ? measures.Extra : 0);
+        skips.AtLeast(around + outer - measures.Paragraph);
+        (frame.ParSkip, frame.SkipAfter) = (measures.Paragraph, around);
+    }
+
+    /// <summary>Cuántas listas hay alrededor.</summary>
+    private static int ListDepth(Scope? scope)
+    {
+        var depth = 0;
+        for (; scope is not null; scope = scope.Outer)
+        {
+            depth += scope.IsEnvironment && (IsList(scope.Name) || scope.Name is "quote" or "quotation" or "verse") ? 1 : 0;
+        }
+
+        return depth;
     }
 
     /// <summary>Título y campo del índice que pide una orden; <c>null</c> si no pide ninguno.</summary>
@@ -1074,6 +1199,8 @@ internal sealed partial class LatexReader
 
         var options = environment != "thebibliography" && argument is { } range ? _s[range] : string.Empty;
         ListItem? item = null;
+        ListLevel? definition = null;
+        var look = ListLook(environment, ListDepth(outer.Scope) + 1, ListsOf(environment, outer.Scope) + 1, options, 0);
         if (environment != "description")
         {
             var parent = outer.Scope;
@@ -1083,7 +1210,16 @@ internal sealed partial class LatexReader
             }
 
             var level = Math.Min(8, (parent?.List?.Level + 1) ?? 0);
-            var definition = ListLevelOf(environment, numbered, options, level);
+            definition = ListLevelOf(environment, numbered, options, ListsOf(environment, outer.Scope), level) with { LeftIndent = null };
+            var outerLeft = IndentIn(outer);
+            var shown = definition.Text.Replace("%" + (level + 1).ToString(CultureInfo.InvariantCulture), environment == "thebibliography" ? argument is { } widest ? _s[widest] : "9" : "9", StringComparison.Ordinal);
+            look = ListLook(environment, ListDepth(outer.Scope) + 1, ListsOf(environment, outer.Scope) + 1, options, WidthOf(shown, NormalSize, false, null));
+            definition = definition with { LeftIndent = Math.Round(outerLeft + look.Left, 1), FirstLineIndent = -look.Gap, Alignment = ParagraphAlignment.Right };
+            if (environment == "thebibliography" && !numbered)
+            {
+                definition = definition with { LeftIndent = 12, FirstLineIndent = -12, Alignment = ParagraphAlignment.Left }; // Autor y año, con sangría francesa (\bibhang).
+            }
+
             // Un nivel interior usa la lista del exterior salvo que esta ya tenga otra cosa en ese nivel.
             var id = parent?.List?.List is { } same && (!_listLevels.TryGetValue((same, level), out var used) || used == definition) ? same : 0;
             if (id == 0)
@@ -1103,9 +1239,10 @@ internal sealed partial class LatexReader
             item = new ListItem(id, level);
         }
 
-        var left = 25d * ((item?.Level ?? 0) + 1);
+        var left = definition?.LeftIndent ?? Math.Round(IndentIn(outer) + look.Left, 1);
         return new Frame
         {
+            Skips = look.Skips,
             Name = environment,
             Scope = new Scope(outer.Scope, environment)
             {
@@ -1119,13 +1256,34 @@ internal sealed partial class LatexReader
             Format = outer.Format,
             Alignment = outer.Alignment,
             Indent = ParagraphFormat.None with { LeftIndent = left },
-            Box = (outer.Box ?? _box) - left,
+            Box = (outer.Box ?? _box) - left + IndentIn(outer),
             Columns = outer.Columns,
             Column = outer.Column,
             Stretch = outer.Stretch,
             Numbered = _numbered,
         };
     }
+
+    /// <summary>La sangría que ya hay donde empieza una lista.</summary>
+    private double IndentIn(Frame outer) => outer.Indent.LeftIndent ?? _leftSkip;
+
+    /// <summary>Cuántas listas de la misma clase hay alrededor: de ellas dependen la viñeta y la forma del número.</summary>
+    private static int ListsOf(string environment, Scope? scope)
+    {
+        var count = 0;
+        for (; scope is not null; scope = scope.Outer)
+        {
+            count += scope.IsEnvironment && IsList(scope.Name) && scope.Name.Contains("enum", StringComparison.Ordinal) == environment.Contains("enum", StringComparison.Ordinal) ? 1 : 0;
+        }
+
+        return count;
+    }
+
+    /// <summary>Babel en español cambia las viñetas y los números de las listas y pone un punto tras los de los títulos.</summary>
+    private bool SpanishLayout => _language?.StartsWith("es", StringComparison.Ordinal) == true && LatexWriter.IsLoaded(_s, "babel") && !SpanishOptions().IsMatch(_s);
+
+    [GeneratedRegex(@"es-(?:nolayout|minimal|noitemize|sloppy)")]
+    private static partial Regex SpanishOptions();
 
     [GeneratedRegex(@"(?<![\\%])\\bibitem(?![a-zA-Z])")]
     private static partial Regex BibItem();
@@ -1134,7 +1292,7 @@ internal sealed partial class LatexReader
     private int _lastNumbered;
 
     /// <summary>Nivel de una lista con la numeración de LaTeX o la de las opciones (<c>label=(\alph*)</c>, <c>start=3</c>, <c>[a)]</c>).</summary>
-    private static ListLevel ListLevelOf(string environment, bool numbered, string options, int level)
+    private ListLevel ListLevelOf(string environment, bool numbered, string options, int depth, int level)
     {
         var indent = 25d * (level + 1);
         if (!numbered)
@@ -1144,13 +1302,14 @@ internal sealed partial class LatexReader
                 return new ListLevel(NumberFormat.Bullet, string.Empty) { LeftIndent = 12, FirstLineIndent = -12 }; // Autor y año: sin marca, con sangría francesa (\bibhang).
             }
 
-            string[] bullets = ["•", "–", "∗", "·"];
-            return new ListLevel(NumberFormat.Bullet, bullets[Math.Min(level, 3)]) { LeftIndent = indent, FirstLineIndent = -15 };
+            string[] bullets = SpanishLayout ? ["▪", "•", "◦", "⋄"] : ["•", "–", "∗", "·"];
+            return new ListLevel(NumberFormat.Bullet, bullets[Math.Min(depth, 3)]) { LeftIndent = indent, FirstLineIndent = -15 };
         }
 
         (NumberFormat Format, string Before, string After)[] defaults =
-            [(NumberFormat.Arabic, "", "."), (NumberFormat.LowerLetter, "(", ")"), (NumberFormat.LowerRoman, "", "."), (NumberFormat.UpperLetter, "", ".")];
-        var (format, before, after) = environment == "thebibliography" ? (NumberFormat.Arabic, "[", "]") : defaults[Math.Min(level, 3)];
+            SpanishLayout ? [(NumberFormat.Arabic, "", "."), (NumberFormat.LowerLetter, "", ")"), (NumberFormat.Arabic, "", ")"), (NumberFormat.LowerLetter, "", "′)")]
+            : [(NumberFormat.Arabic, "", "."), (NumberFormat.LowerLetter, "(", ")"), (NumberFormat.LowerRoman, "", "."), (NumberFormat.UpperLetter, "", ".")];
+        var (format, before, after) = environment == "thebibliography" ? (NumberFormat.Arabic, "[", "]") : defaults[Math.Min(depth, 3)];
         var start = 1;
         var label = string.Empty;
         foreach (var option in SplitOptions(options))

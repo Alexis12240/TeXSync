@@ -120,6 +120,9 @@ public sealed record ListLevel(NumberFormat Format, string Text, int Start = 1)
     /// </summary>
     public int? RestartAfter { get; init; }
 
+    /// <summary>Palabra delante del número de un título (<c>Capítulo</c>), que forma parte de <see cref="Text"/> y no va en los índices ni en las citas.</summary>
+    public string? Word { get; init; }
+
     /// <summary>Tamaño del número o la viñeta respecto al del texto.</summary>
     public double Scale { get; init; } = 1;
 

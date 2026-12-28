@@ -305,11 +305,40 @@ internal sealed partial class DocxWriter
     {
         if (equation.Numbers.IsEmpty || !equation.Display)
         {
-            _out.Write(LatexToOmml.Convert(equation.Latex, equation.Display));
+            _out.Write(Painted(LatexToOmml.Convert(equation.Latex, equation.Display), equation.Color));
             return;
         }
 
-        _out.Write(LatexToOmml.Convert(equation.Latex, [.. equation.Numbers.Select(n => n is null ? null : NumberXml(n))]));
+        _out.Write(Painted(LatexToOmml.Convert(equation.Latex, [.. equation.Numbers.Select(n => n is null ? null : NumberXml(n))]), equation.Color));
+    }
+
+    /// <summary>La ecuación con el color del texto en el que está, que en Word es de cada trozo.</summary>
+    private static string Painted(string omml, string? color)
+    {
+        if (color is null)
+        {
+            return omml;
+        }
+
+        System.Xml.Linq.XNamespace math = OmmlToLatex.MathNamespace;
+        System.Xml.Linq.XNamespace word = WordNames.Main;
+        var root = System.Xml.Linq.XElement.Parse(omml, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+        foreach (var run in root.Descendants(math + "r").Where(r => r.Element(word + "rPr") is null).ToList())
+        {
+            var look = new System.Xml.Linq.XElement(word + "rPr", new System.Xml.Linq.XAttribute(System.Xml.Linq.XNamespace.Xmlns + "w", WordNames.Main),
+                new System.Xml.Linq.XElement(word + "rFonts", new System.Xml.Linq.XAttribute(word + "ascii", "Cambria Math"), new System.Xml.Linq.XAttribute(word + "hAnsi", "Cambria Math")),
+                new System.Xml.Linq.XElement(word + "color", new System.Xml.Linq.XAttribute(word + "val", color)));
+            if (run.Element(math + "rPr") is { } own)
+            {
+                own.AddAfterSelf(look);
+            }
+            else
+            {
+                run.AddFirst(look);
+            }
+        }
+
+        return root.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
     }
 
     private string NumberXml(EquationNumber number)

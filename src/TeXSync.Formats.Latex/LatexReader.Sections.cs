@@ -103,16 +103,27 @@ internal sealed partial class LatexReader
             var inherited = defined.Base is { Length: > 0 } parent && parent != name ? StyleNamed(parent) : null;
             var slots = new Dictionary<(bool Footer, char Side, bool Even), Range?>(defined.IsWhole ? [] : inherited?.Slots ?? _fancy);
             var (head, foot) = defined.IsWhole ? (0, 0) : (inherited?.RuleOf(footer: false) ?? _headRule, inherited?.RuleOf(footer: true) ?? _footRule);
-            for (var at = defined.Body.Start.Value; at < defined.Body.End.Value;)
+            Apply(defined.Body, 0);
+            return new PageStyle(name, slots, head, foot);
+
+            void Apply(Range body, int depth)
             {
-                at = NextCommand(at, defined.Body.End.Value, out var command);
-                if (command is not null && !SetSlots(slots, command, ref at, defined.Body.End.Value) && !SetRule(command, ref at, defined.Body.End.Value, ref head, ref foot))
+                for (var at = body.Start.Value; at < body.End.Value;)
                 {
+                    at = NextCommand(at, body.End.Value, out var command);
+                    if (command is null || SetSlots(slots, command, ref at, body.End.Value) || SetRule(command, ref at, body.End.Value, ref head, ref foot))
+                    {
+                        continue;
+                    }
+
+                    if (depth < 8 && PageMacro(command) is { } inner)
+                    {
+                        Apply(inner, depth + 1);
+                    }
+
                     (head, foot) = command switch { "headrule" => (Math.Max(head, 0.4), foot), "footrule" => (head, Math.Max(foot, 0.4)), _ => (head, foot) };
                 }
             }
-
-            return new PageStyle(name, slots, head, foot);
         }
 
         return name switch
@@ -123,6 +134,15 @@ internal sealed partial class LatexReader
             _ => NoStyle,
         };
     }
+
+    /// <summary>El cuerpo de una macro del documento que cambia el encabezado, el pie o su línea; <c>null</c> si no es una de esas.</summary>
+    private Range? PageMacro(string name) =>
+        _macros.TryGetValue(name, out var macro) && macro is { Signature.Length: 0, Source: { } body } && PageOrders().IsMatch(macro.Body) ? body : null;
+
+    [GeneratedRegex(@"\\(?:fancyhf|fancyhead|fancyfoot|[lcrio](?:head|foot)|sethead|setfoot|pagestyle|thispagestyle|pagenumbering|(?:head|foot)rulewidth)(?![a-zA-Z])")]
+    private static partial Regex PageOrders();
+
+    private int _pageMacros;
 
     /// <summary>La orden que hay en <paramref name="at"/>, si la hay; devuelve dónde seguir.</summary>
     private int NextCommand(int at, int end, out string? name)
@@ -476,7 +496,24 @@ internal sealed partial class LatexReader
         }
 
         next = from;
-        return false;
+        if (_pageMacros >= 8 || PageMacro(name) is not { } macro)
+        {
+            return false;
+        }
+
+        // Una macro del documento con la configuración: se siguen sus órdenes de página.
+        _pageMacros++;
+        for (var at = macro.Start.Value; at < macro.End.Value;)
+        {
+            at = NextCommand(at, macro.End.Value, out var inner);
+            if (inner is not null)
+            {
+                PageCommand(inner, ref at, macro.End.Value);
+            }
+        }
+
+        _pageMacros--;
+        return true;
     }
 
     private void SetColumnLength(string name, double points)
@@ -851,7 +888,7 @@ internal sealed partial class LatexReader
                 _source.PageStyles.TryAdd((shown.FirstHeader, shown.FirstFooter, null, null), state.First.Name);
             }
 
-            sections.Add((state.Page with { Footnotes = notes }, headers, state.Start));
+            sections.Add((Hung(state.Page, shown) with { Footnotes = notes }, headers, state.Start));
         }
 
         for (var i = 0; i < _closed.Count; i++)
@@ -863,6 +900,49 @@ internal sealed partial class LatexReader
 
         Turn(_preamblePage);
         return sections[^1];
+    }
+
+    /// <summary>
+    /// LaTeX apoya el encabezado sobre el texto y Word lo cuelga del borde de la hoja: la distancia al borde sale de lo que mide.
+    /// </summary>
+    private PageSetup Hung(PageSetup page, HeaderSet headers)
+    {
+        var (head, foot) = (HeightOf(headers.Header), HeightOf(headers.Footer));
+        var margins = page.Margins;
+        return page with
+        {
+            Margins = margins with
+            {
+                Header = head > 0 ? Length.FromPoints(Math.Round(Math.Max(0, margins.Top.Points - _headSep - head), 1)) : margins.Header,
+                Footer = foot > 0 ? Length.FromPoints(Math.Round(Math.Max(0, margins.Bottom.Points - _footSkip - (0.28 * NormalLine)), 1)) : margins.Footer,
+            },
+        };
+    }
+
+    /// <summary>Alto aproximado de un encabezado, en puntos.</summary>
+    private double HeightOf(HeaderFooter? story)
+    {
+        return story is null ? 0 : Of(story.Blocks);
+
+        double Of(IEnumerable<Block> blocks) => blocks.Sum(block => block switch
+        {
+            Paragraph { Format.ExactLineHeight: { } exact } => exact,
+            Paragraph paragraph => LinesOf(paragraph) + (paragraph.Format.Borders is null ? 0 : 1),
+            Table table => table.Rows.Sum(r => r.Cells.Max(c => Of(c.Blocks))),
+            _ => NormalLine,
+        });
+
+        double LinesOf(Paragraph paragraph)
+        {
+            var (above, below) = (0.72 * NormalLine, 0.28 * NormalLine);
+            foreach (var image in paragraph.Inlines.OfType<Image>())
+            {
+                var raise = image.Format.Raise ?? 0;
+                (above, below) = (Math.Max(above, image.Height.Points + raise), Math.Max(below, -raise));
+            }
+
+            return above + below + (paragraph.PlainText.Count('\n') * NormalLine);
+        }
     }
 
     /// <summary>Alguna sección muestra otra cosa en las páginas pares, y la clase las distingue.</summary>
@@ -924,7 +1004,7 @@ internal sealed partial class LatexReader
             return null;
         }
 
-        var format = new ParagraphFormat(FirstLineIndent: 0) { Borders = line is null ? null : borders };
+        var format = Alone with { Borders = line is null ? null : borders };
         if (sides[0].Count + sides[2].Count == 0)
         {
             return new HeaderFooter([new Paragraph(null, [.. sides[1]]) { Alignment = ParagraphAlignment.Center, Format = format }]) { Source = _source };
@@ -950,6 +1030,9 @@ internal sealed partial class LatexReader
         return new HeaderFooter([new Paragraph(null, [.. inlines]) { Alignment = ParagraphAlignment.Left, Format = format }]) { Source = _source };
     }
 
+    /// <summary>El formato de un renglón de encabezado: sin el espacio ni el interlineado del texto.</summary>
+    private ParagraphFormat Alone => new(FirstLineIndent: 0, SpaceAfter: _parSkip > 0 ? 0 : null) { LineSpacing = Math.Abs(_lineSpread - _normalStretch) > 0.001 ? LineSpacingOf(_lineSpread) : null };
+
     /// <summary>¿Lo que va a un lado del encabezado ocupa varias líneas o lleva una tabla?</summary>
     private bool HasLines(Range range)
     {
@@ -969,11 +1052,11 @@ internal sealed partial class LatexReader
             }
 
             var alignment = i switch { 0 => ParagraphAlignment.Left, 1 => ParagraphAlignment.Center, _ => ParagraphAlignment.Right };
-            List<Block> blocks = [new Paragraph(null, [new TextRun("1") { Field = "PAGE" }]) { Alignment = alignment, Format = new ParagraphFormat(FirstLineIndent: 0) }];
+            List<Block> blocks = [new Paragraph(null, [new TextRun("1") { Field = "PAGE" }]) { Alignment = alignment, Format = Alone }];
             if (slots[i].Content is { } range)
             {
                 var story = new Story { Start = range.Start.Value, End = range.End.Value };
-                ReadStory(story, new Frame { Name = string.Empty, Scope = null, Stretch = _lineSpread }, alignment);
+                ReadStory(story, new Frame { Name = string.Empty, Scope = null, Stretch = _lineSpread, ParSkip = 0 }, alignment);
                 blocks = Unwrapped(story, alignment);
             }
 

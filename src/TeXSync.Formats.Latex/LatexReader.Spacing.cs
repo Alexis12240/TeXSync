@@ -171,9 +171,12 @@ internal sealed partial class LatexReader
             LineSpacing = look.Pitch is { } pitch ? Multiple(pitch, style.FontSize, style.FontFamily) : style.LineSpacing,
             Alignment = look.Alignment ?? style.Alignment,
             LeftIndent = look.Left ?? style.LeftIndent,
-            SpaceBefore = look.Before is { } before ? Math.Max(0, before + _parSkip) : style.SpaceBefore,
-            SpaceAfter = look.After is { } after ? Math.Max(0, after + _parSkip) : style.SpaceAfter,
+            SpaceBefore = look.Before is { } before ? Math.Max(0, before + _parSkip - (0.17 * LinePitchOf(style))) : style.SpaceBefore,
+            SpaceAfter = look.After is { } after ? Math.Max(0, after + _parSkip + (0.1 * LinePitchOf(style))) : style.SpaceAfter,
         };
+
+        // titlesec pone un puntal en el título: su renglón baja más de lo que baja el de Word.
+        static double LinePitchOf(ParagraphStyle style) => style.LineSpacing * style.FontSize * Fonts.LineHeight(style.FontFamily);
     }
 
     [GeneratedRegex(@"\\@setfontsize\s*\\normalsize\s*\{?([\d.]+)(?:pt)?\}?\s*\{?([\d.]+)")]
