@@ -20,6 +20,9 @@ internal static partial class TeXFonts
     [GeneratedRegex(@"^SF(RM|BX|TI|SL|CC|BI|BL|TT|IT|ST|SS|SI|SX|SO)(\d{4})$", RegexOptions.IgnoreCase)]
     private static partial Regex Super { get; }
 
+    /// <summary>Los signos de las fórmulas que también están en Latin Modern Roman.</summary>
+    public const string Signs = "−×÷±·→←∞√◦•";
+
     /// <summary>Los tamaños que hay de cada clase.</summary>
     private static readonly Dictionary<string, int[]> Sizes = new(StringComparer.Ordinal)
     {

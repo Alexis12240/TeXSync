@@ -103,7 +103,7 @@ internal static class DocumentFile
     };
 
     /// <summary>Las letras de Windows, de Office y de TeXSync, para que un PDF se abra con la suya.</summary>
-    private static PdfFonts InstalledFonts => new(OfficeFonts.All, (family, bold, italic) => OfficeFonts.Measure(family, bold, italic) is var (above, below, advance) ? new PdfFontMeasure(above, below, advance) : null);
+    private static PdfFonts InstalledFonts => new(OfficeFonts.All, (family, bold, italic) => OfficeFonts.Measure(family, bold, italic) is var (above, below, advance) ? new PdfFontMeasure(above, below, advance) : null) { FormulaHeight = FormulaView.HeightOf };
 
     public static Document Load(string path) => IsPdf(path) ? PdfImport.Load(path, InstalledFonts) : ProjectFile.IsProject(path) ? ProjectFile.Read(path) : FormatOf(path) switch
     {

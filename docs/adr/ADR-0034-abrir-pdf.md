@@ -41,6 +41,11 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Texto, raya o logotipo que se repite en el margen a la misma altura en al menos una cuarta parte de las páginas, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Renglón todo en letra de máquina, en un texto que no va en ella | Un párrafo por renglón de código, con sus huecos en espacios |
+   | Código con números de línea a su izquierda | Lo mismo, con los números como lista y un solo recuadro alrededor |
+   | Recuadro con una banda de título, o con listas, tablas o fórmulas dentro | Tabla de una columna: una fila para el título y otra para lo demás, que se lee como el resto de la página |
+   | Cuadrado de color detrás del número de un apartado | Resaltado de ese número |
+   | Dibujo con flechas, cuadros de colores o ejes, con sus rótulos y títulos | Una sola figura; los que comparten pie van juntos |
+   | Matriz, función a trozos, flecha con texto, fórmula recuadrada | Ecuación con `bmatrix`, `cases`, `\xrightarrow` o `\boxed` |
    | Lo que cae fuera de la página, o en blanco sobre el papel | Nada: en el PDF no se ve |
    | Márgenes que se cambian de lado en las páginas pares | Márgenes simétricos |
    | Página escaneada o sin texto legible | Una figura de la página entera |
@@ -53,6 +58,9 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 8. **Sin modo de compatibilidad con Word 2010.** Word 2013 encoge hasta un 25 % los espacios de un renglón justificado si así cabe otra palabra, y con eso cambia de sitio todo lo que sigue. Ningún ajuste de compatibilidad de los probados lo evita salvo ese modo, que quita funciones. Sí lo evita la justificación baja (`lowKashida`, «Justificar (baja)») en un párrafo con sangría derecha, aunque sea de 0,05 puntos; sin la sangría, no. Se escribe así solo si el original nunca encoge sus espacios: los de LaTeX sí lo hacen, y con ella quedan peor.
 9. **Las páginas con el texto más ancho que las demás llevan su propia sección**, con sus márgenes: con los de las otras no caben.
 
+10. **La altura de una ecuación la da quien la dibuja** (`PdfFonts.FormulaHeight`): sin ella, el espacio que la rodea se calcula mal y todo lo que sigue se mueve. `Formats.Pdf` no conoce `Rendering`, así que la app se lo pasa como la medida de las letras.
+11. **Los signos grandes de TeX se leen por su código.** Los PDF de LaTeX no dicen qué son los trozos de un corchete alto ni las rayas de una flecha; su sitio en esas letras es siempre el mismo (`TeXSymbols`), y `SymbolJoiner` los junta.
+
 ## Consecuencias
 
 - El resultado se parece al original, pero no es idéntico: conviene revisarlo. La app lo avisa al abrirlo.
@@ -60,7 +68,11 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 ## Límites
 
-- Las matrices y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
+- Las matrices con fracciones o sumatorios dentro y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
+- Las esquinas redondeadas de un recuadro quedan rectas: ni las tablas ni los párrafos de Word las tienen.
+- Los números de un código quedan dentro de su recuadro, aunque en el original vayan fuera.
+- Los rótulos de un dibujo son parte de la figura y no se editan como texto.
+- Un signo que no está en la letra del texto, como «≥» en Latin Modern Roman, sale con otra del equipo.
 - No hay reconocimiento de texto (OCR) en páginas escaneadas.
 - En una tabla sin rayas verticales no se sabe qué celdas están combinadas: cada texto queda en la columna en la que cae.
 - Las notas al pie quedan como párrafos al final de su página.

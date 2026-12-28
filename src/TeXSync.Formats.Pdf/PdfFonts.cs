@@ -6,7 +6,11 @@ namespace TeXSync.Formats.Pdf;
 /// </summary>
 /// <param name="Families">Sus nombres, como los pide un documento.</param>
 /// <param name="Measure">Las medidas de uno; <c>null</c> si no se puede leer.</param>
-public sealed record PdfFonts(IReadOnlyCollection<string> Families, Func<string, bool, bool, PdfFontMeasure?> Measure);
+public sealed record PdfFonts(IReadOnlyCollection<string> Families, Func<string, bool, bool, PdfFontMeasure?> Measure)
+{
+    /// <summary>Lo que mide de alto una fórmula en su propio renglón, en veces su letra; <c>null</c> si no se sabe.</summary>
+    public Func<string, double?>? FormulaHeight { get; init; }
+}
 
 /// <summary>Lo que miden las letras de un tipo, respecto a su tamaño.</summary>
 /// <param name="Above">Lo que un renglón sencillo sube de su línea base, como en Word.</param>

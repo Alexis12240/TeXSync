@@ -34,6 +34,15 @@ internal sealed record RulePiece(Rule Rule) : Piece;
 /// <summary>Una entrada de un índice: su texto y su página, que va a la derecha tras unos puntos.</summary>
 internal sealed record ContentsPiece(Row Row, IReadOnlyList<Word> Words, string Page, bool HasDots, double Left, double Right) : Piece;
 
+/// <summary>Un recuadro con su contenido, y el título que lleve encima.</summary>
+internal sealed record BoxPiece(Panel Panel, IReadOnlyList<Row> Title, IReadOnlyList<Row> Body) : Piece;
+
+/// <summary>Un listado de código con sus renglones numerados.</summary>
+/// <param name="Lines">El número de cada uno y lo que dice, sin él; <c>null</c> en uno vacío.</param>
+/// <param name="Left">Dónde empieza el código sin sangría.</param>
+/// <param name="Edge">El borde izquierdo de su columna.</param>
+internal sealed record ListingPiece(IReadOnlyList<(Row Row, PdfGlyph Number, Row? Code)> Lines, Panel? Panel, double Left, double Edge, double Right) : Piece;
+
 /// <summary>Una tabla: por cada fila, los renglones de cada celda.</summary>
 internal sealed record TablePiece(IReadOnlyList<(double Left, double Right)> Columns, IReadOnlyList<IReadOnlyList<List<Row>>> Rows) : Piece
 {
@@ -165,6 +174,18 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
                 pieces.Add(block);
                 i++;
             }
+            else if (Listing(rows, i, column) is { } listing)
+            {
+                // Las rayas de su recuadro ya van en él.
+                i += listing.Lines.Count;
+                if (listing.Panel?.Box is { } frame)
+                {
+                    pieces.RemoveAll(p => p is RulePiece { Rule.Box: var rule } && rule.Touches(frame, 2));
+                    i += rows.Skip(i).TakeWhile(r => r.Block is RulePiece { Rule.Box: var rule } && rule.Touches(frame, 2)).Count();
+                }
+
+                pieces.Add(listing);
+            }
             else if (Contents(rows, i, column) is { Count: > 0 } entries)
             {
                 pieces.AddRange(entries);
@@ -244,6 +265,56 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         return block.Count >= least && block.Max() is var own && block.Take(least).All(r => own - r < 2) ? own : column.Right;
     }
 
+    // ---------------------------------------------------------------- Código
+
+    /// <summary>El listado que empieza en este renglón: seguidos, con números que crecen en letra más pequeña que la del código.</summary>
+    private ListingPiece? Listing(List<Row> rows, int start, Column column)
+    {
+        var lines = new List<(Row Row, PdfGlyph Number, Row? Code)>();
+        for (var last = 0; page.HasCode && start + lines.Count < rows.Count && rows[start + lines.Count] is { Block: null } row && int.TryParse(row.Words[0].Text, out var number); last = number)
+        {
+            var (own, code) = (row.Words[0].Main, row.Words.Count > 1 ? new Row(row.Words.Skip(1)) : null);
+            if ((lines.Count > 0 && number != last + 1) || (code is null ? lines.Count == 0 || Math.Abs(own.Size - lines[0].Number.Size) > 0.1 : !code.IsFixed || own.Size > code.Size * 0.8))
+            {
+                break;
+            }
+
+            lines.Add((row, own, code));
+        }
+
+        // Un número al acabar es otra cosa, como el de la página.
+        while (lines.Count > 0 && lines[^1].Code is null)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        // El fondo puede ir a trozos, uno por renglón: se juntan los del color que tiene detrás.
+        var body = new PdfBox(lines.Min(l => l.Number.Left), lines[0].Row.Top, lines.Max(l => l.Row.Right), lines[^1].Row.Baseline);
+        var middle = lines[0].Row.Baseline - (lines[0].Code!.Size * 0.3);
+        var color = page.Fills.LastOrDefault(f => f.Box.Contains(lines[0].Code!.Left + 1, middle)).Color;
+        var parts = page.Fills.Where(f => f.Color == color && f.Box.Touches(body)).Select(f => f.Box).ToList();
+        if (lines.Count < 2 && parts.Count == 0)
+        {
+            return null;
+        }
+
+        Panel? panel = null;
+        if (parts.Count > 0)
+        {
+            var box = parts.Aggregate((a, b) => a.Union(b));
+            var line = page.Rules.FirstOrDefault(r => r.IsAcross && r.Color != color && r.Box.Width > box.Width * 0.9 && Math.Abs(r.Box.Bottom - box.Bottom) < 4);
+            box = page.Rules.Where(r => r.IsAcross && r.Color == line.Color && r.Box.Width > box.Width * 0.9 && r.Box.Touches(box, 4)).Aggregate(box, (all, r) => all.Union(r.Box));
+            panel = new Panel(box, color, line.Color is null ? null : line);
+        }
+
+        return new ListingPiece(lines, panel, lines.Where(l => l.Code is not null).Min(l => l.Code!.Left), column.Left, column.Right);
+    }
+
     // ---------------------------------------------------------------- Índices
 
     /// <summary>
@@ -256,6 +327,13 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         for (var i = start; i < rows.Count && Entry(rows[i]) is { } entry; i++)
         {
             entries.Add(entry);
+        }
+
+        // Sin puntos, lo dicen sus páginas, que nunca bajan, y que cada entrada es un solo texto con su número al otro lado.
+        if (entries.Count > 4 && !entries.Exists(e => e.HasDots) && entries.TrueForAll(e => e.Row.Cells().Count == 2 && e.Words.Any(w => w.Text.Any(char.IsLetter)) && int.TryParse(e.Page, out _))
+            && entries.Zip(entries.Skip(1)).All(p => int.Parse(p.First.Page, CultureInfo.InvariantCulture) <= int.Parse(p.Second.Page, CultureInfo.InvariantCulture)))
+        {
+            return entries;
         }
 
         while (entries.Count > 0 && !entries.Exists(e => e.HasDots))
@@ -299,7 +377,9 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
     /// </summary>
     private List<Row> CutFormulas(Column column)
     {
-        var rows = column.Rows.Select(Drawn).ToList();
+        var frames = Frames();
+        bool IsFrame(Row row) => row.Block is RulePiece { Rule.Box: var side } && frames.Exists(f => f.Touches(side));
+        var rows = column.Rows.SelectMany(Apart).Select(Drawn).ToList();
         for (var i = 0; i < rows.Count; i++)
         {
             if (!IsFormula(rows[i]) || rows[i].Left < column.Left + 10)
@@ -320,12 +400,12 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             }
 
             // Una raya en la punta es otra cosa: la de una fracción tiene algo a cada lado.
-            while (rows[from].Block is not null)
+            while (rows[from].Block is not null && !IsFrame(rows[from]))
             {
                 from++;
             }
 
-            while (rows[to].Block is not null)
+            while (rows[to].Block is not null && !IsFrame(rows[to]))
             {
                 to--;
             }
@@ -336,7 +416,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             top = from > 0 ? Math.Max(top, rows[from - 1].Baseline + (rows[from - 1].Block is null ? rows[from - 1].Size * 0.3 : 0)) : top;
             bottom = to + 1 < rows.Count ? Math.Min(bottom, rows[to + 1].Baseline - (rows[to + 1].Size * (rows[to + 1].Block is null ? 0.95 : 1))) : bottom;
             var box = new PdfBox(part.Min(r => r.Left) - 2, top, part.Max(r => r.Right) + 2, bottom);
-            if (EquationOf(part, box, column) is { } equation)
+            if (EquationOf(part, box, column, frames) is { } equation)
             {
                 rows.RemoveRange(from, to - from + 1);
                 rows.Insert(from, new Row(equation.Box, equation));
@@ -364,20 +444,54 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
             return cut(box) is { } bytes ? new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"))) : row;
         }
 
-        static bool HasWords(Row row) => row.Block is not null || row.Words.Any(w => w.Letters.Count(l => char.IsLetter(l.Glyph.Text[0]) && !MathFont.IsMatch(l.Glyph.Font.Name)) > 3);
-        bool IsPart(Row row, Row other) => (row.Block is RulePiece ? row.Right - row.Left < (column.Right - column.Left) * 0.8 : !HasWords(row)) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
+        // El texto que acaba a la altura del primer renglón de una matriz es del párrafo de antes, no de ella.
+        IEnumerable<Row> Apart(Row row, int at)
+        {
+            var near = column.Rows.Skip(at - 2).Take(at > 1 ? 5 : at + 3).Any(r => r != row && IsTall(r) && Math.Abs(r.Baseline - row.Baseline) < r.Size * 3);
+            return near && row.Block is null && row.Cells() is { Count: > 1 } cells && cells[0].TrueForAll(IsText) && cells[1][0].Left - cells[0][^1].Right > row.Size * 3
+                ? [new Row(cells[0]), new Row(cells.Skip(1).SelectMany(c => c))] : [row];
+        }
+
+        // Un paréntesis de varios renglones de alto es de una matriz, aunque lleve al lado un nombre o esté llena de cifras.
+        static bool IsTall(Row row) => row.Block is null && row.Words.Any(w => w.Letters.Any(l => l.Glyph is { Text: "[" or "(" or "{" or "]" or ")", Ink: { } ink } && ink.Bottom - ink.Top > row.Size * 2.2));
+        static bool HasWords(Row row) => row.Block is not null || (!IsTall(row) && row.Words.Any(w => w.Letters.Count(l => l.Glyph.Size > row.Size * 0.85 && char.IsLetter(l.Glyph.Text[0]) && !MathFont.IsMatch(l.Glyph.Font.Name)) > 3));
+        static bool IsText(Word word) => word.Letters.Count > 1 && word.Letters.All(l => char.IsLetter(l.Glyph.Text[0]) && !MathFont.IsMatch(l.Glyph.Font.Name));
+
+        // Uno de los renglones de una matriz puede llevar letras, como las que van sobre una flecha.
+        static bool IsInside(Row row, Row other) => IsTall(other) && row.Left > other.Left - 2 && row.Right < other.Right + 2 && other.Words.SelectMany(w => w.Letters).Any(l => l.Glyph.Ink is { } ink && ink.Top < row.Baseline && row.Baseline < ink.Bottom);
+        bool IsPart(Row row, Row other) => (row.Block is RulePiece ? row.Right - row.Left < (column.Right - column.Left) * 0.8 : (!HasWords(row) || IsInside(row, other)) && !(row.Right < other.Left - (row.Size * 2) && row.Words.All(IsText))) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
         static bool IsFormula(Row row)
         {
             var letters = row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
-            return !HasWords(row) && Marker.Of(row) is null && letters.Count > 1 && letters.Count(g => MathFont.IsMatch(g.Font.Name)) >= letters.Count * 0.3;
+            if (IsTall(row))
+            {
+                return Marker.Of(row) is null;
+            }
+
+            return !HasWords(row) && Marker.Of(row) is null && letters.Count > 1
+                && (letters.Count(g => MathFont.IsMatch(g.Font.Name)) >= letters.Count * 0.3 || letters.Exists(g => g.Text is "=" or "≈" or "+" && (MathFont.IsMatch(g.Font.Name) || TeXFonts.Of(g.Font) is not null)));
         }
     }
 
     [GeneratedRegex(@"^\(([A-Za-z]?[\dIVXLC]*(?:[.\-]?\d+)*[a-z]?)\)$")]
     private static partial Regex EquationNumber { get; }
 
+    /// <summary>Los recuadros de cuatro rayas que ciñen un trozo de fórmula.</summary>
+    private List<PdfBox> Frames()
+    {
+        var sides = page.Rules.Where(r => r.IsDown && r.Box.Height < 60).Select(r => r.Box).ToList();
+        return
+        [
+            .. from top in page.Rules.Where(r => r.IsAcross).Select(r => r.Box)
+               from bottom in page.Rules.Where(r => r.IsAcross).Select(r => r.Box)
+               where bottom.Top - top.Top is > 8 and < 60 && Math.Abs(top.Left - bottom.Left) < 1 && Math.Abs(top.Right - bottom.Right) < 1 && top.Width < page.Width * 0.6
+                   && sides.Count(s => Math.Abs(s.Top - top.Top) < 1.5 && Math.Abs(s.Bottom - bottom.Bottom) < 1.5 && (Math.Abs(s.Left - top.Left) < 1.5 || Math.Abs(s.Right - top.Right) < 1.5)) == 2
+               select top.Union(bottom),
+        ];
+    }
+
     /// <summary>La fórmula de esos renglones; <c>null</c> si no se lee con seguridad.</summary>
-    private EquationPiece? EquationOf(List<Row> rows, PdfBox box, Column column)
+    private EquationPiece? EquationOf(List<Row> rows, PdfBox box, Column column, List<PdfBox> frames)
     {
         var words = rows.SelectMany(r => r.Words).ToList();
         string? number = null;
@@ -395,15 +509,17 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
 
         var (left, right) = (glyphs.Min(g => g.Left), glyphs.Max(g => g.Right));
         var bars = page.Bars.Where(b => b.Left > left - 2 && b.Right < right + 2 && b.Top > box.Top && b.Bottom < box.Bottom).ToList();
-        if (FormulaReader.Read(glyphs, bars) is not { } latex)
+        var own = frames.FindAll(f => f.Touches(box));
+        bars.RemoveAll(b => own.Exists(f => Math.Abs(b.Top - f.Top) < 1 || Math.Abs(b.Bottom - f.Bottom) < 1));
+        if (FormulaReader.Read(glyphs, bars, own) is not { } latex)
         {
             return null;
         }
 
         // De arriba de sus letras altas a debajo de las que bajan; los símbolos grandes cuelgan de su línea base.
         bool Hangs(PdfGlyph glyph) => FormulaReader.Extension.IsMatch(glyph.Font.Name);
-        return new EquationPiece(latex, number, new PdfBox(left, glyphs.Min(g => Hangs(g) ? g.Baseline : g.Baseline - (g.Size * 0.7)), right,
-            glyphs.Max(g => Hangs(g) ? g.Baseline + (g.Size * (g.Text[0] is '∫' or '∮' ? 2.22 : 1.4)) : g.Baseline + (g.Size * 0.22))));
+        return new EquationPiece(latex, number, new PdfBox(left, glyphs.Min(g => g.Ink?.Top ?? (Hangs(g) ? g.Baseline : g.Baseline - (g.Size * 0.7))), right,
+            glyphs.Max(g => g.Ink?.Bottom ?? (Hangs(g) ? g.Baseline + (g.Size * (g.Text[0] is '∫' or '∮' ? 2.22 : 1.4)) : g.Baseline + (g.Size * 0.22)))));
     }
 
     /// <summary>¿Sigue este renglón el párrafo?</summary>
@@ -556,7 +672,10 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, Fu
         }
 
         var box = new PdfBox(columns[0].Left, body[0].Top, columns[^1].Right, body[^1].Baseline + (body[^1].Size * 0.22));
-        var fills = page.Fills.Where(f => f.Box.Touches(box)).ToList();
+
+        // El fondo del recuadro en el que está no es suyo.
+        var frames = page.Rows.Select(r => r.Block).OfType<BoxPiece>().Select(b => b.Panel.Box).Where(b => b.Touches(box)).ToList();
+        var fills = page.Fills.Where(f => f.Box.Touches(box) && !frames.Exists(b => f.Box.Touches(b) && f.Box.Width > b.Width * 0.97)).ToList();
         box = fills.Where(f => f.Box.Left < box.Left + 1 && f.Box.Right > box.Right - 1 && f.Box.Height < body[0].Size * 4).Aggregate(box, (all, f) => new PdfBox(all.Left, Math.Min(all.Top, f.Box.Top), all.Right, Math.Max(all.Bottom, f.Box.Bottom)));
         return (new TablePiece(columns, read) { Box = box, Fills = fills }, start + body.Count);
     }

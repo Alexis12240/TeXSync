@@ -153,10 +153,19 @@ internal sealed partial class DocumentBuilder
                 return (upper.Where(c => c.Count > 0).Min(c => Measure(c).Top), open.Bottom); // Ni la que no tiene raya encima.
             case TablePiece { Box: var box }:
                 return (box.Top, box.Bottom);
+            case ListingPiece { Lines: var lines, Panel: null }:
+                return (TopOf(lines[0].Row), BottomOf(lines[^1].Row));
+            case ListingPiece { Panel.Box: var frame }:
+                return (frame.Top, frame.Bottom);
+            case BoxPiece { Panel.Box: var frame }:
+                return (frame.Top, frame.Bottom);
             case RulePiece { Rule.Box: var line }:
                 return (line.Top - 2, line.Bottom);
-            case EquationPiece { Box: var formula }:
-                return (formula.Top - (_points * 0.3), formula.Bottom + (_points * 0.3)); // El aire que se le deja al componerla.
+            case EquationPiece { Box: var formula, Latex: var latex }:
+                // Aquí no mide justo lo que en TeX: se deja en el mismo centro, con el aire que se le pone al componerla.
+                var half = (_fonts.FormulaHeight(latex) * _points / _scale ?? formula.Height) / 2;
+                var (center, air) = ((formula.Top + formula.Bottom) / 2, _points * 0.3 / _scale);
+                return (center - half - air, center + half + air);
             case FigurePiece { Figure.Box: var picture }:
                 return (picture.Top, picture.Bottom);
             default:
@@ -262,9 +271,15 @@ internal sealed partial class DocumentBuilder
     {
         if (_blocks.Count > 0 && _blocks[^1] is Table)
         {
-            _blocks.Add(new Paragraph(null, []) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
-            _places.Add(new Place(_places[^1].End ?? (_places[^1].Top + _places[^1].Height), 1, null));
+            Separate();
         }
+    }
+
+    /// <summary>Un párrafo vacío y mínimo, para que no se junten dos bloques.</summary>
+    private void Separate()
+    {
+        _blocks.Add(new Paragraph(null, []) { Format = ParagraphFormat.None with { ExactLineHeight = 1, SpaceAfter = 0 } });
+        _places.Add(new Place(_places[^1].End ?? (_places[^1].Top + _places[^1].Height), 1, null));
     }
 
     /// <summary>

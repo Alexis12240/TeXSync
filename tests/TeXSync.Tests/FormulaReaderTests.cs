@@ -42,6 +42,19 @@ public sealed class FormulaReaderTests
         Assert.Equal("\\sqrt{a+b}", FormulaReader.Read([At("√", 0, 91, font: Symbol, width: 9), At("a", 9.5, 100), At("+", 15.5, 100, font: Roman), At("b", 22, 100)], [new PdfBox(9, 90.6, 28, 91)]));
 
     [Fact]
+    public void A_tall_bracket_over_several_rows_is_a_matrix()
+    {
+        static PdfGlyph Big(string text, double left, double top, double bottom) => At(text, left, top, font: Large) with { Ink = (top, bottom) };
+        PdfGlyph[] cells = [At("a", 14, 93), At("b", 34, 93), At("c", 14, 107), At("d", 34, 107)];
+        PdfGlyph[] pieces = [At("A", 0, 100, width: 6), Big("⎡", 8, 82, 97), Big("⎣", 8, 97, 112), .. cells, Big("⎤", 41, 82, 97), Big("⎦", 41, 97, 112)];
+        Assert.Equal("A\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}", FormulaReader.Read(SymbolJoiner.Join(pieces), [])?.Replace(" \\begin", "\\begin", StringComparison.Ordinal));
+
+        // Una llave que no se cierra es una función a trozos.
+        PdfGlyph[] cases = [At("f", 0, 100), At("=", 8, 100, font: Roman), Big("{", 16, 82, 112), .. cells.Select(c => c with { Left = c.Left + 14, Right = c.Right + 14 })];
+        Assert.Equal("f=\\begin{cases} a & b \\\\ c & d \\end{cases}", FormulaReader.Read(SymbolJoiner.Join(cases), []));
+    }
+
+    [Fact]
     public void What_is_not_understood_is_not_read()
     {
         Assert.Null(FormulaReader.Read([At("x", 0, 100), At("\uE000", 6, 100)], [])); // Un símbolo sin nombre.

@@ -237,6 +237,9 @@ internal static unsafe partial class Native
     public static partial nint FPDFPath_GetPathSegment(nint path, int index);
 
     [LibraryImport(Library)]
+    public static partial int FPDFPathSegment_GetType(nint segment);
+
+    [LibraryImport(Library)]
     public static partial int FPDFPathSegment_GetPoint(nint segment, float* x, float* y);
 
     [LibraryImport(Library)]
@@ -319,6 +322,10 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library)]
     public static partial int FPDFText_GetLooseCharBox(nint text, int index, Rect* rect);
+
+    /// <summary>Lo que pinta una letra: los lados van en el orden izquierda, derecha, abajo y arriba.</summary>
+    [LibraryImport(Library)]
+    public static partial int FPDFText_GetCharBox(nint text, int index, double* left, double* right, double* bottom, double* top);
 
     [LibraryImport(Library)]
     public static partial int FPDFText_GetCharOrigin(nint text, int index, double* x, double* y);
