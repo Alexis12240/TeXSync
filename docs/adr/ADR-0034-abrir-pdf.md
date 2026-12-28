@@ -63,7 +63,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 11. **Los signos grandes de TeX se leen por su código.** Los PDF de LaTeX no dicen qué son los trozos de un corchete alto ni las rayas de una flecha; su sitio en esas letras es siempre el mismo (`TeXSymbols`), y `SymbolJoiner` los junta.
 12. **El control de viudas se quita si el original deja un renglón suelto** al final o al principio de una página, como LaTeX: con él, Word pasa ese párrafo a la siguiente y se corre todo lo demás. Los demás documentos lo conservan.
 13. **El espacio sobre una raya va detrás del texto de arriba.** Word acorta el borde de un párrafo cuyo espacio anterior toca una figura con texto alrededor.
-14. **Cada ecuación lleva su alto como interlineado mínimo.** TeXSync le deja aire arriba y abajo y Word no: sin el mínimo, lo que sigue sube unos puntos con cada una, y en una página con varias entra algún renglón más.
+14. **Cada ecuación lleva su alto como interlineado mínimo.** Word no le deja aire arriba ni abajo; TeXSync sí, salvo que tenga ese mínimo. Así mide lo mismo en los dos y el aire lo pone el espacio de los párrafos. Word pone encima todo lo que falte para el mínimo, así que no puede incluir aire: la dejaría pegada a lo de abajo.
+15. **El margen de abajo deja algo menos de medio renglón libre**, para que el último de una página llena quepa en Word, donde lo anterior puede haber bajado dos o tres puntos.
 
 ## Consecuencias
 

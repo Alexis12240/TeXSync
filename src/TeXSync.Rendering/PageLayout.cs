@@ -2676,7 +2676,8 @@ internal sealed partial class PageLayout
                 Break();
             }
 
-            var air = equation.Space is { } space ? Units.FromPoints(space) : _size * 0.3;
+            // Con un alto mínimo no lleva más aire que el que falte para llegar a él, y ese va encima (Spread).
+            var air = equation.Space is { } space ? Units.FromPoints(space) : style.MinimumLineHeight is null ? _size * 0.3 : 0;
             var indent = _text.Length == 0 ? _first : 0;
             var line = new Size(Math.Max(size.Width, _body - indent - 1), size.Height + (2 * air));
             var numbers = Numbers(equation, size.Height);
