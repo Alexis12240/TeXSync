@@ -112,7 +112,7 @@ public static partial class Editing
         ArgumentNullException.ThrowIfNull(document);
         var starts = new Dictionary<string, TextPosition>(StringComparer.Ordinal);
         var ends = new Dictionary<string, TextPosition>(StringComparer.Ordinal);
-        foreach (var path in document.Paragraphs())
+        foreach (var path in Paragraphs(document.Blocks, [], BlockFacts.HasComments))
         {
             var offset = 0;
             foreach (var inline in document.ParagraphAt(path).Inlines)

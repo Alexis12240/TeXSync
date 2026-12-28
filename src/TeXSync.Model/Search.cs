@@ -19,6 +19,9 @@ public static class Search
     /// <summary>Rutas de todos los párrafos con texto, en orden de lectura, entrando en tablas y formas.</summary>
     public static IEnumerable<BlockPath> AllParagraphs(this Document document) => All(document.Blocks, []);
 
+    /// <summary>Las de los bloques del cuerpo que cumplen <paramref name="only"/>.</summary>
+    internal static IEnumerable<BlockPath> AllParagraphs(this Document document, Func<Block, bool> only) => All(document.Blocks, [], only);
+
     /// <summary>Coincidencias de <paramref name="query"/> en orden de lectura. No cruzan de un párrafo a otro.</summary>
     public static IEnumerable<TextMatch> Find(this Document document, string query, SearchOptions options = default)
     {
@@ -107,10 +110,15 @@ public static class Search
     private static bool IsWordChar(string text, int index) =>
         index >= 0 && index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_');
 
-    private static IEnumerable<BlockPath> All(ImmutableArray<Block> blocks, ImmutableArray<int> prefix)
+    private static IEnumerable<BlockPath> All(ImmutableArray<Block> blocks, ImmutableArray<int> prefix, Func<Block, bool>? only = null)
     {
         for (var i = 0; i < blocks.Length; i++)
         {
+            if (only?.Invoke(blocks[i]) == false)
+            {
+                continue;
+            }
+
             switch (blocks[i])
             {
                 case Paragraph paragraph:

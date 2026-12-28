@@ -799,7 +799,7 @@ internal sealed partial class PageLayout
                 carried = _document.Styles.KeepsSpaceAfterPageBreak ? SpaceBefore(_document.Blocks, index) : 0;
             }
 
-            var spaced = Spaced(_document.Blocks, index, chunks).ToList();
+            List<Chunk> spaced = [.. Spaced(_document.Blocks, index, chunks)];
             var joined = block is Table { Floating: null } second && index > 0 && _document.Blocks[index - 1] is Table { Floating: null } above && above.StyleId == second.StyleId && !repeated.IsEmpty;
             if (joined)
             {
@@ -1116,7 +1116,9 @@ internal sealed partial class PageLayout
         return lines;
     }
 
-    private List<Chunk> LayoutNote(Note note, double width)
+    private IReadOnlyList<Chunk> LayoutNote(Note note, double width) => _cache.Note(note, (width, _document.Styles, StoryLabels(note.Blocks)), () => ComposeNote(note, width));
+
+    private List<Chunk> ComposeNote(Note note, double width)
     {
         var lines = new List<Chunk>();
         for (var b = 0; b < note.Blocks.Length; b++)
@@ -1217,7 +1219,7 @@ internal sealed partial class PageLayout
     /// Capas de una página, como en Word: los objetos detrás del texto, el texto y lo que va en él, y encima los
     /// demás objetos flotantes; cada grupo de objetos en su orden de apilado.
     /// </summary>
-    private static ImmutableArray<Primitive> Layered(ImmutableArray<Primitive>.Builder items) =>
+    private static ImmutableArray<Primitive> Layered(ImmutableArray<Primitive>.Builder items) => items.All(i => i.Floating is null) ? items.ToImmutable() :
     [
         .. items.Where(i => i.Floating is { Wrap: TextWrap.BehindText }).OrderBy(i => i.Floating!.Order),
         .. items.Where(i => i.Floating is null),
@@ -1313,7 +1315,14 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>Maqueta un encabezado o pie a partir de <paramref name="top"/>, con los campos de página calculados.</summary>
-    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, PageFields fields)
+    private (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Rect page, Rect content, double top, PageFields fields) =>
+        _cache.Story(story, _document, (page, content, top, _placed, fields, StoryLabels(story.Blocks)), () => ComposeStory(story, page, content, top, fields));
+
+    /// <summary>Los números que salen en un encabezado, un pie o una nota.</summary>
+    private string? StoryLabels(ImmutableArray<Block> blocks) =>
+        blocks.Length == 1 ? LabelsOf(blocks[0]) : string.Join('\u0005', blocks.Select(LabelsOf));
+
+    private (ImmutableArray<Primitive> Items, double Height) ComposeStory(HeaderFooter story, Rect page, Rect content, double top, PageFields fields)
     {
         var items = ImmutableArray.CreateBuilder<Primitive>();
         var y = top;
@@ -2377,8 +2386,20 @@ internal sealed partial class PageLayout
         var before = hasBefore ? SpaceBefore(blocks, index) : 0;
         var ends = index == blocks.Length - 1 && !_placed && blocks != _document.Blocks && _document.Styles.Resolve(paragraph, _cell?.Part).SpaceAfter == ParagraphFormat.WebSpace;
         var skipLast = chunks[^1].IsGap && (ends || IsHidden(paragraph) || _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null, _cell?.Part) == 0);
-        var body = chunks.Skip(hasBefore ? 1 : 0).Take(chunks.Count - (hasBefore ? 1 : 0) - (skipLast ? 1 : 0));
-        return before > 0 ? body.Prepend(Chunk.Gap(before)) : body;
+
+        // Esto corre con cada párrafo del documento a cada tecla.
+        var spaced = new List<Chunk>(chunks.Count);
+        if (before > 0)
+        {
+            spaced.Add(Chunk.Gap(before));
+        }
+
+        for (var i = hasBefore ? 1 : 0; i < chunks.Count - (skipLast ? 1 : 0); i++)
+        {
+            spaced.Add(chunks[i]);
+        }
+
+        return spaced;
     }
 
     /// <summary>La fuente o, si el equipo no la tiene, otra que mida lo mismo.</summary>
@@ -3794,7 +3815,43 @@ internal sealed class LayoutCache
     private readonly Dictionary<(string Resource, PictureLook Look), Lazy<Bitmap?>> _corrected = [];
     private readonly ConditionalWeakTable<Shape, EffectLayers> _effects = [];
     private readonly ConditionalWeakTable<Table, Tuple<double, StyleSheet, double[]>> _columns = [];
+    private readonly ConditionalWeakTable<Note, Tuple<object, IReadOnlyList<PageLayout.Chunk>>> _notes = [];
+    private readonly ConditionalWeakTable<HeaderFooter, Stories> _stories = [];
     private ResourceSet? _resources;
+
+    /// <summary>Un encabezado o pie en cada una de sus páginas, con los estilos y las imágenes con que se compuso.</summary>
+    private sealed record Stories(StyleSheet Styles, ResourceSet Resources, Dictionary<object, (ImmutableArray<Primitive> Items, double Height)> Pages);
+
+    /// <summary>Páginas que se guardan de un encabezado antes de empezar de nuevo: al cambiar el total de páginas, las anteriores ya no sirven.</summary>
+    private const int MostStories = 8192;
+
+    /// <summary>Un encabezado o pie en una página: casi todos quedan igual con cada tecla.</summary>
+    /// <param name="key">Todo lo que cambia lo que se ve en él, aparte de los estilos y las imágenes.</param>
+    public (ImmutableArray<Primitive> Items, double Height) Story(HeaderFooter story, Document document, object key, Func<(ImmutableArray<Primitive> Items, double Height)> compose)
+    {
+        if (!_stories.TryGetValue(story, out var known) || !ReferenceEquals(known.Styles, document.Styles) || !ReferenceEquals(known.Resources, document.Resources) || known.Pages.Count >= MostStories)
+        {
+            _stories.AddOrUpdate(story, known = new Stories(document.Styles, document.Resources, []));
+        }
+
+        if (!known.Pages.TryGetValue(key, out var composed))
+        {
+            known.Pages[key] = composed = compose();
+        }
+
+        return composed;
+    }
+
+    /// <summary>Las líneas de una nota, que valen mientras no cambie <paramref name="key"/>.</summary>
+    public IReadOnlyList<PageLayout.Chunk> Note(Note note, (double Width, StyleSheet Styles, string? Labels) key, Func<IReadOnlyList<PageLayout.Chunk>> compose)
+    {
+        if (!_notes.TryGetValue(note, out var known) || known.Item1 is not ValueTuple<double, StyleSheet, string?> own || own.Item1 != key.Width || !ReferenceEquals(own.Item2, key.Styles) || own.Item3 != key.Labels)
+        {
+            _notes.AddOrUpdate(note, known = new(key, compose()));
+        }
+
+        return known.Item2;
+    }
 
     private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
 
