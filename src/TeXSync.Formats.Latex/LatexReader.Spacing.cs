@@ -162,7 +162,7 @@ internal sealed partial class LatexReader
                 Bold = format.Bold,
                 Italic = format.Italic,
                 Color = format.Color,
-                FontFamily = format.Font ?? _mainFont,
+                FontFamily = format.Font ?? FontAt(format.Size ?? NormalSize, format.Bold),
             };
         }
 

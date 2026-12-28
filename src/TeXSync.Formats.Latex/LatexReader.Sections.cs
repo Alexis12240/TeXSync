@@ -11,13 +11,17 @@ namespace TeXSync.Formats.Latex;
 internal sealed partial class LatexReader
 {
     /// <summary>Un estilo de página de <c>fancyhdr</c>: lo que va en cada sitio. Un trozo <c>null</c> es el número de página.</summary>
-    private sealed class PageStyle(string name, IReadOnlyDictionary<(bool Footer, char Side, bool Even), Range?> slots)
+    /// <param name="headRule">Grosor de la línea bajo el encabezado, en puntos.</param>
+    /// <param name="footRule">El de la línea sobre el pie.</param>
+    private sealed class PageStyle(string name, IReadOnlyDictionary<(bool Footer, char Side, bool Even), Range?> slots, double headRule = 0, double footRule = 0)
     {
+        public double RuleOf(bool footer) => footer ? footRule : headRule;
+
         public string Name { get; } = name;
 
         public IReadOnlyDictionary<(bool Footer, char Side, bool Even), Range?> Slots { get; } = slots;
 
-        public string Key { get; } = string.Join(';', slots.OrderBy(s => s.Key).Select(s => s.Key + "=" + s.Value));
+        public string Key { get; } = string.Join(';', slots.OrderBy(s => s.Key).Select(s => s.Key + "=" + s.Value)) + string.Create(CultureInfo.InvariantCulture, $"|{headRule}|{footRule}");
 
         public bool DiffersOnEvenPages => Slots.Any(s => !Slots.TryGetValue((s.Key.Footer, s.Key.Side, !s.Key.Even), out var other) || !Equals(other, s.Value));
     }
@@ -26,7 +30,11 @@ internal sealed partial class LatexReader
 
     private static readonly PageStyle NoStyle = new("empty", new Dictionary<(bool, char, bool), Range?>());
 
-    private readonly Dictionary<string, (string? Base, Range Body)> _namedStyles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string? Base, Range Body, bool IsWhole)> _namedStyles = new(StringComparer.Ordinal);
+
+    /// <summary><c>\headrulewidth</c> y <c>\footrulewidth</c> de fancyhdr.</summary>
+    private double _headRule = 0.4, _footRule;
+
     private readonly Dictionary<(bool Footer, char Side, bool Even), Range?> _fancy = new() { [(true, 'C', false)] = null, [(true, 'C', true)] = null };
 
     // Lo anotado hasta ahora: vale para lo que venga después.
@@ -92,22 +100,25 @@ internal sealed partial class LatexReader
     {
         if (_namedStyles.TryGetValue(name, out var defined))
         {
-            var slots = new Dictionary<(bool Footer, char Side, bool Even), Range?>(defined.Base is { Length: > 0 } parent && parent != name ? StyleNamed(parent).Slots : _fancy);
+            var inherited = defined.Base is { Length: > 0 } parent && parent != name ? StyleNamed(parent) : null;
+            var slots = new Dictionary<(bool Footer, char Side, bool Even), Range?>(defined.IsWhole ? [] : inherited?.Slots ?? _fancy);
+            var (head, foot) = defined.IsWhole ? (0, 0) : (inherited?.RuleOf(footer: false) ?? _headRule, inherited?.RuleOf(footer: true) ?? _footRule);
             for (var at = defined.Body.Start.Value; at < defined.Body.End.Value;)
             {
                 at = NextCommand(at, defined.Body.End.Value, out var command);
-                if (command is not null)
+                if (command is not null && !SetSlots(slots, command, ref at, defined.Body.End.Value) && !SetRule(command, ref at, defined.Body.End.Value, ref head, ref foot))
                 {
-                    SetSlots(slots, command, ref at, defined.Body.End.Value);
+                    (head, foot) = command switch { "headrule" => (Math.Max(head, 0.4), foot), "footrule" => (head, Math.Max(foot, 0.4)), _ => (head, foot) };
                 }
             }
 
-            return new PageStyle(name, slots);
+            return new PageStyle(name, slots, head, foot);
         }
 
         return name switch
         {
-            "fancy" or "fancyplain" => new PageStyle(name, new Dictionary<(bool, char, bool), Range?>(_fancy)),
+            "fancy" or "fancyplain" => new PageStyle(name, new Dictionary<(bool, char, bool), Range?>(_fancy), _headRule, _footRule),
+            "scrheadings" => new PageStyle(name, new Dictionary<(bool, char, bool), Range?>(_fancy)),
             "plain" => new PageStyle(name, new Dictionary<(bool, char, bool), Range?> { [(true, 'C', false)] = null, [(true, 'C', true)] = null }),
             _ => NoStyle,
         };
@@ -131,6 +142,27 @@ internal sealed partial class LatexReader
         return Math.Max(next, at + 1);
     }
 
+    /// <summary>Aplica <c>\renewcommand{\headrulewidth}{1pt}</c> o el del pie; <c>false</c>, sin avanzar, si es otra orden.</summary>
+    private bool SetRule(string name, ref int next, int end, ref double head, ref double foot)
+    {
+        if (name is not ("renewcommand" or "setlength"))
+        {
+            return false;
+        }
+
+        var at = next;
+        var given = LatexLexer.Arguments(_s, ref at, end, name == "setlength" ? "mm" : "*moom");
+        if ((name == "setlength" ? given[0] : given[1]) is not { } target || _s[target].Trim() is not ("\\headrulewidth" or "\\footrulewidth") || given[^1] is not { } width)
+        {
+            return false;
+        }
+
+        var points = Natural(_s[width]) ?? 0;
+        (head, foot) = _s[target].Contains("head", StringComparison.Ordinal) ? (points, foot) : (head, points);
+        next = at;
+        return true;
+    }
+
     /// <summary>Aplica <c>\fancyhead[LE,RO]{…}</c> y sus parientes; <c>false</c> si es otra orden.</summary>
     private bool SetSlots(Dictionary<(bool Footer, char Side, bool Even), Range?> slots, string name, ref int next, int end)
     {
@@ -143,6 +175,35 @@ internal sealed partial class LatexReader
                 var (footer, side) = (name.EndsWith("foot", StringComparison.Ordinal), char.ToUpperInvariant(name[0]));
                 slots[(footer, side, false)] = odd;
                 slots[(footer, side, true)] = given[0] ?? odd;
+            }
+
+            return true;
+        }
+
+        if (name is "ihead" or "ohead" or "ifoot" or "ofoot")
+        {
+            // scrlayer-scrpage: el lado de dentro y el de fuera; a una cara son izquierda y derecha.
+            if (LatexLexer.Arguments(_s, ref next, end, "*om")[2] is { } inner)
+            {
+                var footer = name.EndsWith("foot", StringComparison.Ordinal);
+                slots[(footer, name[0] == 'i' ? 'L' : 'R', false)] = inner;
+                slots[(footer, name[0] == 'i' ? 'R' : 'L', true)] = inner;
+            }
+
+            return true;
+        }
+
+        if (name is "sethead" or "setfoot")
+        {
+            // titleps: \sethead[pares][…][…]{izquierda}{centro}{derecha}.
+            var sides6 = LatexLexer.Arguments(_s, ref next, end, "ooommm");
+            for (var i = 0; i < 3; i++)
+            {
+                if (sides6[i + 3] is { } odd && LatexLexer.Blank(_s, odd.Start.Value, odd.End.Value) < odd.End.Value)
+                {
+                    slots[(name == "setfoot", "LCR"[i], false)] = odd;
+                    slots[(name == "setfoot", "LCR"[i], true)] = sides6[i] ?? odd;
+                }
             }
 
             return true;
@@ -186,7 +247,7 @@ internal sealed partial class LatexReader
     /// <summary>Lo que dice el preámbulo de los encabezados, la numeración y las columnas.</summary>
     private void ReadPageStyles(int end)
     {
-        _pageStyle = StyleNamed("plain");
+        _pageStyle = StyleNamed(LatexWriter.IsLoaded(_s, "scrlayer-scrpage") || LatexWriter.IsLoaded(_s, "scrpage2") ? "scrheadings" : "plain");
         for (var at = 0; at < end;)
         {
             var from = at;
@@ -221,9 +282,9 @@ internal sealed partial class LatexReader
         {
             _pageStyle = NoStyle; // El encabezado es el del archivo que lo incluye; en beamer, el del tema.
         }
-        else if (_pageStyle.Name == "fancy")
+        else if (_pageStyle.Name is "fancy" or "scrheadings" || _namedStyles.ContainsKey(_pageStyle.Name))
         {
-            _pageStyle = StyleNamed("fancy"); // Lo que se define después de \pagestyle{fancy} también vale.
+            _pageStyle = StyleNamed(_pageStyle.Name); // Lo que se define después de \pagestyle{fancy} también vale.
         }
     }
 
@@ -239,18 +300,32 @@ internal sealed partial class LatexReader
 
         switch (name)
         {
-            case "fancyhead" or "fancyfoot" or "fancyhf" or "lhead" or "chead" or "rhead" or "lfoot" or "cfoot" or "rfoot":
+            case "fancyhead" or "fancyfoot" or "fancyhf" or "lhead" or "chead" or "rhead" or "lfoot" or "cfoot" or "rfoot" or "ihead" or "ohead" or "ifoot" or "ofoot":
                 SetSlots(_fancy, name, ref next, end);
-                _pageStyle = _pageStyle.Name == "fancy" ? StyleNamed("fancy") : _pageStyle;
+                _pageStyle = _pageStyle.Name is "fancy" or "scrheadings" ? StyleNamed(_pageStyle.Name) : _pageStyle;
                 return true;
 
             case "fancypagestyle":
                 var style = Read("mom", ref next);
                 if (style[2] is { } body)
                 {
-                    _namedStyles[Text(style[0])] = (style[1] is { } parent ? Text(parent) : null, body);
+                    _namedStyles[Text(style[0])] = (style[1] is { } parent ? Text(parent) : null, body, false);
                 }
 
+                return true;
+
+            case "newpagestyle" or "renewpagestyle": // titleps, que también trae titlesec.
+                var titled = Read("mom", ref next);
+                if (titled[2] is { } whole)
+                {
+                    _namedStyles[Text(titled[0])] = (null, whole, true);
+                }
+
+                return true;
+
+            case "clearpairofpagestyles" or "clearscrheadfoot" or "clearplainofpairofpagestyles":
+                _fancy.Clear();
+                _pageStyle = _pageStyle.Name == "scrheadings" ? StyleNamed("scrheadings") : _pageStyle;
                 return true;
 
             case "pagestyle":
@@ -284,6 +359,10 @@ internal sealed partial class LatexReader
                 }
 
                 break;
+
+            case "renewcommand" or "setlength" when SetRule(name, ref next, end, ref _headRule, ref _footRule):
+                _pageStyle = _pageStyle.Name == "fancy" ? StyleNamed("fancy") : _pageStyle;
+                return true;
 
             case "renewcommand" or "def" or "gdef":
                 var redefined = Read(name == "renewcommand" ? "*moom" : "mm", ref next);
@@ -742,6 +821,7 @@ internal sealed partial class LatexReader
             {
                 // Lo mismo que la sección anterior queda vinculado; lo que deja de haber, vacío.
                 var key = string.Join(';', style.Slots.Where(s => s.Key.Footer == footer && s.Key.Even == even).OrderBy(s => s.Key.Side).Select(s => s.Key.Side + "=" + s.Value));
+                key += style.RuleOf(footer) > 0 ? "_" + style.RuleOf(footer).ToString(CultureInfo.InvariantCulture) : string.Empty;
                 key += key.Length == 0 ? string.Empty : "@" + _textWidth.ToString(CultureInfo.InvariantCulture);
                 if (keys.GetValueOrDefault(slot, string.Empty) != key)
                 {
@@ -812,22 +892,48 @@ internal sealed partial class LatexReader
             return new HeaderFooter([.. story.Blocks.Select(b => (Block)b.Node)]) { Source = _source };
         }
 
-        var sides = "LCR".Select(side => !style.Slots.TryGetValue((footer, side, even), out var slot) ? []
-            : slot is { } range ? ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true).Inlines.ConvertAll(i => (Inline)i.Node with { Origin = null })
-            : new List<Inline> { new TextRun("1") { Field = "PAGE" } }).ToList();
-        if (sides.TrueForAll(s => s.Count == 0))
+        _expandsMacros = true;
+        _depth++;
+        try
+        {
+            return HeaderOf([.. "LCR".Select(side => style.Slots.TryGetValue((footer, side, even), out var slot) ? (true, slot) : (false, (Range?)null))], footer, style.RuleOf(footer));
+        }
+        finally
+        {
+            _depth--;
+            _expandsMacros = false;
+        }
+    }
+
+    /// <summary>Un encabezado o pie con lo que va a cada lado; sin sitio, el número de página.</summary>
+    /// <param name="rule">Grosor de la línea que lo separa del texto, en puntos.</param>
+    private HeaderFooter? HeaderOf((bool Has, Range? Content)[] slots, bool footer, double rule)
+    {
+        var line = rule > 0.05 ? new Border(BorderStyle.Solid, Math.Max(0.25, Math.Round(rule * 8) / 8)) : (Border?)null;
+        var borders = new BorderSet(Top: footer ? line : null, Bottom: footer ? null : line);
+        if (Array.Exists(slots, s => s.Content is { } range && HasLines(range)))
+        {
+            return new HeaderFooter([HeaderTable(slots, footer, borders)]) { Source = _source };
+        }
+
+        var sides = Array.ConvertAll(slots, s => !s.Has ? []
+            : s.Content is { } range ? ReadInlines(LatexLexer.Blank(_s, range.Start.Value, range.End.Value), range.End.Value, default, single: true).Inlines.ConvertAll(i => (Inline)i.Node with { Origin = null })
+            : new List<Inline> { new TextRun("1") { Field = "PAGE" } });
+        if (Array.TrueForAll(sides, s => s.Count == 0) && line is null)
         {
             return null;
         }
 
+        var format = new ParagraphFormat(FirstLineIndent: 0) { Borders = line is null ? null : borders };
         if (sides[0].Count + sides[2].Count == 0)
         {
-            return new HeaderFooter([new Paragraph(null, [.. sides[1]]) { Alignment = ParagraphAlignment.Center, Format = new ParagraphFormat(FirstLineIndent: 0) }]) { Source = _source };
+            return new HeaderFooter([new Paragraph(null, [.. sides[1]]) { Alignment = ParagraphAlignment.Center, Format = format }]) { Source = _source };
         }
 
-        var tabs = new ParagraphFormat(FirstLineIndent: 0) { Tabs = [new TabStop(_textWidth / 2, TabAlignment.Center), new TabStop(_textWidth, TabAlignment.Right)] };
+        // Sin nada en el centro no hay parada allí: el texto de la izquierda puede pasar de la mitad.
+        var center = sides[1].Count > 0;
         var inlines = new List<Inline>(sides[0]);
-        if (sides[1].Count + sides[2].Count > 0)
+        if (center)
         {
             inlines.Add(new TextRun("\t"));
             inlines.AddRange(sides[1]);
@@ -839,6 +945,91 @@ internal sealed partial class LatexReader
             inlines.AddRange(sides[2]);
         }
 
-        return new HeaderFooter([new Paragraph(null, [.. inlines]) { Alignment = ParagraphAlignment.Left, Format = tabs }]) { Source = _source };
+        var right = new TabStop(_textWidth, TabAlignment.Right);
+        format = format with { Tabs = center ? [new TabStop(_textWidth / 2, TabAlignment.Center), right] : [right] };
+        return new HeaderFooter([new Paragraph(null, [.. inlines]) { Alignment = ParagraphAlignment.Left, Format = format }]) { Source = _source };
+    }
+
+    /// <summary>¿Lo que va a un lado del encabezado ocupa varias líneas o lleva una tabla?</summary>
+    private bool HasLines(Range range)
+    {
+        var text = _s.AsSpan(range);
+        return text.Contains("\\begin{", StringComparison.Ordinal) || text.Contains("\\\\", StringComparison.Ordinal) || text.Contains("\\par", StringComparison.Ordinal);
+    }
+
+    /// <summary>El encabezado como tabla sin bordes, con una celda para cada lado que tenga algo.</summary>
+    private Table HeaderTable((bool Has, Range? Content)[] slots, bool footer, BorderSet borders)
+    {
+        var cells = new List<(int Side, TableCell Cell, double Width)>();
+        for (var i = 0; i < slots.Length; i++)
+        {
+            if (!slots[i].Has)
+            {
+                continue;
+            }
+
+            var alignment = i switch { 0 => ParagraphAlignment.Left, 1 => ParagraphAlignment.Center, _ => ParagraphAlignment.Right };
+            List<Block> blocks = [new Paragraph(null, [new TextRun("1") { Field = "PAGE" }]) { Alignment = alignment, Format = new ParagraphFormat(FirstLineIndent: 0) }];
+            if (slots[i].Content is { } range)
+            {
+                var story = new Story { Start = range.Start.Value, End = range.End.Value };
+                ReadStory(story, new Frame { Name = string.Empty, Scope = null, Stretch = _lineSpread }, alignment);
+                blocks = Unwrapped(story, alignment);
+            }
+
+            cells.Add((i, new TableCell([.. blocks], 1, VerticalMerge.None, borders) { VerticalAlignment = footer ? CellAlignment.Top : CellAlignment.Bottom },
+                blocks.Max(b => b switch { Paragraph paragraph => WidthOf(paragraph), Table inner => inner.Grid.Sum(w => w.Points), _ => 0 }) + 2));
+        }
+
+        // Cada lado mide lo suyo y el del centro, o el primero, se queda el resto, para que el centro siga centrado.
+        var widths = cells.ConvertAll(c => Math.Min(c.Width, _textWidth));
+        if (cells.FindIndex(c => c.Side == 1) is >= 0 and var middle)
+        {
+            var side = cells.Count == 1 ? 0 : cells.Where(c => c.Side != 1).Max(c => c.Width);
+            side = Math.Min(side, _textWidth * 0.4);
+            if (cells.Exists(c => c.Side == 0) && cells.Exists(c => c.Side == 2))
+            {
+                widths = widths.Select((_, i) => i == middle ? _textWidth - (2 * side) : side).ToList();
+            }
+            else
+            {
+                widths = widths.Select((_, i) => i == middle ? _textWidth - (cells.Count > 1 ? side : 0) : side).ToList();
+            }
+        }
+        else
+        {
+            var last = cells.Count - 1;
+            widths[last] = last == 0 ? _textWidth : Math.Min(widths[last], _textWidth * 0.6);
+            widths[0] = last == 0 ? _textWidth : _textWidth - widths[last];
+        }
+
+        return new Table(null, [.. widths.Select(w => Length.FromPoints(Math.Round(w, 1)))], default, [new TableRow([.. cells.Select(c => c.Cell)])]) { Margins = new CellMargins(Length.Zero, null, Length.Zero, null) };
+    }
+
+    /// <summary>
+    /// Lo de un lado del encabezado sin la tabla de una columna y sin líneas con la que se apilan renglones, que en su celda
+    /// sobra.
+    /// </summary>
+    private static List<Block> Unwrapped(Story story, ParagraphAlignment alignment)
+    {
+        var blocks = new List<Block>();
+        foreach (var node in story.Blocks.Select(b => (Block)b.Node))
+        {
+            if (node is Table { Grid.Length: 1, Borders.IsEmpty: true } stack)
+            {
+                blocks.AddRange(stack.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Select(b => b is Paragraph { Alignment: null } line ? line with { Alignment = alignment } : b));
+            }
+            else
+            {
+                blocks.Add(node);
+            }
+        }
+
+        if (blocks.Count == 0 || blocks[^1] is not Paragraph)
+        {
+            blocks.Add(new Paragraph(null, []) { Format = new ParagraphFormat(SpaceBefore: 0, SpaceAfter: 0, ExactLineHeight: 1) }); // Word pide un párrafo tras la tabla de una celda.
+        }
+
+        return blocks;
     }
 }

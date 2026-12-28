@@ -48,6 +48,9 @@ internal sealed partial class LatexReader
         /// <summary>Interlineado, en veces el sencillo.</summary>
         public required double Stretch { get; set; }
 
+        /// <summary>Las medidas de las tablas al abrirlo, que vuelven al cerrarlo.</summary>
+        public TableLook? Tables { get; set; }
+
         public ParagraphFormat Indent { get; set; } = ParagraphFormat.None;
 
         /// <summary>Ancho de la caja en la que está (<c>minipage</c>, <c>subfigure</c>, <c>column</c>), en puntos; <c>null</c> = el del texto.</summary>
@@ -117,6 +120,7 @@ internal sealed partial class LatexReader
         ReadLocalPackages(); // Primero: lo que define el documento manda.
         ReadDefinitions();
         ReadPreamble(start);
+        ChooseFonts(start);
         ReadPageStyles(start);
         FindBibliography(name);
 
@@ -174,7 +178,7 @@ internal sealed partial class LatexReader
     {
         var frames = new Stack<Frame>();
         root.Alignment ??= alignment;
-        frames.Push(root);
+        Push(root);
         var extras = new List<Range>();
         var inBody = ReferenceEquals(story, _source.Body);
         var pageBreak = false;
@@ -186,6 +190,19 @@ internal sealed partial class LatexReader
         var stays = false;
         var at = story.Start;
         var end = story.End;
+
+        void Push(Frame frame)
+        {
+            frame.Tables = _tables;
+            frames.Push(frame);
+        }
+
+        Frame Pop()
+        {
+            var closed = frames.Pop();
+            _tables = closed.Tables ?? _tables;
+            return closed;
+        }
 
         // El primero ocupa el sitio de \maketitle; los demás van justo detrás, sin texto propio aquí.
         void AddTitle(int from, int to)
@@ -386,7 +403,7 @@ internal sealed partial class LatexReader
             {
                 if (frame.Name == "{")
                 {
-                    frames.Pop();
+                    Pop();
                 }
 
                 at++;
@@ -395,7 +412,7 @@ internal sealed partial class LatexReader
 
             if (c == '{' && IsBlockGroup(at, end))
             {
-                frames.Push(new Frame
+                Push(new Frame
                 {
                     Name = "{",
                     Scope = new Scope(frame.Scope, "{") { Open = "{", Close = "}", List = null, Alignment = frame.Alignment, Format = frame.Format },
@@ -445,6 +462,13 @@ internal sealed partial class LatexReader
                     continue;
                 }
 
+                if (TableOrder(name, ref next, end))
+                {
+                    extras.Add(at..next);
+                    at = next;
+                    continue;
+                }
+
                 if (IndentOf(name, ref next, end, frame.Indent) is { } indent)
                 {
                     frame.Indent = indent;
@@ -472,7 +496,7 @@ internal sealed partial class LatexReader
                             LatexLexer.Arguments(_s, ref next, end, "oo");
                             var titles = SlideTitles(ref next, end);
                             var opened = OpenEnvironment(environment, at, next, frame, null);
-                            frames.Push(opened);
+                            Push(opened);
                             _slide = (next, opened.Scope);
                             at = next;
                             foreach (var (style, open, stop) in titles)
@@ -501,7 +525,7 @@ internal sealed partial class LatexReader
 
                         if (IsList(environment))
                         {
-                            frames.Push(OpenList(environment, at, ref next, end, frame));
+                            Push(OpenList(environment, at, ref next, end, frame));
                             at = next;
                             if (environment == "thebibliography")
                             {
@@ -525,7 +549,7 @@ internal sealed partial class LatexReader
                             var given = LatexLexer.Arguments(_s, ref next, end, arguments ?? "o");
                             _wrapSide = environment == "wrapfigure" && given.Length > 1 && given[1] is { } side ? _s[side] : _wrapSide;
                             var boxed = BoxTitle(environment, ref next, end);
-                            frames.Push(OpenEnvironment(environment, at, next, frame, theorem));
+                            Push(OpenEnvironment(environment, at, next, frame, theorem));
                             at = next;
                             if (boxed is { } heading1)
                             {
@@ -586,8 +610,8 @@ internal sealed partial class LatexReader
 
                         if (frames.SkipLast(1).Any(f => f.Name == closed)) // El marco raíz no lo cierra nadie.
                         {
-                            var top = frames.Pop();
-                            for (; top.Name != closed; top = frames.Pop())
+                            var top = Pop();
+                            for (; top.Name != closed; top = Pop())
                             {
                                 top.Scope!.Close = string.Empty;
                             }
@@ -703,7 +727,7 @@ internal sealed partial class LatexReader
                         if (next < end && _s[next] == '{')
                         {
                             var braces = new Scope(frame.Scope, "frame") { Open = _s[at..(next + 1)], Close = "}", Format = frame.Format };
-                            frames.Push(new Frame { Name = "{", Scope = braces, Format = frame.Format, Stretch = frame.Stretch });
+                            Push(new Frame { Name = "{", Scope = braces, Format = frame.Format, Stretch = frame.Stretch });
                             next++;
                             _slide = (next, braces);
                         }

@@ -145,6 +145,9 @@ internal sealed class Scope(Scope? outer, string name)
     /// <summary>Envoltorio del modelo que le corresponde (un vínculo).</summary>
     public Wrapper? Wrapper { get; init; }
 
+    /// <summary>Lo que sube su contenido un <c>\raisebox</c>, tal como está escrito.</summary>
+    public string? Raise { get; init; }
+
     public bool Contains(Scope? other)
     {
         while (other is not null && other.Depth > Depth)

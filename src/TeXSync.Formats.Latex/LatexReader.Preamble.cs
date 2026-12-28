@@ -8,7 +8,11 @@ namespace TeXSync.Formats.Latex;
 internal sealed partial class LatexReader
 {
     /// <summary>Macro del usuario: la firma de sus argumentos, el valor del opcional y su cuerpo.</summary>
-    private sealed record Macro(string Signature, string Default, string Body);
+    private sealed record Macro(string Signature, string Default, string Body)
+    {
+        /// <summary>Dónde está su cuerpo, si es de este archivo.</summary>
+        public Range? Source { get; init; }
+    }
 
     private readonly Dictionary<string, Macro> _macros = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _formulaMacros = new(StringComparer.Ordinal);
@@ -91,7 +95,7 @@ internal sealed partial class LatexReader
                     {
                         var count = int.TryParse(Text(command[2]), out var n) ? Math.Clamp(n, 0, 9) : 0;
                         var optional = command[3] is not null && count > 0;
-                        Define(Text(command[1]), new Macro((optional ? "o" : string.Empty) + new string('m', count - (optional ? 1 : 0)), Text(command[3]), Text(command[4])));
+                        Define(Text(command[1]), new Macro((optional ? "o" : string.Empty) + new string('m', count - (optional ? 1 : 0)), Text(command[3]), Text(command[4])) { Source = command[4] });
                     }
 
                     break;
@@ -113,7 +117,7 @@ internal sealed partial class LatexReader
                             // Solo parámetros seguidos: los delimitados (\def\a#1.{…}) son programación de TeX.
                             if (parameters.Replace("#", string.Empty, StringComparison.Ordinal) is var digits && digits.All(char.IsAsciiDigit) && parameters.Length == digits.Length * 2)
                             {
-                                Define("\\" + defined, new Macro(new string('m', digits.Length), string.Empty, _s[(brace + 1)..close].Trim()));
+                                Define("\\" + defined, new Macro(new string('m', digits.Length), string.Empty, _s[(brace + 1)..close].Trim()) { Source = (brace + 1)..close });
                             }
 
                             at = close + 1;
@@ -147,6 +151,15 @@ internal sealed partial class LatexReader
 
                 case "theoremstyle":
                     theoremStyle = Text(LatexLexer.Arguments(_s, ref at, _s.Length, "m")[0]);
+                    break;
+
+                case "newcolumntype":
+                    var column = LatexLexer.Arguments(_s, ref at, _s.Length, "mom");
+                    if (column[0] is { } letter && column[2] is { } type)
+                    {
+                        _columnTypes[Text(letter)] = (int.TryParse(Text(column[1]), out var taken) ? Math.Clamp(taken, 0, 9) : 0, _s[type]);
+                    }
+
                     break;
 
                 case "numberwithin" or "counterwithin":
@@ -253,7 +266,7 @@ internal sealed partial class LatexReader
             }
 
             var name = LatexLexer.Command(_s, at, end, out at);
-            if (LookCommand(name, ref at, end))
+            if (LookCommand(name, ref at, end) || TableOrder(name, ref at, end))
             {
                 continue;
             }
@@ -302,6 +315,11 @@ internal sealed partial class LatexReader
                     var package = LatexLexer.Arguments(_s, ref at, end, "om");
                     var names = package[1] is { } p ? _s[p].Split(',', StringSplitOptions.TrimEntries) : [];
                     var packageOptions = package[0] is { } given ? _s[given] : string.Empty;
+                    foreach (var (roman, sans, mono) in names.Select(FontsOf))
+                    {
+                        (_mainFont, _sansFont, _monoFont) = (_mainFont ?? roman, _sansFont ?? sans, _monoFont ?? mono);
+                    }
+
                     if (names.Contains("geometry"))
                     {
                         _paper.With(packageOptions, this);
@@ -469,6 +487,7 @@ internal sealed partial class LatexReader
                 Id = $"Heading{level}",
                 Name = $"heading {level}",
                 FontSize = LatexCommands.FontSize(size, _fontSize) ?? _fontSize,
+                FontFamily = FontAt(LatexCommands.FontSize(size, _fontSize) ?? _fontSize, bold: true) ?? normal.FontFamily,
                 Bold = true,
                 HeadingLevel = level,
                 Alignment = ParagraphAlignment.Left,
@@ -481,8 +500,8 @@ internal sealed partial class LatexReader
         }
 
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0 };
-        styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
-        styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, SpaceAfter = 10, Priority = 21 };
+        styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("LARGE", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
+        styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("large", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceAfter = 10, Priority = 21 };
         if (_kind == DocumentKind.Presentation)
         {
             foreach (var (id, style) in Slides.FlowStyles(normal))
@@ -531,7 +550,7 @@ internal sealed partial class LatexReader
         }
 
         styles[Fields.ContentsHeading] = styles["Heading1"] with { Id = Fields.ContentsHeading, Name = "TOC Heading", HeadingLevel = null, Priority = 39 };
-        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = LineSpacingOf(_lineSpread), FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
+        styles["FootnoteText"] = normal with { Id = "FootnoteText", Name = "footnote text", LineSpacing = LineSpacingOf(_lineSpread), FontSize = LatexCommands.FontSize("footnotesize", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("footnotesize", _fontSize)!.Value, bold: false) ?? normal.FontFamily, FirstLineIndent = 0, SpaceAfter = 0, Priority = 99 };
 
         var numbers = Enumerable.Range(0, 9).Select(level => new ListLevel(NumberFormat.Arabic, string.Join('.', Enumerable.Range(1, level + 1).Select(i => "%" + i.ToString(CultureInfo.InvariantCulture))))
         {

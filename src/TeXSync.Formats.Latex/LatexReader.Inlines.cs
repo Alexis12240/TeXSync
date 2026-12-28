@@ -263,7 +263,7 @@ internal sealed partial class LatexReader
 
             if (HasText(name))
             {
-                var arguments = LatexLexer.Arguments(_s, ref next, end, name switch { "textcolor" or "colorbox" or "href" => "om", "hyperref" => "o", "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" => "m", _ => string.Empty });
+                var arguments = LatexLexer.Arguments(_s, ref next, end, LatexCommands.BeforeText(name));
                 var brace = LatexLexer.Blank(_s, next, end);
                 if (brace < end && _s[brace] == '{' && LatexLexer.CloseBrace(_s, brace, end) > 0)
                 {
@@ -271,6 +271,8 @@ internal sealed partial class LatexReader
                     {
                         "textcolor" => Format() with { Color = Color(arguments[0], arguments[1]) ?? Format().Color },
                         "colorbox" => Format() with { Highlight = Color(arguments[0], arguments[1]) ?? Format().Highlight },
+                        "fcolorbox" => Format() with { Highlight = Color(arguments[0], arguments[2]) is { } fill && fill != "FFFFFF" ? fill : Format().Highlight },
+                        "raisebox" => Format() with { Raise = arguments[0] is { } lift && Measure(_s[lift]) is { } points && Math.Abs(points) >= 0.25 ? Math.Round(points * 2) / 2 : Format().Raise },
                         _ => Style(name, Format()),
                     };
                     Wrapper? link = null;
@@ -284,7 +286,7 @@ internal sealed partial class LatexReader
                         _labels.Add(new PendingLabel(arguments[0] is { } place ? _s[place].Trim() : string.Empty, Here: true));
                     }
 
-                    var scope = new Scope(Inner(), name) { Open = _s[at..(brace + 1)], Close = "}", Format = format, Wrapper = link };
+                    var scope = new Scope(Inner(), name) { Open = _s[at..(brace + 1)], Close = "}", Format = format, Wrapper = link, Raise = name == "raisebox" && arguments[0] is { } raised ? _s[raised].Trim() : null };
                     if (link is not null)
                     {
                         _source.Fragments[link.Origin!.Key] = scope;
@@ -348,7 +350,21 @@ internal sealed partial class LatexReader
                 }
             }
 
-            var node = Command(name, at, ref next, end);
+            if (_expandsMacros && _macros.TryGetValue(name, out var shown) && shown is { Signature.Length: 0, Source: { } source } && _depth < 20)
+            {
+                _depth++;
+                items.AddRange(ReadInlines(LatexLexer.Blank(_s, source.Start.Value, source.End.Value), source.End.Value, Format(), single: true).Inlines);
+                _depth--;
+                at = AfterCommand(next, end);
+                continue;
+            }
+
+            var node = Command(name, at, ref next, end, Format());
+            if (node is Image picture)
+            {
+                node = Raised(picture, Inner());
+            }
+
             Keep(node, at, next);
             at = next;
         }
@@ -388,7 +404,7 @@ internal sealed partial class LatexReader
     }
 
     /// <summary>Lo que muestra una orden que no contiene texto editable; <paramref name="next"/> pasa al final de sus argumentos.</summary>
-    private Inline Command(string name, int at, ref int next, int end)
+    private Inline Command(string name, int at, ref int next, int end, RunFormat format = default)
     {
         string Plain(Range? range) => range is { } r ? LatexLexer.PlainText(_s, r.Start.Value, r.End.Value) : string.Empty;
 
@@ -444,6 +460,21 @@ internal sealed partial class LatexReader
         {
             var entry = LatexLexer.Arguments(_s, ref next, end, "om");
             return entry[0] is null && entry[1] is { } given && IndexTerm(_s[given]) is { } term ? term : new PreservedInline(name, string.Empty);
+        }
+
+        if (name is "hspace" or "hskip" or "rule")
+        {
+            var given = LatexLexer.Arguments(_s, ref next, end, name switch { "hspace" => "*m", "rule" => "omm", _ => "d" });
+            var width = given[name == "hskip" ? 0 : 1] is { } asked ? Natural(_s[asked]) : null;
+            var isGap = name != "rule" || (given[2] is { } thick && Measure(_s[thick]) is >= 0 and <= 3);
+            next = name == "hskip" ? AfterCommand(next, end) : next;
+            return width is > 0.5 and < 2000 && isGap && _kind != DocumentKind.Presentation ? Gap(name, width.Value, format, ruled: name == "rule" && Measure(_s[given[2]!.Value]) > 0) : new PreservedInline(name, string.Empty);
+        }
+
+        if (name is "hfill" or "hfil")
+        {
+            next = AfterCommand(next, end);
+            return new PreservedInline("hfill", "\t") { Format = format };
         }
 
         if (IsInvisible(name, out var signature))
@@ -507,6 +538,39 @@ internal sealed partial class LatexReader
         return new PreservedInline(name, text.ToString());
     }
 
+    /// <summary>
+    /// Se leen por dentro las macros sin argumentos, como la que guarda los logotipos de un encabezado. Solo donde lo leído no
+    /// vuelve a su sitio del archivo.
+    /// </summary>
+    private bool _expandsMacros;
+
+    /// <summary>La imagen dentro de un <c>\raisebox</c>, que suele subirla o bajarla una parte de su propia altura.</summary>
+    private Image Raised(Image image, Scope? scope)
+    {
+        while (scope is not null && scope.Raise is null)
+        {
+            scope = scope.Outer;
+        }
+
+        if (scope?.Raise is not { } given)
+        {
+            return image;
+        }
+
+        var unit = given.IndexOf('\\', StringComparison.Ordinal);
+        var points = unit < 0 || given[unit..] is not ("\\height" or "\\totalheight" or "\\depth") ? Measure(given)
+            : given[unit..] == "\\depth" ? 0
+            : (given[..unit].Trim() switch { "" => 1, "-" => -1, var factor => double.TryParse(factor, NumberStyles.Float, CultureInfo.InvariantCulture, out var part) ? part : 0 }) * image.Height.Points;
+        return points is { } raise && Math.Abs(raise) >= 0.25 ? image with { Format = image.Format with { Raise = Math.Round(raise * 2) / 2 } } : image;
+    }
+
+    /// <summary>
+    /// Un hueco de un ancho dado: un espacio duro al que se añade lo que falta. Con <paramref name="ruled"/>, la línea que se
+    /// deja para firmar o rellenar.
+    /// </summary>
+    private PreservedInline Gap(string name, double points, RunFormat format, bool ruled = false) =>
+        new(name, "\u00A0") { Format = format with { LetterSpacing = Math.Round((points - WidthOf("\u00A0", format.Size ?? NormalSize, false, format.Font)) * 20) / 20, Underline = ruled || format.Underline } };
+
     /// <summary>LaTeX se come los espacios que siguen a una orden sin argumentos.</summary>
     private int AfterCommand(int next, int end)
     {
@@ -558,18 +622,20 @@ internal sealed partial class LatexReader
     };
 
     /// <summary>Formato tras una declaración (<c>\bfseries</c>, <c>\small</c>, <c>\color{red}</c>).</summary>
-    private RunFormat Declare(string name, RunFormat format, ref int next, int end)
+    private RunFormat Declare(string name, RunFormat format, ref int next, int end) => Declare(_s, name, format, ref next, end);
+
+    private RunFormat Declare(string s, string name, RunFormat format, ref int next, int end)
     {
         if (name == "color")
         {
-            var arguments = LatexLexer.Arguments(_s, ref next, end, "om");
-            return format with { Color = Color(arguments[0], arguments[1]) ?? format.Color };
+            var arguments = LatexLexer.Arguments(s, ref next, end, "om");
+            return format with { Color = Color(s, arguments[0], arguments[1]) ?? format.Color };
         }
 
         if (name == "fontsize")
         {
-            var arguments = LatexLexer.Arguments(_s, ref next, end, "mm");
-            var points = arguments[0] is { } range ? _s[range].Trim() : string.Empty;
+            var arguments = LatexLexer.Arguments(s, ref next, end, "mm");
+            var points = arguments[0] is { } range ? s[range].Trim() : string.Empty;
             points = points.EndsWith("pt", StringComparison.Ordinal) ? points[..^2] : points;
             return double.TryParse(points, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and < 2000 ? format with { Size = size } : format;
         }
@@ -598,8 +664,10 @@ internal sealed partial class LatexReader
         };
     }
 
-    private string? Color(Range? model, Range? value) =>
-        value is { } v ? ParseColor(model is { } m ? _s[m].Trim() : null, _s[v].Trim()) : null;
+    private string? Color(Range? model, Range? value) => Color(_s, model, value);
+
+    private string? Color(string s, Range? model, Range? value) =>
+        value is { } v ? ParseColor(model is { } m ? s[m].Trim() : null, s[v].Trim()) : null;
 
     /// <summary>Color de xcolor en RGB hexadecimal; <c>null</c> si es una mezcla u otro modelo.</summary>
     private string? ParseColor(string? model, string value)

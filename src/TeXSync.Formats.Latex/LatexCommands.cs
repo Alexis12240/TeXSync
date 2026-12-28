@@ -65,7 +65,7 @@ internal static class LatexCommands
         ["newgeometry"] = "m", ["restoregeometry"] = "", ["fancypagestyle"] = "mom", ["setstretch"] = "m", ["AddToHookNext"] = "mm", ["columnsep"] = "d", ["columnseprule"] = "d",
         ["newpapersize"] = "mm", ["nextpagestyle"] = "mm", ["cleartoevenpage"] = "", ["sectionpage"] = "m", ["pagealign"] = "m", // Las que define TeXSync al exportar.
         ["newblock"] = "", ["penalty"] = "d", ["BibitemOpen"] = "", ["BibitemShut"] = "m",
-        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["leftskip"] = "d", ["rightskip"] = "d", ["hangindent"] = "d", ["hangpara"] = "mm", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "mmm",
+        ["looseness"] = "d", ["parskip"] = "d", ["parindent"] = "d", ["leftskip"] = "d", ["rightskip"] = "d", ["hangindent"] = "d", ["hangpara"] = "mm", ["baselineskip"] = "d", ["tabcolsep"] = "d", ["hbadness"] = "d", ["rowcolors"] = "*ommm", ["extrarowheight"] = "d", ["arrayrulecolor"] = "om", ["newcolumntype"] = "mom", ["setlist"] = "*om", ["titleformat"] = "*mommmo", ["titlespacing"] = "*mmmmo",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Órdenes que empiezan algo fuera del párrafo: si aparecen dentro de uno, lo terminan.</summary>
@@ -136,8 +136,26 @@ internal static class LatexCommands
     {
         "textbf", "textit", "textsl", "emph", "underline", "uline", "texttt", "textrm", "textsf", "textsc", "textnormal", "textup", "textmd", "text", "mbox", "textcolor", "href", "hyperref", "hyperlink", "hypertarget",
         "sout", "st", "xout", "uuline", "uwave", "dotuline", "dashuline", "MakeUppercase", "textsuperscript", "textsubscript", "colorbox", "hl",
+        "raisebox", "makebox", "framebox", "fbox", "hbox", "parbox", "centerline", "rlap", "llap", "smash", "makecell", "shortstack", "thead", "resizebox", "scalebox", "rotatebox", "reflectbox", "adjustbox", "fcolorbox",
         "bibinfo", "bibfield", "bibnamefont", "bibfnamefont", "citenamefont", "natexlab", // Lo que ponen BibTeX y las revistas en una bibliografía.
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>Argumentos que van delante del texto en las órdenes de <see cref="TextArguments"/>, como en <see cref="Invisible"/>.</summary>
+    public static string BeforeText(string name) => name switch
+    {
+        "textcolor" or "colorbox" or "href" => "om",
+        "hyperref" or "shortstack" => "o",
+        "hyperlink" or "hypertarget" or "bibinfo" or "bibfield" or "adjustbox" => "m",
+        "raisebox" => "moo",
+        "makebox" or "framebox" => "oo",
+        "parbox" => "ooom",
+        "makecell" or "thead" => "*o",
+        "resizebox" => "*mm",
+        "scalebox" => "mo",
+        "rotatebox" => "om",
+        "fcolorbox" => "omm",
+        _ => string.Empty,
+    };
 
     /// <summary>Declaraciones de formato: valen hasta el final del grupo.</summary>
     public static readonly FrozenSet<string> Declarations = new[]
@@ -148,6 +166,12 @@ internal static class LatexCommands
 
     /// <summary>Distancia entre líneas de las clases de LaTeX a 10, 11 y 12 puntos.</summary>
     public static double BaseLine(int size) => size switch { <= 10 => 12, 11 => 13.6, _ => 14.5 };
+
+    /// <summary>Distancia entre líneas que las clases dan a cada tamaño de letra, en puntos.</summary>
+    public static double Pitch(double size) => size switch
+    {
+        <= 5 => 6, <= 6 => 7, <= 7 => 8, <= 8 => 9.5, <= 9 => 11, <= 10 => 12, <= 11 => 13.6, <= 12 => 14, <= 14.5 => 18, <= 17.5 => 22, <= 20.5 => 25, <= 25 => 30, _ => size * 1.2,
+    };
 
     /// <summary>Tamaños de letra de las clases estándar a 10, 11 y 12 puntos, al medio punto que usa Word.</summary>
     public static double? FontSize(string name, int basis)
