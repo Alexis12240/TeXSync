@@ -11,7 +11,7 @@ public static partial class Editing
 {
     /// <summary>Envoltorio de una revisión nueva de <paramref name="author"/>.</summary>
     public static Wrapper Revision(string kind, string? author, DateTimeOffset when) =>
-        new(kind) { Author = author, Date = when.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) };
+        new(kind) { Author = author, Date = ReviewDate.Write(when) };
 
     /// <summary>La inserción o eliminación más interior de la cadena de envoltorios, o <c>null</c>.</summary>
     public static Wrapper? RevisionOf(Wrapper? wrapper)

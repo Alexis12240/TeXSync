@@ -27,36 +27,30 @@ public sealed partial class PrintDialog : Window
 
     private readonly PrintPages? _pages;
     private readonly int _currentPage;
+    private readonly Func<string?, bool> _canDuplex;
     private IReadOnlyList<PrintSheet> _sheets = [];
     private int _sheet;
 
     public PrintDialog()
-        : this([], null, null, 1, duplexPrinter: false)
+        : this([], null, null, 1, _ => false)
     {
     }
 
     /// <param name="currentPage">Página del cursor, desde 1.</param>
-    /// <param name="duplexPrinter">Si el sistema puede pedir a la impresora que imprima por las dos caras.</param>
-    internal PrintDialog(IReadOnlyList<string> printers, string? defaultPrinter, PrintPages? pages, int currentPage, bool duplexPrinter)
+    /// <param name="canDuplex">Si una impresora (<c>null</c> = la predeterminada) imprime por las dos caras. Puede tardar, si es de red.</param>
+    internal PrintDialog(IReadOnlyList<string> printers, string? defaultPrinter, PrintPages? pages, int currentPage, Func<string?, bool> canDuplex)
     {
         InitializeComponent();
-        _pages = pages;
+        (_pages, _canDuplex) = (pages, canDuplex);
         _currentPage = Math.Clamp(currentPage, 1, Math.Max(PageCount, 1));
         var names = printers.Count == 0 ? [DefaultPrinter] : printers.ToList();
         PrinterBox.ItemsSource = names;
         PrinterBox.SelectedIndex = Math.Max(defaultPrinter is null ? 0 : names.IndexOf(defaultPrinter), 0);
         CurrentPage.Content = $"Página actual ({_currentPage})";
 
-        var sides = new List<(string Text, PrintSides Value)> { ("Imprimir a una cara", PrintSides.One) };
-        if (duplexPrinter)
-        {
-            sides.Add(("Imprimir a doble cara", PrintSides.Both));
-        }
-
-        sides.Add(("Imprimir manualmente a doble cara", PrintSides.Manual));
-        SidesBox.ItemsSource = sides.Select(s => s.Text).ToList();
-        SidesBox.SelectedIndex = 0;
-        SidesBox.Tag = sides;
+        ShowSides(false);
+        PrinterBox.SelectionChanged += (_, _) => AskForSides();
+        AskForSides();
         PerSheetBox.Show(PrintSheet.PerSheetChoices.Select(n => (n.ToString(System.Globalization.CultureInfo.CurrentCulture), Sketches.PerSheet(n))));
         PerSheetBox.SelectedIndex = 0;
 
@@ -71,6 +65,35 @@ public sealed partial class PrintDialog : Window
         OkButton.Click += (_, _) => Accept();
         CancelButton.Click += (_, _) => Close(null);
         Refresh();
+    }
+
+    /// <summary>La impresora elegida; <c>null</c> = la predeterminada.</summary>
+    private string? Printer => PrinterBox.SelectedItem as string is { } name && name != DefaultPrinter ? name : null;
+
+    /// <summary>Pregunta a la impresora elegida si imprime por las dos caras, sin parar la ventana mientras contesta.</summary>
+    private async void AskForSides()
+    {
+        var printer = Printer;
+        var both = await Task.Run(() => _canDuplex(printer));
+        if (printer == Printer)
+        {
+            ShowSides(both);
+        }
+    }
+
+    private void ShowSides(bool both)
+    {
+        var chosen = SidesBox.Tag is List<(string Text, PrintSides Value)> before ? before[Math.Max(SidesBox.SelectedIndex, 0)].Value : PrintSides.One;
+        var sides = new List<(string Text, PrintSides Value)> { ("Imprimir a una cara", PrintSides.One) };
+        if (both)
+        {
+            sides.Add(("Imprimir a doble cara", PrintSides.Both));
+        }
+
+        sides.Add(("Imprimir manualmente a doble cara", PrintSides.Manual));
+        SidesBox.Tag = sides;
+        SidesBox.ItemsSource = sides.Select(s => s.Text).ToList();
+        SidesBox.SelectedIndex = Math.Max(sides.FindIndex(s => s.Value == chosen), 0);
     }
 
     private int PageCount => _pages?.Count ?? 1;
@@ -127,8 +150,7 @@ public sealed partial class PrintDialog : Window
             return;
         }
 
-        var printer = PrinterBox.SelectedItem as string;
         var sides = ((List<(string Text, PrintSides Value)>)SidesBox.Tag!)[Math.Max(SidesBox.SelectedIndex, 0)].Value;
-        Close(new PrintChoice(printer == DefaultPrinter ? null : printer, (int)(CopiesBox.Value ?? 1), pages, sides, PerSheet));
+        Close(new PrintChoice(Printer, (int)(CopiesBox.Value ?? 1), pages, sides, PerSheet));
     }
 }

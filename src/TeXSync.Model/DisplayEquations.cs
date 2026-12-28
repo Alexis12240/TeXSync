@@ -1,16 +1,31 @@
 using System.Collections.Immutable;
-using TeXSync.Model;
 
-namespace TeXSync.Formats.Docx;
+namespace TeXSync.Model;
 
 /// <summary>
 /// En LaTeX una ecuación de bloque va en medio de su párrafo. Word solo la pone en su renglón si no hay más texto en el párrafo, y
 /// si la separa estira el renglón anterior como si no acabara ahí: al pasar a Word, cada trozo va en su propio párrafo.
 /// </summary>
-internal static class DisplayEquations
+public static class DisplayEquations
 {
-    public static Document Apart(Document document) =>
-        document with { Blocks = [.. document.Blocks.SelectMany(IEnumerable<Block> (block) => block is Paragraph paragraph ? Apart(paragraph, document.Styles) : [block])] };
+    public static Document Apart(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document with { Blocks = [.. document.Blocks.SelectMany(IEnumerable<Block> (block) => block is Paragraph paragraph ? Apart(paragraph, document.Styles) : [block])] };
+    }
+
+    /// <summary>
+    /// Lo mismo para copiar hacia Word. Los elementos de una lista se quedan enteros: en el portapapeles, un párrafo en medio
+    /// cortaría la lista y volvería a empezar su numeración.
+    /// </summary>
+    public static Clipping Apart(Clipping clipping)
+    {
+        ArgumentNullException.ThrowIfNull(clipping);
+        return clipping with
+        {
+            Blocks = [.. clipping.Blocks.SelectMany(IEnumerable<Block> (block) => block is Paragraph paragraph && clipping.Styles.ListOf(paragraph) is null ? Apart(paragraph, clipping.Styles) : [block])],
+        };
+    }
 
     private static IEnumerable<Paragraph> Apart(Paragraph paragraph, StyleSheet styles)
     {

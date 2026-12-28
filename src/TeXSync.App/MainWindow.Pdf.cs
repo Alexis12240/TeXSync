@@ -8,7 +8,7 @@ namespace TeXSync.App;
 
 /// <summary>
 /// Exportar a PDF e Imprimir, en el panel Archivo. Los dos salen de las mismas páginas que se ven: imprimir es
-/// mandar ese PDF a la impresora con lo que el sistema ofrece, sin un controlador de impresión propio.
+/// mandar ese PDF a la impresora.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -49,8 +49,7 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Imprimir (Ctrl+P): el cuadro Imprimir elige impresora, copias, páginas, caras y páginas por hoja, con la vista
-    /// previa al lado; esas hojas van a un PDF temporal que se manda a la impresora con lo que ofrece el sistema
-    /// (<see cref="Printers"/>). A doble cara a mano, primero salen las caras de delante y, tras voltear las hojas, los dorsos.
+    /// previa al lado; esas hojas van en un PDF a la impresora (<see cref="Printers"/>). A doble cara a mano, primero salen las caras de delante y, tras voltear las hojas, los dorsos.
     /// </summary>
     private async void Print()
     {
@@ -70,52 +69,58 @@ public sealed partial class MainWindow
 
         var title = Path.GetFileNameWithoutExtension(_name);
         var sheets = pages.Arrange(choice.Pages, choice.PerSheet);
+        async Task Send(byte[] file, int copies, bool duplex = false)
+        {
+            Status.Text = "Imprimiendo...";
+            Status.Text = await Printers.SendAsync(file, title, choice.Printer, copies, duplex);
+        }
+
         try
         {
             if (_pdf is { } own && choice.PerSheet == 1 && (choice.Sides != PrintSides.Manual || sheets.Count == 1))
             {
                 // Las páginas del archivo, tal cual: el texto se imprime como texto.
-                var whole = choice.Pages is null ? own.Save() : own.Extract([.. choice.Pages.Select(p => p + 1)]) ?? own.Save();
-                var path = TemporaryPath(title, null);
-                await File.WriteAllBytesAsync(path, whole);
-                Status.Text = Printers.Send(path, choice.Printer, choice.Copies, choice.Sides == PrintSides.Both);
+                await Send(choice.Pages is null ? own.Save() : own.Extract([.. choice.Pages.Select(p => p + 1)]) ?? own.Save(), choice.Copies, choice.Sides == PrintSides.Both);
             }
             else if (choice.Sides == PrintSides.Manual && sheets.Count > 1)
             {
                 var (fronts, backs) = PrintSheet.ManualDuplex(sheets, choice.Copies);
-                Status.Text = Printers.Send(await TemporaryPdf(fronts, title, "delante"), choice.Printer, 1);
+                await Send(await PdfOf(fronts, title), 1);
                 if (await AskToTurnSheetsAsync())
                 {
-                    Status.Text = Printers.Send(await TemporaryPdf(backs, title, "dorso"), choice.Printer, 1);
+                    await Send(await PdfOf(backs, title), 1);
                 }
             }
             else
             {
-                Status.Text = Printers.Send(await TemporaryPdf(sheets, title, null), choice.Printer, choice.Copies, choice.Sides == PrintSides.Both);
+                await Send(await PdfOf(sheets, title), choice.Copies, choice.Sides == PrintSides.Both);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            Status.Text = "Impresión cancelada.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
         {
-            Status.Text = $"No se pudo imprimir: {SystemErrors.Reason(exception)}";
+            // Con un aviso delante: quien imprime se va a la impresora, y no vería una línea al pie.
+            var reason = SystemErrors.Reason(exception);
+            Status.Text = $"No se pudo imprimir: {reason}";
+            if (await Prompt.ChooseAsync(this, "No se pudo imprimir", char.ToUpper(reason[0], System.Globalization.CultureInfo.CurrentCulture) + reason[1..], [("Elegir otra impresora", true)]) == true)
+            {
+                Print();
+                return;
+            }
         }
 
         FocusText();
     }
 
-    /// <summary>Escribe las hojas en un PDF de la carpeta temporal y devuelve su ruta.</summary>
-    private static async Task<string> TemporaryPdf(IReadOnlyList<PrintSheet> sheets, string title, string? part)
+    /// <summary>Las hojas en un PDF.</summary>
+    private static async Task<byte[]> PdfOf(IReadOnlyList<PrintSheet> sheets, string title)
     {
-        var path = TemporaryPath(title, part);
-        await using var stream = File.Create(path);
+        using var stream = new MemoryStream();
         await PdfExport.WriteAsync(sheets, stream, title);
-        return path;
-    }
-
-    private static string TemporaryPath(string title, string? part)
-    {
-        var path = Path.Combine(Path.GetTempPath(), "TeXSync", title + (part is null ? string.Empty : $" ({part})") + ".pdf");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        return path;
+        return stream.ToArray();
     }
 
     /// <summary>Pausa de la impresión manual a doble cara: verdadero para imprimir los dorsos.</summary>

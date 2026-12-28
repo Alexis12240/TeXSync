@@ -18,13 +18,12 @@ public static partial class Editing
             (from, to) = (to, from);
         }
 
-        var id = (document.Comments().Select(c => int.TryParse(c.Comment.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : -1).DefaultIfEmpty(-1).Max() + 1)
-            .ToString(CultureInfo.InvariantCulture);
+        var id = NextCommentId(document).ToString(CultureInfo.InvariantCulture);
         var comment = new Comment(id, CommentBlocks(document, text))
         {
             Author = author,
             Initials = initials,
-            Date = when.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+            Date = ReviewDate.Write(when),
         };
 
         // El texto no cambia: las posiciones siguen valiendo tras cada marca.
@@ -64,13 +63,12 @@ public static partial class Editing
         var all = document.Comments().ToList();
         var parent = all.FirstOrDefault(c => c.Comment.Id == id).Comment ?? throw new ArgumentException($"No hay un comentario {id}.", nameof(id));
         var root = parent.ParentId ?? parent.Id;
-        var next = (all.Select(c => int.TryParse(c.Comment.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : -1).DefaultIfEmpty(-1).Max() + 1)
-            .ToString(CultureInfo.InvariantCulture);
+        var next = NextCommentId(document).ToString(CultureInfo.InvariantCulture);
         var reply = new Comment(next, CommentBlocks(document, text))
         {
             Author = author,
             Initials = initials,
-            Date = when.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+            Date = ReviewDate.Write(when),
             ParentId = root,
             Done = all.First(c => c.Comment.Id == root).Comment.Done,
         };
@@ -136,6 +134,19 @@ public static partial class Editing
                 offset += inline.PlainText.Length;
             }
         }
+    }
+
+    private static int NextCommentId(Document document) =>
+        document.Comments().Select(c => int.TryParse(c.Comment.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : -1).DefaultIfEmpty(-1).Max() + 1;
+
+    /// <summary>
+    /// Los comentarios de un trozo con el identificador que tendrán en el documento. Las marcas de uno que no vino con el trozo
+    /// no están: se quitan al pegar.
+    /// </summary>
+    private static Dictionary<string, string> NewCommentIds(Document document, Clipping clipping)
+    {
+        var next = NextCommentId(document);
+        return new Document(clipping.Blocks).Comments().Select(c => c.Comment.Id).Distinct(StringComparer.Ordinal).ToDictionary(id => id, _ => (next++).ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal);
     }
 
     /// <summary>Cambia o quita (con <c>null</c>) el comentario y las marcas de un identificador.</summary>

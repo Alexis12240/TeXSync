@@ -28,8 +28,8 @@ internal sealed partial class DocumentEditor
     /// <summary>Revisión nueva; con la fecha al minuto, para que lo escrito seguido quede en un solo cambio.</summary>
     private Wrapper NewRevision(string kind)
     {
-        var now = DateTimeOffset.UtcNow;
-        return Editing.Revision(kind, Author, new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero));
+        var now = DateTimeOffset.Now;
+        return Editing.Revision(kind, Author, new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, now.Offset));
     }
 
     private bool Tracking => Whole.TrackRevisions;

@@ -1157,8 +1157,8 @@ public sealed partial class DocumentView : UserControl
 
     private static string OneCommentTip(Comment comment)
     {
-        var when = DateTimeOffset.TryParse(comment.Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
-            ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+        var when = ReviewDate.Read(comment.Date) is { } date
+            ? " · " + date.ToString("g", System.Globalization.CultureInfo.CurrentCulture)
             : string.Empty;
         return (comment.Author ?? "Comentario") + when + "\n" + comment.Text;
     }
@@ -1166,8 +1166,8 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Clase, autor y fecha de un cambio, para el globo de ayuda.</summary>
     private static string RevisionTip(Wrapper revision)
     {
-        var when = DateTimeOffset.TryParse(revision.Date, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var date)
-            ? " · " + date.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)
+        var when = ReviewDate.Read(revision.Date) is { } date
+            ? " · " + date.ToString("g", System.Globalization.CultureInfo.CurrentCulture)
             : string.Empty;
         return (revision.Kind switch { Wrapper.Insertion => "Insertado", Wrapper.Deletion => "Eliminado", _ => "Formato cambiado" }) + (revision.Author is { Length: > 0 } author ? " por " + author : string.Empty) + when;
     }

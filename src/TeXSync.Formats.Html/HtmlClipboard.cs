@@ -14,12 +14,14 @@ public static class HtmlClipboard
     /// <summary>
     /// Lee el HTML del portapapeles (con o sin la cabecera CF_HTML de Windows) como un trozo con formato:
     /// párrafos, títulos, listas, negrita, cursiva, subrayado, fuente, tamaño, color, tablas e imágenes incrustadas
-    /// o en archivos locales. <c>null</c> si no tiene contenido.
+    /// o en archivos locales. De Word, también las ecuaciones y los comentarios. <c>null</c> si no tiene contenido.
     /// </summary>
-    public static Clipping? Read(string html)
+    /// <param name="equation">Convierte el OMML de una ecuación de Word, o <c>null</c> si no puede. Sin él, son imágenes.</param>
+    public static Clipping? Read(string html, Func<string, Equation?>? equation = null)
     {
         ArgumentNullException.ThrowIfNull(html);
-        var clipping = new HtmlReader(Fragment(html)).Read();
+        var (comments, list) = WordComments.Read(html);
+        var clipping = new HtmlReader(Fragment(html[..list.Start.Value] + html[list.End.Value..]), comments, equation).Read() with { WithComments = comments.Count > 0 };
         return clipping.Blocks.IsEmpty ? null : clipping;
     }
 
@@ -28,12 +30,13 @@ public static class HtmlClipboard
     /// que espera Windows (desplazamientos en bytes UTF-8).
     /// </summary>
     /// <param name="png">Convierte a PNG las imágenes que los navegadores no leen (TIFF, EMF, WMF) o que Word no pega (SVG).</param>
-    public static string Write(Clipping clipping, bool windowsHeader, Func<Resource, byte[]?>? png = null)
+    /// <param name="equation">El OMML de una ecuación, para que en Word siga siendo una ecuación. Sin él, va como código LaTeX.</param>
+    public static string Write(Clipping clipping, bool windowsHeader, Func<Resource, byte[]?>? png = null, Func<Equation, string>? equation = null)
     {
         ArgumentNullException.ThrowIfNull(clipping);
-        const string Start = "<html><head><meta charset=\"utf-8\"></head><body><!--StartFragment-->";
+        const string Start = $"<html xmlns:m=\"{OfficeMathHtml.Namespace}\"><head><meta charset=\"utf-8\"></head><body><!--StartFragment-->";
         const string End = "<!--EndFragment--></body></html>";
-        var html = Start + HtmlWriter.Write(png is null ? clipping : clipping with { Resources = Readable(clipping.Resources, png) }) + End;
+        var html = Start + HtmlWriter.Write(DisplayEquations.Apart(png is null ? clipping : clipping with { Resources = Readable(clipping.Resources, png) }), equation) + End;
         if (!windowsHeader)
         {
             return html;

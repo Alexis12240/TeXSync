@@ -191,6 +191,19 @@ internal static unsafe partial class Native
     public static partial void FPDF_RenderPageBitmap(nint bitmap, nint page, int x, int y, int width, int height, int rotate, int flags);
 
     [LibraryImport(Library)]
+    public static partial int FPDFBitmap_FillRect(nint bitmap, int left, int top, int width, int height, CULong color);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPage_HasTransparency(nint page);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_HasTransparency(nint item);
+
+    /// <summary>Solo está en la biblioteca de Windows.</summary>
+    [LibraryImport(Library)]
+    public static partial int FPDF_RenderPage(nint deviceContext, nint page, int x, int y, int width, int height, int rotate, int flags);
+
+    [LibraryImport(Library)]
     public static partial int FPDFPage_CountObjects(nint page);
 
     [LibraryImport(Library)]

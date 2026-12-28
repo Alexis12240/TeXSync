@@ -113,7 +113,7 @@ public sealed record Comment(string Id, ImmutableArray<Block> Blocks) : Inline
     /// <summary>Iniciales del autor, para la marca del margen.</summary>
     public string? Initials { get; init; }
 
-    /// <summary>Cuándo se escribió, tal como viene del archivo (ISO 8601), o <c>null</c>.</summary>
+    /// <summary>Cuándo se escribió, tal como viene del archivo (<see cref="ReviewDate"/>), o <c>null</c>.</summary>
     public string? Date { get; init; }
 
     /// <summary>Instantánea opaca de la parte de comentarios de la que vino, como <see cref="Note.Source"/>. No forma parte de la huella.</summary>

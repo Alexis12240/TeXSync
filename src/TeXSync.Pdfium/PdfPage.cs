@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 
 namespace TeXSync.Pdfium;
@@ -94,6 +95,76 @@ public sealed unsafe class PdfPage : IDisposable
         Native.FPDF_RenderPageBitmap(target, _page, 0, 0, width, height, 0, 0);
         Native.FPDFBitmap_Destroy(target);
         return true;
+    }
+
+    /// <summary>
+    /// Dibuja la página en un contexto de dispositivo de Windows, como el de una impresora: las letras y las líneas, como
+    /// trazos a su resolución. Falso si no se puede.
+    /// </summary>
+    /// <param name="turned">Girada un cuarto de vuelta a la derecha; <paramref name="width"/> y <paramref name="height"/> son ya los del papel.</param>
+    [SupportedOSPlatform("windows")]
+    public bool Print(nint deviceContext, int x, int y, int width, int height, bool turned)
+    {
+        return Native.FPDF_RenderPage(deviceContext, _page, x, y, width, height, turned ? 1 : 0, WithAnnotations | ForPrinting) != 0;
+    }
+
+    /// <summary>
+    /// Pinta sobre blanco una franja de la página, en filas de píxeles BGR que ocupan un múltiplo de 4 bytes. Sirve para
+    /// imprimir lo que una impresora no sabe mezclar; véase <see cref="Blends"/>.
+    /// </summary>
+    /// <param name="width">Ancho de la página entera, en píxeles, y también el de la franja.</param>
+    /// <param name="top">Primera fila de la franja.</param>
+    public bool Paint(byte[] pixels, int width, int height, int top, int rows, bool turned)
+    {
+        const int bgr = 2;
+        const uint white = 0xFFFFFFFF;
+        var stride = ((width * 3) + 3) / 4 * 4;
+        ArgumentOutOfRangeException.ThrowIfLessThan(pixels.Length, stride * rows);
+        fixed (byte* first = pixels)
+        {
+            var target = Native.FPDFBitmap_CreateEx(width, rows, bgr, first, stride);
+            if (target == 0)
+            {
+                return false;
+            }
+
+            _ = Native.FPDFBitmap_FillRect(target, 0, 0, width, rows, new CULong(white));
+            Native.FPDF_RenderPageBitmap(target, _page, 0, -top, width, height, turned ? 1 : 0, WithAnnotations | ForPrinting);
+            Native.FPDFBitmap_Destroy(target);
+            return true;
+        }
+    }
+
+    private const int WithAnnotations = 0x01, ForPrinting = 0x800;
+
+    /// <summary>
+    /// ¿Hay algo que se mezcla con lo de debajo, como un relleno a medias o un resaltado? Una impresora de Windows no deja leer lo
+    /// que ya tiene pintado, y esos colores saldrían mal al dibujar directamente en ella.
+    /// </summary>
+    public bool Blends()
+    {
+        for (var i = 0; i < Native.FPDFPage_GetAnnotCount(_page); i++)
+        {
+            const int link = 2, widget = 20;
+            var mark = Native.FPDFPage_GetAnnot(_page, i);
+            var kind = Native.FPDFAnnot_GetSubtype(mark);
+            Native.FPDFPage_CloseAnnot(mark);
+            if (kind is not (link or widget))
+            {
+                return true;
+            }
+        }
+
+        return Native.FPDFPage_HasTransparency(_page) != 0
+            || Enumerable.Range(0, Native.FPDFPage_CountObjects(_page)).Any(i => Blends(Native.FPDFPage_GetObject(_page, i), 0));
+
+        static bool Blends(nint item, int depth)
+        {
+            const int form = 5, deepest = 16;
+            return Native.FPDFPageObj_HasTransparency(item) != 0
+                || (depth < deepest && Native.FPDFPageObj_GetType(item) == form
+                    && Enumerable.Range(0, Native.FPDFFormObj_CountObjects(item)).Any(i => Blends(Native.FPDFFormObj_GetObject(item, new CULong((uint)i)), depth + 1)));
+        }
     }
 
     /// <summary>Dónde hay letras que no se leen por estar giradas, como los rótulos de un eje; las llena <see cref="Glyphs"/>.</summary>

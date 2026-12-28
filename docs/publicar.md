@@ -84,12 +84,12 @@ El instalador no se rehace después de probarlo: se publica el mismo archivo, po
 | Exportar un Word con imágenes, un gráfico, SmartArt y fórmulas a PDF | El PDF se abre en otro programa, con todo en su sitio |
 | Una imagen EMF o WMF dentro de un Word | Se dibuja: usa GDI+ de Windows |
 | Guardar un Word y un PowerPoint editados | Office los abre sin ofrecer repararlos |
-| Copiar y pegar entre TeXSync y Word, en los dos sentidos | Llega el formato, y las imágenes |
+| Copiar y pegar entre TeXSync y Word, en los dos sentidos | Llegan el formato y las imágenes. Las fórmulas se pueden editar, y un comentario de Word llega como comentario, con su hora |
 | Un LaTeX que pida un paquete que falta | Se agrega solo y sale el PDF; XeLaTeX encuentra las letras de Windows |
 | Configuración, LaTeX: ver los paquetes, agregar uno y quitarlo | Termina sin aviso. En un LaTeX que no es de TeXSync, solo si su dueño lo permitió |
 | Un `.tsync` con comentarios, historial y dos archivos | Al cerrarlo y abrirlo sigue todo; una versión anterior se puede ver |
 | Escribir una falta en español | Se subraya y el clic derecho propone la palabra |
-| Imprimir en «Microsoft Print to PDF» | Sale el archivo |
+| Imprimir en «Microsoft Print to PDF» y en una impresora de verdad: dos copias, un intervalo de páginas y una hoja horizontal | Sale cada página en su papel y su orientación, sin abrir otro programa. Al cancelar el nombre del archivo, no avisa de un error |
 | Un error a propósito: abrir un `.docx` que no lo es, y buscar versiones sin red | Lo dice en español, con la causa y sin rutas |
 | Buscar versiones | «Está al día», o la nueva; no «canal dañado» |
 | Cambiar de tema con el menú abierto y ver las animaciones | Cambia entero y sin saltos |

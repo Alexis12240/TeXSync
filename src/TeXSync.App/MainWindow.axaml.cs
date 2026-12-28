@@ -10,6 +10,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Html;
+using TeXSync.Formats.OpenXml;
 using TeXSync.Formats.Rtf;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -136,10 +137,10 @@ public sealed partial class MainWindow : Window
         BuildDrawings();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
-        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng);
-        Pages.ReadHtml = HtmlClipboard.Read;
+        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write);
+        Pages.ReadHtml = html => HtmlClipboard.Read(html, OfficeMath.Read) is { } clipping ? clipping with { WithComments = clipping.WithComments && !CommentsAside } : null;
         Pages.ReadRtf = RtfClipboard.Read;
-        Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng);
+        Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng, OfficeMath.Write);
         Pages.DocumentChanged += (_, _) =>
         {
             CountWords();

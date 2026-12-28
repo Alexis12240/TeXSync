@@ -71,7 +71,7 @@ public sealed partial class MainWindow
         return [.. Pages.Comments.Select(root => Shown(root, Pages.CommentedText(root), [.. Pages.CommentThread(root).Where(c => c.ParentId is not null).Select(r => Shown(r, string.Empty, []))]))];
 
         static CommentCard Card(SideComment c, ImmutableArray<CommentCard> replies) => new(c.Id, c.Author, c.Date, c.Quote, c.Text, c.Done, replies);
-        static CommentCard Shown(Comment c, string quote, ImmutableArray<CommentCard> replies) => new(c.Id, c.Author, c.Date, quote, c.Text, c.Done, replies);
+        static CommentCard Shown(Comment c, string quote, ImmutableArray<CommentCard> replies) => new(c.Id, c.Author, ReviewDate.Read(c.Date)?.ToString("O", CultureInfo.InvariantCulture), quote, c.Text, c.Done, replies);
     }
 
     /// <summary>El texto que se comentaría ahora: lo seleccionado o, en el código y en las diapositivas, su línea o su título.</summary>

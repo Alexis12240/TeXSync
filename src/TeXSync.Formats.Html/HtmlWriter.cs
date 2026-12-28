@@ -10,16 +10,19 @@ namespace TeXSync.Formats.Html;
 /// párrafos alineados, listas, texto con su letra, tamaño, color y estilo, tablas e imágenes incrustadas. El formato
 /// de los estilos se escribe resuelto en cada fragmento, porque el que recibe no conoce los estilos del documento.
 /// </summary>
-internal static class HtmlWriter
+/// <param name="equation">El OMML de una ecuación; sin él, va solo como código LaTeX.</param>
+internal sealed class HtmlWriter(Clipping clipping, Func<Equation, string>? equation)
 {
-    public static string Write(Clipping clipping)
+    public static string Write(Clipping clipping, Func<Equation, string>? equation = null) => new HtmlWriter(clipping, equation).Write();
+
+    private string Write()
     {
         var html = new StringBuilder();
-        WriteBlocks(html, clipping, clipping.Blocks);
+        WriteBlocks(html, clipping.Blocks);
         return html.ToString();
     }
 
-    private static void WriteBlocks(StringBuilder html, Clipping clipping, IReadOnlyList<Block> blocks)
+    private void WriteBlocks(StringBuilder html, IReadOnlyList<Block> blocks)
     {
         var styles = clipping.Styles;
         var open = new List<bool>(); // Listas abiertas, por nivel: numerada o de viñetas.
@@ -50,7 +53,7 @@ internal static class HtmlWriter
                 }
 
                 html.Append("<li>");
-                WriteInlines(html, clipping, listed);
+                WriteInlines(html, listed);
                 html.Append("</li>");
                 continue;
             }
@@ -59,10 +62,10 @@ internal static class HtmlWriter
             switch (block)
             {
                 case Paragraph paragraph:
-                    WriteParagraph(html, clipping, paragraph);
+                    WriteParagraph(html, paragraph);
                     break;
                 case Table table:
-                    WriteTable(html, clipping, table);
+                    WriteTable(html, table);
                     break;
                 default:
                     html.Append("<p>").Append(Text(block.PlainText)).Append("</p>");
@@ -73,7 +76,7 @@ internal static class HtmlWriter
         CloseLists(0);
     }
 
-    private static void WriteParagraph(StringBuilder html, Clipping clipping, Paragraph paragraph)
+    private void WriteParagraph(StringBuilder html, Paragraph paragraph)
     {
         var style = clipping.Styles.Resolve(paragraph);
         var tag = style.HeadingLevel is >= 1 and <= 6 ? $"h{style.HeadingLevel}" : "p";
@@ -91,11 +94,11 @@ internal static class HtmlWriter
         }
 
         html.Append('<').Append(tag).Append(" style=\"").Append(string.Join(';', css)).Append("\">");
-        WriteInlines(html, clipping, paragraph);
+        WriteInlines(html, paragraph);
         html.Append("</").Append(tag).Append('>');
     }
 
-    private static void WriteInlines(StringBuilder html, Clipping clipping, Paragraph paragraph)
+    private void WriteInlines(StringBuilder html, Paragraph paragraph)
     {
         var style = clipping.Styles.Resolve(paragraph);
         if (paragraph.Inlines.All(i => i.PlainText.Length == 0 && i is not (Image or Equation)))
@@ -119,8 +122,14 @@ internal static class HtmlWriter
                     html.Append(Invariant($"<img width=\"{Pixels(image.Width)}\" height=\"{Pixels(image.Height)}\" src=\"data:{resource.ContentType};base64,"))
                         .Append(Convert.ToBase64String(resource.Bytes.Span)).Append("\">");
                     break;
-                case Equation equation:
-                    WriteRun(html, equation.Display ? $"\\[{equation.Latex}\\]" : $"${equation.Latex}$", new RunFormat(Font: "Cambria Math"), style);
+                case Equation formula:
+                    if (equation is not null)
+                    {
+                        html.Append(OfficeMathHtml.Write(equation(formula), Invariant($"font-size:{style.FontSize}pt") + (style.Color is { } ink ? ";color:#" + ink : string.Empty))).Append(OfficeMathHtml.OthersStart);
+                    }
+
+                    WriteRun(html, formula.Display ? $"\\[{formula.Latex}\\]" : $"${formula.Latex}$", new RunFormat(Font: "Cambria Math"), style);
+                    html.Append(equation is null ? string.Empty : OfficeMathHtml.OthersEnd);
                     break;
                 case PreservedInline preserved when preserved.Text.Length > 0:
                     WriteRun(html, preserved.Text, default, style);
@@ -190,7 +199,7 @@ internal static class HtmlWriter
         html.Append(open).Append(Text(text)).Append(close);
     }
 
-    private static void WriteTable(StringBuilder html, Clipping clipping, Table table)
+    private void WriteTable(StringBuilder html, Table table)
     {
         html.Append("<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" style=\"border-collapse:collapse\">");
         for (var r = 0; r < table.Rows.Length; r++)
@@ -218,7 +227,7 @@ internal static class HtmlWriter
                     }
 
                     html.Append('>');
-                    WriteBlocks(html, clipping, cell.Blocks);
+                    WriteBlocks(html, cell.Blocks);
                     html.Append("</td>");
                 }
 
