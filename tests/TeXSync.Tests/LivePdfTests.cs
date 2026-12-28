@@ -120,9 +120,15 @@ public sealed partial class LivePdfTests
         }
     });
 
-    /// <summary>Dos clics sobre un PDF del panel Archivos lo abren entero al lado, en su pestaña.</summary>
-    [Fact]
-    public void A_pdf_of_the_folder_opens_beside_with_two_clicks() => Headless.Run(() =>
+    /// <summary>Dos clics sobre un PDF del panel Archivos lo abren entero al lado, en su pestaña, pase lo que pase entre uno y otro.</summary>
+    /// <param name="others">Con muchos, la fila queda abajo y el primer clic la tapa con su ficha.</param>
+    /// <param name="changes">La carpeta cambia mientras se pulsa: la lista se rehace y el botón se suelta sobre otra fila.</param>
+    [Theory]
+    [InlineData(12, false)]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(12, true)]
+    public void A_pdf_of_the_folder_opens_beside_with_two_clicks(int others, bool changes) => Headless.Run(() =>
     {
         var folder = Directory.CreateTempSubdirectory("texsync-").FullName;
         var files = Settings.Files;
@@ -131,9 +137,9 @@ public sealed partial class LivePdfTests
             var path = Path.Combine(folder, "main.tex");
             File.WriteAllText(path, "\\documentclass{article}\n\\begin{document}\nHola.\n\\end{document}\n");
             WritePdf(Path.Combine(folder, "main.pdf"), 3);
-            for (var i = 0; i < 12; i++)
+            for (var i = 0; i < others; i++)
             {
-                File.WriteAllText(Path.Combine(folder, $"a{i}.bib"), string.Empty); // Queda abajo: el primer clic la tapa con su ficha.
+                File.WriteAllText(Path.Combine(folder, $"a{i}.bib"), string.Empty);
             }
 
             Settings.Files = true;
@@ -142,13 +148,19 @@ public sealed partial class LivePdfTests
             window = window.OpenFile(path)!;
             Button? Row() => window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b)?.StartsWith("main.pdf", StringComparison.Ordinal) == true && b.IsEffectivelyVisible);
             Until(() => Row() is not null);
-            var at = Row()!.TranslatePoint(new Point(60, 12), window)!.Value;
-            for (var i = 0; i < 2; i++)
+            var name = Row()!.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "main.pdf");
+            var at = default(Point);
+            Until(() => window.InputHitTest(at = name.TranslatePoint(new Point(0.5, name.Bounds.Height / 2), window) ?? default) is Visual hit && Row()!.IsVisualAncestorOf(hit)); // Ya dibujada: nadie pulsa lo que no ve.
+            Headless.Click(window, at, 1000, () =>
             {
-                window.MouseDown(at, MouseButton.Left);
-                window.MouseUp(at, MouseButton.Left);
-            }
-
+                if (changes)
+                {
+                    var other = Path.Combine(folder, "z.bib");
+                    File.WriteAllText(other, string.Empty);
+                    window.AddFiles([other]);
+                }
+            });
+            Headless.Click(window, at, 1300);
             Until(() => window.SideHost.Child is PdfView { ReadOnly: true, PageCount: 3 } && window.Views.Mode == ViewMode.Split);
             window.Close();
         }

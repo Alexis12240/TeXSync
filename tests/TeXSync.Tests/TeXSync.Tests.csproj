@@ -8,6 +8,8 @@
     <NoWarn>$(NoWarn);CA1707</NoWarn>
     <!-- Para leer con PDFium lo que escribe la exportación a PDF (sus marcadores). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Para dar a un clic su hora, como hace Windows (Headless.Click). -->
+    <AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
   </PropertyGroup>
   <!-- Las mismas pruebas compiladas como la app que se publica: dotnet publish -p:Nativo=true. Encuentra lo que solo falla en nativo. -->
   <PropertyGroup Condition="'$(Nativo)' == 'true'">
