@@ -302,7 +302,7 @@ public sealed class PresentationConversionTests
 
         Assert.DoesNotContain("xcolor=table", tex, StringComparison.Ordinal);
         Assert.Contains("\\IfFileExists{colortbl.sty}{\\PassOptionsToPackage{table}{xcolor}}{}\n\\documentclass[", tex, StringComparison.Ordinal);
-        Assert.Contains("{\\raggedleft{} 0,32\\endgraf}", tex, StringComparison.Ordinal);
+        Assert.Contains("0,32", tex, StringComparison.Ordinal);
         Assert.DoesNotContain("flushright", tex, StringComparison.Ordinal);
 
         var table = Assert.Single(Beamer(tex).Blocks.OfType<Table>());

@@ -914,7 +914,7 @@ internal sealed partial class LatexReader
             Margins = margins with
             {
                 Header = head > 0 ? Length.FromPoints(Math.Round(Math.Max(0, margins.Top.Points - _headSep - head), 1)) : margins.Header,
-                Footer = foot > 0 ? Length.FromPoints(Math.Round(Math.Max(0, margins.Bottom.Points - _footSkip - (0.28 * NormalLine)), 1)) : margins.Footer,
+                Footer = foot > 0 ? Length.FromPoints(Math.Round(Math.Max(0, margins.Bottom.Points - _footSkip - (0.22 * NormalSize)), 1)) : margins.Footer,
             },
         };
     }
@@ -989,7 +989,8 @@ internal sealed partial class LatexReader
     /// <param name="rule">Grosor de la línea que lo separa del texto, en puntos.</param>
     private HeaderFooter? HeaderOf((bool Has, Range? Content)[] slots, bool footer, double rule)
     {
-        var line = rule > 0.05 ? new Border(BorderStyle.Solid, Math.Max(0.25, Math.Round(rule * 8) / 8)) : (Border?)null;
+        var color = Regex.Match(_s, @"\\renewcommand\*?\s*\{?\\" + (footer ? "foot" : "head") + @"rule\}?\s*\{\{?\\color\[HTML\]\{([0-9A-Fa-f]{6})\}", RegexOptions.None, TimeSpan.FromSeconds(2));
+        var line = rule > 0.05 ? new Border(BorderStyle.Solid, Math.Max(0.25, Math.Round(rule * 8) / 8), color.Success ? color.Groups[1].Value : null) : (Border?)null;
         var borders = new BorderSet(Top: footer ? line : null, Bottom: footer ? null : line);
         if (Array.Exists(slots, s => s.Content is { } range && HasLines(range)))
         {

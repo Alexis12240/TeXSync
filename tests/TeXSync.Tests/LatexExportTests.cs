@@ -44,7 +44,7 @@ public sealed class LatexExportTests
         var tex = LatexFile.Export(Blank(Text("Hola"))).Tex;
 
         Assert.Contains("\\documentclass[11pt]{article}", tex, StringComparison.Ordinal);
-        Assert.Contains("\\IfFileExists{spanish.ldf}{\\usepackage[spanish,es-noshorthands,es-lcroman]{babel}}{}", tex, StringComparison.Ordinal);
+        Assert.Contains("\\IfFileExists{spanish.ldf}{\\usepackage[spanish,es-noshorthands,es-lcroman,es-nolayout]{babel}}{}", tex, StringComparison.Ordinal);
         Assert.Contains("paperwidth=215.9mm,paperheight=279.4mm", tex, StringComparison.Ordinal);
         Assert.Contains("\\setlength{\\parindent}{0bp}", tex, StringComparison.Ordinal);
         Assert.Contains("\\pagestyle{empty}", tex, StringComparison.Ordinal); // Word no numera las páginas si no hay pie.
@@ -61,7 +61,7 @@ public sealed class LatexExportTests
             Text("Texto.")));
 
         Assert.Equal(
-            "{\\fontsize{28}{32.09}\\selectfont\\fuenteCalibriLight Informe\\par}\n\n\\section{\\textbf{Introducción}}\n\n\\subsection{Detalle}\n\nTexto.",
+            "{\\fontsize{28bp}{32.09bp}\\selectfont\\fuenteCalibriLight Informe\\par}\n\n\\vspace{2.68bp}\n\\section{\\textbf{Introducción}}\n\n\\vspace{1.37bp}\n\\subsection{Detalle}\n\nTexto.",
             Body(export));
     }
 
@@ -87,7 +87,7 @@ public sealed class LatexExportTests
         var body = Body(LatexFile.Export(document));
 
         Assert.Equal(
-            "\\begin{enumerate}\n\\item{} uno\n\\begin{itemize}\n\\item{} sub\n\\end{itemize}\n\\item{} dos\n\\end{enumerate}\n\n"
+            "\\begin{enumerate}\n\\item{} uno\n\\begin{itemize}[label={\\textopenbullet}]\n\\item{} sub\n\\end{itemize}\n\\item{} dos\n\\end{enumerate}\n\n"
             + "Pausa.\n\n\\begin{enumerate}[start=3]\n\\item{} tres\n\\end{enumerate}",
             body);
     }
@@ -108,8 +108,11 @@ public sealed class LatexExportTests
         var body = Body(LatexFile.Export(Blank(table)));
 
         Assert.Equal(
-            "\\begin{longtable}[l]{|>{\\raggedright\\arraybackslash}p{88pt}|>{\\raggedright\\arraybackslash}p{88pt}|}\n\\hline\n\\multicolumn{2}{|>{\\raggedright\\arraybackslash}p{188pt}|}{título} \\\\[8pt]\n\\hline\na & b \\\\[8pt]\n\\cline{2-2}\n & c \\\\[8pt]\n\\hline\n\\end{longtable}",
-            body);
+            "\\begin{longtable}[l]{|>{\\raggedright\\arraybackslash}p{88.7bp}|>{\\raggedright\\arraybackslash}p{88.7bp}|}\n\\hline\n\\multicolumn{2}{|>{\\raggedright\\arraybackslash}p{188.7bp}|}{título} \\\\\n\\hline\na & b \\\\\n\\cline{2-2}\n & c \\\\\n\\hline\n\\end{longtable}",
+            body[body.IndexOf("\\begin", StringComparison.Ordinal)..]);
+
+        // El aire de las celdas y el alto de las filas van delante, una sola vez.
+        Assert.StartsWith("\\setlength{\\tabcolsep}{5.4bp}\\setlength{\\extrarowheight}", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -120,7 +123,7 @@ public sealed class LatexExportTests
             new Paragraph(null, [new Equation("\\frac{a}{b}", Display: true)]),
             new Paragraph(null, [new Equation("\\ce{H2O}")])));
 
-        Assert.Equal("Sea $x^2 \\in \\mathbb{R}$.\n\n\\[\n\\frac{a}{b}\n\\]\n\n$\\ce{H2O}$", Body(export));
+        Assert.Equal("Sea $x^2 \\in \\mathbb{R}$.\n\n\\vspace{-14.48bp}\n\\[\n\\frac{a}{b}\n\\]\n\n$\\ce{H2O}$", Body(export));
         Assert.Contains("\\usepackage{amsmath}", export.Tex, StringComparison.Ordinal);
         Assert.Contains("\\usepackage{amssymb}", export.Tex, StringComparison.Ordinal);
         Assert.Contains("\\usepackage[version=4]{mhchem}", export.Tex, StringComparison.Ordinal);

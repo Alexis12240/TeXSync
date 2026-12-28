@@ -404,7 +404,7 @@ internal sealed partial class LatexReader
                 latex = wrapper == "array" ? "\\begin{array}{rcl}" + latex + "\\end{array}" : "\\begin{" + wrapper + "}" + latex + "\\end{" + wrapper + "}";
             }
 
-            Keep(new Equation(latex, display) { Color = Format().Color, Space = display && _kind != DocumentKind.Presentation ? BySize(10, 11, 12) : null, Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
+            Keep(new Equation(latex, display) { Color = Format().Color, Space = display && _kind != DocumentKind.Presentation ? _displaySkip switch { null => BySize(10, 11, 12), 0 => null, var given => given } : null, Numbers = display ? EquationNumbers(environment, content, contentStop) : [] }, from, to, content..contentStop, wrapper);
         }
     }
 
@@ -648,7 +648,7 @@ internal sealed partial class LatexReader
         {
             var arguments = LatexLexer.Arguments(s, ref next, end, "mm");
             var points = arguments[0] is { } range ? s[range].Trim() : string.Empty;
-            points = points.EndsWith("pt", StringComparison.Ordinal) ? points[..^2] : points;
+            points = points.EndsWith("pt", StringComparison.Ordinal) || points.EndsWith("bp", StringComparison.Ordinal) ? points[..^2] : points;
             return double.TryParse(points, NumberStyles.Float, CultureInfo.InvariantCulture, out var size) && size is > 0 and < 2000 && Pitched(arguments[1]) ? format with { Size = size } : format;
 
             // La distancia entre líneas que da la orden vale para los párrafos de ese tamaño.

@@ -378,7 +378,7 @@ internal sealed partial class LatexReader
             var inner = LatexLexer.Blank(_s, open + 1, close);
             var read = ReadInlines(inner, close, look, single: true);
             var paragraph = new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]);
-            if (style == "Caption" && !_centeredCaptions && WidthOf(paragraph) * (_captionSize / NormalSize) > LineWidth * 0.86)
+            if (style == "Caption" && !_centeredCaptions && _captionLook is null && WidthOf(paragraph) * (_captionSize / NormalSize) > LineWidth * 0.86)
             {
                 paragraph = paragraph with { Alignment = ParagraphAlignment.Justify }; // Con el nombre y el número pasa de un renglón: no va centrada.
             }
@@ -625,6 +625,7 @@ internal sealed partial class LatexReader
                             else if (theorem is not null || environment is "center" or "flushleft" or "flushright" or "proof" or "quote" or "quotation" or "verse")
                             {
                                 var around = SkipsAt(ListDepth(frame.Scope) + 1);
+                                around = around with { Top = _topSep ?? around.Top, Extra = _parTopSep ?? around.Extra };
                                 OpenSkips(frames.Peek(), environment switch { "quote" or "verse" => around, "quotation" => around with { Paragraph = 0 }, _ => around with { Paragraph = frame.ParSkip ?? _parSkip } }, begins, frame.ParSkip ?? _parSkip, skips);
                             }
 
@@ -678,6 +679,11 @@ internal sealed partial class LatexReader
                         if (pendingItem)
                         {
                             Empty();
+                        }
+
+                        if (closed == "bordes" && frame.Name == closed && !frame.Scope!.Contains(story.Blocks.LastOrDefault()?.Scope))
+                        {
+                            Empty(); // Sin texto es una línea de lado a lado.
                         }
 
                         if (closed == "frame" && _slide is { } empty)
@@ -908,6 +914,11 @@ internal sealed partial class LatexReader
 
                         break;
 
+                    case "phantomsection" when string.CompareOrdinal(_s, LatexLexer.Blank(_s, next, end), "\\addcontentsline", 0, 16) == 0:
+                        extras.Add(at..next);
+                        at = next; // Lleva al título que se acaba de leer: no empieza un párrafo.
+                        continue;
+
                     case "addcontentsline" when story.Blocks.LastOrDefault() is { Node: Paragraph { Unlisted: true } unlisted, IsGenerated: false } last:
                         last.Node = unlisted with { Unlisted = false };
                         break;
@@ -947,7 +958,7 @@ internal sealed partial class LatexReader
                     if (Contents(name, file) is var (title, field))
                     {
                         BeginChapter(title.Length > 0 ? _source.HeadingCommands[0] : string.Empty, inBody);
-                        Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field }, at, next, frame.Scope);
+                        Add(new Paragraph(Fields.ContentsHeading, title.Length > 0 ? [new PreservedInline("title", title)] : []) { Field = field, Format = BreakBefore(pageBreak) }, at, next, frame.Scope);
                     }
                     else if (name is "bibliography" or "printbibliography" && _bibliography.Count > 0)
                     {
@@ -1177,7 +1188,7 @@ internal sealed partial class LatexReader
     /// </summary>
     private static bool KeepsIndent(Scope? scope)
     {
-        while (scope is { Name: "{" or "adjustwidth" or "adjustwidth*" or "addmargin" or "addmargin*" or "spacing" or "singlespace" or "onehalfspace" or "doublespace" or "landscape" or "sloppypar", Alignment: null })
+        while (scope is { Name: "{" or "adjustwidth" or "adjustwidth*" or "addmargin" or "addmargin*" or "spacing" or "singlespace" or "onehalfspace" or "doublespace" or "landscape" or "sloppypar" or "bordes", Alignment: null })
         {
             scope = scope.Outer;
         }
@@ -1253,7 +1264,7 @@ internal sealed partial class LatexReader
             var outerLeft = IndentIn(outer);
             var shown = definition.Text.Replace("%" + (level + 1).ToString(CultureInfo.InvariantCulture), environment == "thebibliography" ? argument is { } widest ? _s[widest] : "9" : "9", StringComparison.Ordinal);
             look = ListLook(environment, ListDepth(outer.Scope) + 1, ListsOf(environment, outer.Scope) + 1, options, WidthOf(shown, NormalSize, false, null));
-            definition = definition with { LeftIndent = Math.Round(outerLeft + look.Left, 1), FirstLineIndent = -look.Gap, Alignment = ParagraphAlignment.Right };
+            definition = definition with { LeftIndent = Math.Round(outerLeft + look.Left, 1), FirstLineIndent = -look.Gap, Alignment = look.AtLeft ? ParagraphAlignment.Left : ParagraphAlignment.Right };
             if (environment == "thebibliography" && !numbered)
             {
                 definition = definition with { LeftIndent = 12, FirstLineIndent = -12, Alignment = ParagraphAlignment.Left }; // Autor y año, con sangría francesa (\bibhang).
@@ -1404,7 +1415,7 @@ internal sealed partial class LatexReader
         "star" => "⋆",
         "diamond" or "Diamond" => "⋄",
         "square" or "Box" => "□",
-        "blacksquare" => "▪",
+        "blacksquare" or "rule" => "▪",
         "triangleright" => "▹",
         "blacktriangleright" => "▸",
         "rightarrow" or "to" => "→",

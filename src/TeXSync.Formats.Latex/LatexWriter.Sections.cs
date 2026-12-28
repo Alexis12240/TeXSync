@@ -222,6 +222,20 @@ internal sealed partial class LatexWriter
             {
                 parts.Add($"\\{command}[{at}{pages}]{{{content}}}");
             }
+
+            // La línea que lo separa del texto: el borde de abajo del encabezado o el de arriba del pie.
+            var head = command == "fancyhead";
+            var paragraphs = story.Blocks.OfType<Paragraph>().Select(_styles.Resolve).ToList();
+            if ((head ? paragraphs.LastOrDefault()?.Borders.Bottom : paragraphs.FirstOrDefault()?.Borders.Top) is { IsVisible: true } line)
+            {
+                var name = head ? "head" : "foot";
+                parts.Add(Invariant($"\\renewcommand{{\\{name}rulewidth}}{{{Number(line.Thickness)}bp}}"));
+                if (line.Color is { } color && IsColor(color) && color != "000000")
+                {
+                    Use("xcolor");
+                    parts.Add($"\\renewcommand{{\\{name}rule}}{{{{\\color[HTML]{{{color.ToUpperInvariant()}}}\\hrule width\\headwidth height\\{name}rulewidth\\vskip-\\{name}rulewidth" + (head ? string.Empty : "\\vskip\\footruleskip") + "}}");
+                }
+            }
         }
 
         return string.Join('\n', parts);
@@ -252,19 +266,19 @@ internal sealed partial class LatexWriter
         foreach (var paragraph in story.Blocks.OfType<Paragraph>())
         {
             var style = _styles.Resolve(paragraph);
-            var text = Inlines(paragraph.Inlines, style, heading: false, _textWidth, tab: TabMark).Trim().Replace("\n", " ", StringComparison.Ordinal);
-            if (text.Length == 0)
+            var pieces = SplitAtTabs(paragraph.Inlines).ConvertAll(p => Inlines(p, style, heading: false, _textWidth, tab: TabMark).Trim().Replace("\n", " ", StringComparison.Ordinal));
+            if (pieces.TrueForAll(p => p.Length == 0))
             {
                 continue;
             }
 
             // Los estilos Encabezado y Pie de Word tienen una tabulación centrada y otra a la derecha.
-            var pieces = text.Split(TabMark);
-            if (pieces.Length is 2 or 3)
+            if (pieces.Count is 2 or 3)
             {
                 positions['L'].Add(pieces[0]);
-                positions[pieces.Length == 3 ? 'C' : 'R'].Add(pieces[1]);
-                if (pieces.Length == 3)
+                var middle = pieces.Count == 3 || style.Tabs is [{ Alignment: TabAlignment.Center }] ? 'C' : 'R';
+                positions[middle].Add(pieces[1]);
+                if (pieces.Count == 3)
                 {
                     positions['R'].Add(pieces[2]);
                 }
@@ -272,6 +286,7 @@ internal sealed partial class LatexWriter
                 continue;
             }
 
+            var text = string.Join(TabMark, pieces);
             var at = (paragraph.Alignment ?? style.Alignment) switch
             {
                 ParagraphAlignment.Center => 'C',
@@ -282,6 +297,39 @@ internal sealed partial class LatexWriter
         }
 
         return [.. positions.Select(p => (p.Key, string.Join("\\\\ ", p.Value.Where(t => t.Trim().Length > 0)))).Where(p => p.Item2.Length > 0)];
+    }
+
+    /// <summary>Lo que hay entre cada dos tabulaciones.</summary>
+    private static List<ImmutableArray<Inline>> SplitAtTabs(ImmutableArray<Inline> inlines)
+    {
+        var pieces = new List<ImmutableArray<Inline>>();
+        var piece = ImmutableArray.CreateBuilder<Inline>();
+        foreach (var inline in inlines)
+        {
+            var parts = inline is TextRun { Field: null } run ? run.Text.Split('\t') : [];
+            if (parts.Length < 2)
+            {
+                piece.Add(inline);
+                continue;
+            }
+
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i > 0)
+                {
+                    pieces.Add(piece.ToImmutable());
+                    piece.Clear();
+                }
+
+                if (parts[i].Length > 0)
+                {
+                    piece.Add(new TextRun(parts[i], ((TextRun)inline).Format) { Wrapper = inline.Wrapper });
+                }
+            }
+        }
+
+        pieces.Add(piece.ToImmutable());
+        return pieces;
     }
 
     /// <summary>Alto aproximado en puntos de un encabezado o pie: el de sus líneas, imágenes y filas.</summary>
@@ -341,7 +389,10 @@ internal sealed partial class LatexWriter
         }
 
         var foot = Tallest(headers.Footer, headers.EvenFooter, headers.TitlePage ? headers.FirstFooter : null);
-        var footSkip = Math.Abs(margins.Bottom.Points) - margins.Footer.Points - (foot > 20 ? foot - 14 : 0);
+        // La línea base del primer renglón del pie, que en Word se apoya abajo.
+        var last = (headers.Footer ?? headers.FirstFooter)?.Blocks.OfType<Paragraph>().FirstOrDefault();
+        var rise = last is null ? foot : HeightOf((headers.Footer ?? headers.FirstFooter)!.Blocks) - _styles.Resolve(last).SpaceBefore - AscentOf(Uniform(last));
+        var footSkip = Math.Abs(margins.Bottom.Points) - margins.Footer.Points - rise;
         if (margins.Footer.Emu > 0 && footSkip > 0)
         {
             options.Add("footskip=" + Number(footSkip) + "bp");
