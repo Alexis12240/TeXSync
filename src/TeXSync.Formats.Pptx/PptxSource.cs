@@ -91,4 +91,4 @@ internal sealed class SlideNode(SlidePart part, XElement element)
 /// <param name="Type">Valor de <c>p:ph/@type</c>; <c>null</c> si es de contenido.</param>
 /// <param name="Index">Valor de <c>p:ph/@idx</c>.</param>
 /// <param name="Box">Caja que hereda de la maqueta: si no cambia, no se escribe.</param>
-internal sealed record PlaceholderSource(string? Type, string? Index, string Name, (Length X, Length Y, Length Width, Length Height) Box, TextLevel[] Levels);
+internal sealed record PlaceholderSource(string? Type, string? Index, string Name, (Length X, Length Y, Length Width, Length Height) Box, TextLevel[] Levels, Shape Read);

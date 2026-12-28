@@ -142,7 +142,10 @@ internal sealed partial class PptxWriter
         relations?.Elements().Where(r => ((string?)r.Attribute("Type"))?.EndsWith("/notesSlide", StringComparison.Ordinal) == true
             || ((string?)r.Attribute("Type"))?.EndsWith("/comments", StringComparison.Ordinal) == true).Remove();
         WriteNotes(null, anchor, name, parts);
-        var writer = new SlideWriter(_document, _source, _input, parts, original, copy: original is not null, restyled);
+        var writer = new SlideWriter(_document, _source, _input, parts, original, copy: original is not null, restyled)
+        {
+            Background = original is null && page.Slide is { Background: { } backdrop } sheet && backdrop != _document.SlideLayouts.FirstOrDefault(l => l.Id == sheet.Layout)?.Sheet.Background ? backdrop : null,
+        };
         main.SetContent(name, Bytes(Shown(writer.Write(anchor), page), bom: false));
         _added[$"{Path.GetDirectoryName(name)!.Replace('\\', '/')}/_rels/{Path.GetFileName(name)}.rels"] =
             Bytes(parts.Relationships(relations is null ? null : "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n" + relations.ToString(SaveOptions.DisableFormatting)), bom: false);

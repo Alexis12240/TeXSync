@@ -387,7 +387,7 @@ public static partial class Slides
         private ImmutableArray<Inline> Inlines(Paragraph paragraph)
         {
             var basis = document.Styles.Resolve(paragraph).FontSize;
-            return Plain(paragraph.Inlines, format => format with
+            return PlainInlines(paragraph.Inlines, format => format with
             {
                 Color = _fill is { } fill && IsLight(format.Color) && !IsLight(fill) ? fill : format.Color, // Sin su recuadro, el texto blanco no se vería: toma su color.
                 Font = format.Font is "Courier New" or "Consolas" ? "Courier New" : null, // El código sigue siendo código.
@@ -431,8 +431,10 @@ public static partial class Slides
     /// Contenido en línea para otro formato: texto (con sus vínculos a la web) y ecuaciones. Una nota va entre paréntesis y lo
     /// que solo entiende el formato de origen queda en su texto.
     /// </summary>
-    private static ImmutableArray<Inline> Plain(IEnumerable<Inline> inlines, Func<RunFormat, RunFormat> format)
+    public static ImmutableArray<Inline> PlainInlines(IEnumerable<Inline> inlines, Func<RunFormat, RunFormat> format)
     {
+        ArgumentNullException.ThrowIfNull(inlines);
+        ArgumentNullException.ThrowIfNull(format);
         var plain = ImmutableArray.CreateBuilder<Inline>();
         foreach (var inline in inlines)
         {

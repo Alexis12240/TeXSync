@@ -325,8 +325,8 @@ public sealed class PresentationConversionTests
     public void White_text_and_tables_of_PowerPoint_are_readable_in_Beamer()
     {
         var tex = Tex(Templates.For(DocumentFile.PowerPoint).Single(t => t.Name == "Avance de proyecto").Create("Puente"));
-        Assert.Matches(@"\\textcolor\[HTML\]\{0F766E\}\{Terminado\}", tex);
-        var widths = System.Text.RegularExpressions.Regex.Matches(tex[tex.IndexOf("{Cronograma}", StringComparison.Ordinal)..].Split('\n').First(l => l.Contains("\\begin{tabular}", StringComparison.Ordinal)), @"m\{([\d.]+)pt\}");
+        Assert.Matches(@"relleno=0F766E[^\n]*\n(?:[^\n]*\n)?[^\n]*Terminado", tex); // Blanco sobre su recuadro.
+        var widths = System.Text.RegularExpressions.Regex.Matches(tex[tex.IndexOf("\nCronograma", StringComparison.Ordinal)..].Split('\n').First(l => l.Contains("\\begin{tabular}", StringComparison.Ordinal)), @"m\{([\d.]+)bp\}");
         Assert.True(widths.Sum(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)) > 250);
     }
 }

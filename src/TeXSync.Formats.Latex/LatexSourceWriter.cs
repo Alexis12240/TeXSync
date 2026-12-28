@@ -53,6 +53,11 @@ internal sealed partial class LatexSourceWriter
 
     public static LatexExport Write(Document document, LatexSource source, string figureFolder, LatexPainter? painter)
     {
+        if (source.IsPlaced)
+        {
+            return PlacedSourceWriter.Write(document, source, figureFolder, painter);
+        }
+
         var original = source.Original!;
         return document.Blocks == original.Blocks && SectionsOf(document).SequenceEqual(SectionsOf(original))
             ? new LatexExport(source.Text, [], [])
