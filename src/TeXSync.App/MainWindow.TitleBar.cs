@@ -15,9 +15,19 @@ public sealed partial class MainWindow
     /// <summary>Por debajo de este ancho, la barra deja solo los iconos.</summary>
     private const double NarrowWidth = 1000;
 
+    /// <summary>Por debajo de este, Invitar deja solo su icono, y de <see cref="TightWidth"/>, nada: lo de la derecha no puede llegar a los botones de la ventana.</summary>
+    private const double SnugWidth = 1260;
+
+    private const double TightWidth = 820;
+
     private void BuildTitleBar()
     {
-        TitleBar.SizeChanged += (_, e) => TitleBar.Classes.Set("narrow", e.NewSize.Width < NarrowWidth);
+        TitleBar.SizeChanged += (_, e) =>
+        {
+            TitleBar.Classes.Set("snug", e.NewSize.Width < SnugWidth);
+            TitleBar.Classes.Set("narrow", e.NewSize.Width < NarrowWidth);
+            TitleBar.Classes.Set("tight", e.NewSize.Width < TightWidth);
+        };
         SaveStateButton.Flyout = new LiveFlyout { Fill = SaveCard, Placement = PlacementMode.BottomEdgeAlignedLeft };
         ExportButton.Click += (_, _) => OpenFilePanel(export: true);
 

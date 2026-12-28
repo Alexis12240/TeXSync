@@ -46,6 +46,24 @@ public sealed class WindowShellTests
         window.Close();
     });
 
+    /// <summary>A 1024 de ancho, Exportar tapaba Minimizar y Maximizar.</summary>
+    [Fact]
+    public void Nothing_reaches_the_window_buttons_at_any_width() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        foreach (var width in (ReadOnlySpan<double>)[720, 819, 820, 900, 999, 1000, 1024, 1100, 1259, 1260, 1280, 1920])
+        {
+            window.Width = width;
+            Dispatcher.UIThread.RunJobs();
+            var export = Left(window.ExportButton) + window.ExportButton.Bounds.Width;
+            Assert.True(export <= Left(window.MinimizeButton) && Left(window.Views) + window.Views.Bounds.Width <= Left((Control)window.ExportButton.Parent!), $"{width}: {export}, {Left(window.MinimizeButton)}, {Left((Control)window.ExportButton.Parent!)}");
+        }
+
+        window.Close();
+
+        double Left(Control control) => control.TranslatePoint(default, window)!.Value.X;
+    });
+
     /// <summary>
     /// Windows se queda con los clics de la franja de arriba, para arrastrar la ventana, salvo en lo que dice que es un control.
     /// En Linux no pasa: los botones de vista, sin decirlo, solo fallaban en Windows.
