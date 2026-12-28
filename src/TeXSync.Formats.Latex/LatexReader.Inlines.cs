@@ -759,7 +759,7 @@ internal sealed partial class LatexReader
             {
                 // «\text{…$x$…}»: el dólar de dentro no cierra la fórmula.
                 var name = LatexLexer.Command(_s, at, end, out at);
-                if (name is "text" or "mbox" or "textrm" or "textit" or "textbf" && at < end && _s[at] == '{' && LatexLexer.CloseBrace(_s, at, end) is > 0 and var brace)
+                if (name is "text" or "mbox" or "hbox" or "textrm" or "textnormal" or "textit" or "textbf" or "textsf" or "texttt" or "textsc" or "textsl" or "textup" or "textmd" or "emph" && at < end && _s[at] == '{' && LatexLexer.CloseBrace(_s, at, end) is > 0 and var brace)
                 {
                     at = brace + 1;
                 }

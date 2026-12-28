@@ -751,16 +751,26 @@ internal static class OmmlToLatex
     private static string EscapeText(string text)
     {
         var builder = new StringBuilder();
-        foreach (var c in text)
+        foreach (var (at, c) in text.Index())
         {
             builder.Append(c switch
             {
+                '-' when at > 0 && text[at - 1] == '-' => "{}-", // Dos guiones de Word no son una raya.
+                '–' => "--",
+                '—' => "---",
+                '‘' => "`",
+                '’' => "'",
+                '“' => "``",
+                '”' => "''",
                 '{' or '}' or '#' or '$' or '%' or '&' or '_' => "\\" + c,
                 '\\' => "\\textbackslash{}",
                 '~' => "\\textasciitilde{}",
                 '^' => "\\textasciicircum{}",
                 '\u2009' => "\\,",
                 '\u00A0' => "~",
+                '\u202F' => "\\,",
+                '\u2005' => "\\;",
+                '\u2002' => "\\enspace{}",
                 '\u2003' => "\\quad{}",
                 _ => c.ToString(CultureInfo.InvariantCulture),
             });

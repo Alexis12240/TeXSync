@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using TeXSync.Model;
 
 namespace TeXSync.Formats.OpenXml;
 
@@ -856,30 +857,167 @@ internal sealed partial class LatexToOmml
     }
 
     /// <summary>El argumento de <c>\text</c>: texto, y entre <c>$</c> otra vez fórmula.</summary>
-    private List<XElement> TextArgument()
+    private List<XElement> TextArgument() => new LatexToOmml(Slice()).ReadText();
+
+    /// <summary>
+    /// Lee todo como texto normal, con las reglas de LaTeX fuera de las fórmulas: <c>~</c> es un espacio duro, <c>--</c> una raya
+    /// corta, los acentos y las comillas se escriben con sus órdenes y varios espacios son uno. Las órdenes que cambian la letra
+    /// dejan su contenido.
+    /// </summary>
+    private List<XElement> ReadText()
     {
-        var parts = Dollar().Split(Slice());
         var items = new List<XElement>();
-        for (var i = 0; i < parts.Length; i++)
+        var text = new StringBuilder();
+        while (_position < _text.Length)
         {
-            if (i % 2 == 1)
+            var c = _text[_position];
+            var ligature = Ligatures.FirstOrDefault(l => LooksAt(l.Written));
+            if (ligature.Written is { } written)
             {
-                items.AddRange(new LatexToOmml(parts[i]).Parse());
+                _position += written.Length;
+                text.Append(ligature.Seen);
             }
-            else if (new LatexToOmml("{" + Word().Replace(parts[i], m => m.Groups[1].Value is "textbackslash" or "textasciitilde" or "textasciicircum" ? m.Value : string.Empty) + "}").RawArgument() is { Length: > 0 } text)
+            else if (char.IsWhiteSpace(c) && c is not ('\u00A0' or '\u202F') && c < '\u2000')
             {
-                items.Add(TextRun(text));
+                _position++;
+                Space();
+            }
+            else if (c == '%')
+            {
+                // Un comentario llega hasta la línea siguiente, sin su sangría.
+                _position = _text.IndexOf('\n', _position) is >= 0 and var line ? line + 1 : _text.Length;
+                SkipSpaces();
+            }
+            else if (c == '$')
+            {
+                var close = _position;
+                do
+                {
+                    close++;
+                }
+                while (close < _text.Length && (_text[close] != '$' || _text[close - 1] == '\\'));
+
+                Formula(_text[(_position + 1)..Math.Min(close, _text.Length)]);
+                _position = close + 1;
+            }
+            else if (c == '\\')
+            {
+                TextCommand();
+            }
+            else
+            {
+                _position++;
+                text.Append(c is '{' or '}' ? string.Empty : c.ToString());
             }
         }
 
+        Flush();
         return items;
+
+        void Space()
+        {
+            if (text.Length == 0 || text[^1] != ' ')
+            {
+                text.Append(' ');
+            }
+        }
+
+        void Flush()
+        {
+            if (text.Length > 0)
+            {
+                items.Add(TextRun(text.ToString()));
+                text.Clear();
+            }
+        }
+
+        void Formula(string latex)
+        {
+            Flush();
+            items.AddRange(new LatexToOmml(latex).Parse());
+        }
+
+        void TextCommand()
+        {
+            var name = CommandName();
+            if (name == "(")
+            {
+                var close = _text.IndexOf("\\)", _position, StringComparison.Ordinal);
+                Formula(close < 0 ? _text[_position..] : _text[_position..close]);
+                _position = close < 0 ? _text.Length : close + 2;
+                return;
+            }
+
+            if (name == "\\")
+            {
+                Space(); // Dentro de «\text» un cambio de línea no parte la línea.
+                return;
+            }
+
+            if (LatexText.Accents.TryGetValue(name, out var mark))
+            {
+                SkipSpaces();
+                var letter = new LatexToOmml(Peek() == '\\' ? "\\" + CommandName() : Slice()).ReadText() is [{ } run] ? run.Value : string.Empty;
+                letter = letter switch { "ı" => "i", "ȷ" => "j", _ => letter }; // La marca ocupa el sitio del punto.
+                text.Append(letter.Length == 0 ? string.Empty : string.Concat(letter[..1], mark.ToString()).Normalize(NormalizationForm.FormC) + letter[1..]);
+                return;
+            }
+
+            if (char.IsAsciiLetter(name[0]))
+            {
+                // Los espacios que siguen a una orden solo la cierran; «{}» también, y deja el espacio de detrás.
+                SkipSpaces();
+                _position += LooksAt("{}") ? 2 : 0;
+            }
+
+            switch (name)
+            {
+                case "," or "thinspace":
+                    text.Append('\u2009'); // El de las fórmulas, que Word pone con su letra de fórmulas.
+                    break;
+                case "ensuremath":
+                    Formula(Slice());
+                    break;
+                case "textsuperscript" or "textsubscript":
+                    // El índice va con la palabra de delante: Word lo pide todo junto.
+                    var start = text.Length;
+                    while (start > 0 && !char.IsWhiteSpace(text[start - 1]))
+                    {
+                        start--;
+                    }
+
+                    var word = text.ToString(start, text.Length - start);
+                    text.Length = start;
+                    Flush();
+                    var (outer, inner) = name == "textsuperscript" ? ("sSup", "sup") : ("sSub", "sub");
+                    items.Add(new XElement(M + outer, new XElement(M + "e", word.Length > 0 ? TextRun(word) : null), new XElement(M + inner, new LatexToOmml(Slice()).ReadText())));
+                    break;
+                case "hspace" or "hskip" or "kern":
+                    text.Append(Gap() is [{ } gap] ? gap.Value : string.Empty);
+                    break;
+                case "textcolor" or "color":
+                    if (Peek() == '[')
+                    {
+                        _position = _text.IndexOf(']', _position) is > 0 and var end ? end + 1 : _position;
+                    }
+
+                    Slice();
+                    break;
+                case "newline" or "linebreak" or "columnbreak":
+                    Space();
+                    break;
+                case "-":
+                    break; // Un guion opcional: una fórmula de Word no parte palabras y lo enseñaría.
+                default:
+                    text.Append(LatexText.Symbols.GetValueOrDefault(name));
+                    break;
+            }
+        }
     }
 
-    [GeneratedRegex(@"(?<!\\)\$")]
-    private static partial Regex Dollar();
-
-    [GeneratedRegex(@"\\([a-zA-Z]+)(?:\{\}| |)")]
-    private static partial Regex Word();
+    /// <summary>Lo que LaTeX junta al componer texto, lo más largo primero. El apóstrofo suelto es una comilla de cierre.</summary>
+    private static readonly (string Written, string Seen)[] Ligatures =
+        [("---", "—"), ("--", "–"), ("``", "“"), ("''", "”"), ("?`", "¿"), ("!`", "¡"), ("`", "‘"), ("'", "’"), ("~", "\u00A0")];
 
     /// <summary>Un espacio medido (<c>\hspace{1em}</c>, <c>\kern-2pt</c>): en Word, el de ancho fijo más parecido.</summary>
     private List<XElement>? Gap()
