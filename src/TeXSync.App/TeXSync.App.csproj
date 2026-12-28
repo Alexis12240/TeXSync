@@ -32,6 +32,10 @@
     <AvaloniaResource Include="..\..\texsync-icon-pack\FileType\TsyncDocument-256.png" Link="Assets\ProjectIcon.png" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Las plantillas de Proyecto nuevo y las imágenes que usan las de LaTeX. -->
+    <EmbeddedResource Include="Plantillas\*.*" LogicalName="Plantillas.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="TeXSync.Tests" />
   </ItemGroup>
   <ItemGroup>

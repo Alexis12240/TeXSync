@@ -43,7 +43,9 @@ internal sealed partial class LatexWriter
 
     public LatexWriter(Document document, string figureFolder, LatexPainter? painter = null)
     {
+        var given = document;
         document = document.AsFlow(); // LaTeX no coloca objetos: una presentación de PowerPoint se escribe seguida.
+        _fromTop = !ReferenceEquals(given, document);
         _painter = painter;
         _document = document;
         _isBeamer = document.Kind == DocumentKind.Presentation;
@@ -363,6 +365,7 @@ internal sealed partial class LatexWriter
             {
                 Close(0);
                 OpenSlide(tex, block);
+                available = _textWidth; // La diapositiva anterior pudo acabar en una columna.
                 if (block is Paragraph { StyleId: Slides.TitleStyle })
                 {
                     continue;
@@ -697,6 +700,16 @@ internal sealed partial class LatexWriter
         }
 
         var title = !inTable && style.Id is "Title" or "Subtitle";
+        var sized = string.Empty;
+        if (_isBeamer && !inTable && !title && Source is null && paragraph.Inlines.All(i => i is TextRun)
+            && paragraph.Inlines.OfType<TextRun>().Select(r => r.Format.Size).Distinct().ToList() is [{ } size] && size > style.FontSize)
+        {
+            // El tamaño va en el párrafo entero, y no en su texto, para que el interlineado sea el suyo.
+            _tall = _openColumn is null ? 0 : Math.Round(1.2 * (size - style.FontSize), 1);
+            style = style with { FontSize = size };
+            sized = "{\\fontsize{" + Number(size) + "}{" + Number(size * 1.2) + "}\\selectfont ";
+        }
+
         if (Inlines(paragraph.Inlines, style, title, available).Trim() is not { Length: > 0 } content)
         {
             return;
@@ -724,9 +737,12 @@ internal sealed partial class LatexWriter
 
         var (space, declarations) = inTable || _isBeamer ? (string.Empty, string.Empty) : OwnSpacing(paragraph.Format, paragraph.Alignment ?? style.Alignment);
         tex.Append(space).Append(environment is null ? string.Empty : "\\begin{" + environment + "}\n")
-            .Append(declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
+            .Append(sized.Length > 0 ? sized + content + "\\par}" + (_tall > 0 ? "\\vspace{" + Number(_tall) + "pt}" : string.Empty) : declarations.Length > 0 ? "{" + declarations + " " + content + "\\par}" : content)
             .Append(environment is null ? "\n\n" : "\n\\end{" + environment + "}\n\n");
     }
+
+    /// <summary>Lo que un renglón de letra grande pasa del normal: <c>columns</c> con T sube la columna un renglón normal, y lo de debajo se le encimaría.</summary>
+    private double _tall;
 
     /// <summary>Una tabulación: si la única parada alinea a la derecha del todo, empuja el resto hasta el margen.</summary>
     private static string TabOf(ParagraphStyle style, double available) =>

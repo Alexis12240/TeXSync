@@ -35,6 +35,11 @@ internal sealed partial class LatexWriter
             options.Add("aspectratio=" + ratio);
         }
 
+        if (_fromTop)
+        {
+            options.Add("t");
+        }
+
         // La clase carga xcolor: su opción va antes. Con «xcolor=table» no compilaría donde falta colortbl.
         var before = _packages.Exists(p => p.Name == "xcolor" && p.Options.Contains("table")) ? "\\IfFileExists{colortbl.sty}{\\PassOptionsToPackage{table}{xcolor}}{}\n" : string.Empty;
         return before + "\\documentclass[" + string.Join(',', options) + "]{beamer}\n";
@@ -63,6 +68,9 @@ internal sealed partial class LatexWriter
 
         tex.Append('\n');
     }
+
+    /// <summary>Viene de PowerPoint, donde el texto empieza bajo el título y no a media altura.</summary>
+    private readonly bool _fromTop;
 
     /// <summary>La columna de la diapositiva que se está escribiendo.</summary>
     private SlideColumn? _openColumn;

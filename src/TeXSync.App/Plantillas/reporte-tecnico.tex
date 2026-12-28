@@ -1,0 +1,102 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\hypersetup{
+  pdftitle={[Título]},
+  pdfauthor={[Autor]},
+  pdfsubject={Reporte técnico},
+  pdfkeywords={reporte técnico}
+}
+
+\definecolor{tono}{HTML}{0F4C5C}
+\titleformat{\section}{\Large\bfseries\color{tono}}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\large\bfseries\color{tono}}{\thesubsection}{0.75em}{}
+
+\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small [Título]}
+\fancyfoot[L]{\small Reporte técnico}
+\fancyfoot[R]{\small \thepage}
+
+\begin{document}
+
+\begin{titlepage}
+  \vspace*{5cm}
+  {\large\bfseries\color{tono} REPORTE TÉCNICO\par}
+  \vspace{0.5cm}
+  {\Huge\bfseries\color{tono} [Título]\par}
+  \vspace{0.5cm}
+  {\Large Una frase que diga de qué trata el reporte\par}
+  \vspace{0.8cm}
+  {\color{tono}\rule{\textwidth}{2pt}\par}
+  \vspace{0.8cm}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{@{}ll}
+    \textbf{Autor} & [Autor] \\
+    \textbf{Área} & Nombre del área o departamento \\
+    \textbf{Destinatario} & Quién pidió el reporte \\
+    \textbf{Fecha} & [Fecha] \\
+    \textbf{Versión} & 1.0 \\
+  \end{tabular}
+\end{titlepage}
+
+\tableofcontents
+
+\section{Resumen}
+Cuenta en un párrafo el problema, lo que se hizo, el resultado principal y lo que recomiendas. Muchas personas leerán solo esto, así que tiene que entenderse sin el resto del reporte.
+
+\section{Antecedentes}
+Explica de dónde viene el problema, qué se sabía antes de empezar y qué se pidió.
+
+\section{Desarrollo}
+\subsection{Método}
+Describe cómo se hizo, con el detalle suficiente para repetirlo.
+
+\subsection{Resultados}
+Muestra los datos y di qué significan. La Tabla~\ref{tab:resumen} resume los principales y la Figura~\ref{fig:respuesta} muestra cómo cambian con el tiempo.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Resumen de resultados}
+  \label{tab:resumen}
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{lrcr}
+    \rowcolor{tono}
+    \textcolor{white}{\textbf{Concepto}} & \textcolor{white}{\textbf{Valor}} & \textcolor{white}{\textbf{Unidad}} & \textcolor{white}{\textbf{Límite}} \\
+    Temperatura máxima & 79.2 & °C & 85 \\
+    \rowcolor{tono!8}
+    Tiempo de respuesta & 12.0 & min & 15 \\
+    Consumo & 1.8 & kWh & 2.5 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\textwidth]{grafica.png}
+  \caption{Temperatura medida y calculada con el modelo}
+  \label{fig:respuesta}
+\end{figure}
+
+\section{Conclusiones}
+Responde a lo que se pidió. Una conclusión por párrafo, de la más importante a la menos importante.
+
+\section{Recomendaciones}
+\begin{enumerate}
+  \item Escribe la acción más importante, quién la haría y para cuándo.
+  \item Escribe la siguiente.
+\end{enumerate}
+
+\end{document}

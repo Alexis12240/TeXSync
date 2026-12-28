@@ -1,0 +1,151 @@
+\documentclass[12pt,letterpaper,oneside]{report}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-lcroman]{babel}
+\usepackage{lmodern}
+\usepackage[top=2.5cm,bottom=2.5cm,right=2.5cm,left=3.5cm]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{
+  pdftitle={[Título]},
+  pdfauthor={[Autor]},
+  pdfsubject={Tesis},
+  pdfkeywords={primera, segunda, tercera}
+}
+
+\onehalfspacing
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\Large\bfseries NOMBRE DE LA INSTITUCIÓN\par}
+  \vspace{0.3cm}
+  {\large Nombre de la facultad o del departamento\par}
+  \vspace{3cm}
+  \rule{\textwidth}{1.5pt}\par
+  \vspace{0.6cm}
+  {\huge\bfseries [Título]\par}
+  \vspace{0.6cm}
+  \rule{\textwidth}{1.5pt}\par
+  \vspace{2cm}
+  {\large Tesis para obtener el título de\par}
+  {\large\bfseries Nombre de la carrera o del grado\par}
+  \vspace{1.5cm}
+  {\large Presenta\par}
+  {\Large\bfseries [Autor]\par}
+  \vspace{1.5cm}
+  {\large Dirección de tesis\par}
+  {\large\bfseries Nombre del director o directora\par}
+  \vspace{3cm}
+  {\large Ciudad, [Fecha]\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\chapter*{Resumen}
+\addcontentsline{toc}{chapter}{Resumen}
+En una página, cuenta qué problema estudia la tesis, cómo lo aborda, qué se encontró y qué aporta. No lleva citas ni figuras.
+
+\medskip
+\noindent\textbf{Palabras clave:} primera, segunda, tercera.
+
+\chapter*{Agradecimientos}
+\addcontentsline{toc}{chapter}{Agradecimientos}
+Escribe aquí tus agradecimientos.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Introducción}
+Presenta el tema, el problema y por qué importa. Quien lea solo este capítulo y las conclusiones debería entender qué hiciste.
+
+\section{Planteamiento del problema}
+Di qué falta por resolver o por saber, con los datos que lo muestran, y termina con la pregunta de investigación.
+
+\section{Objetivos}
+\noindent\textbf{Objetivo general.} Una sola frase con un verbo en infinitivo.
+\begin{itemize}
+  \item Primer objetivo específico.
+  \item Segundo objetivo específico.
+  \item Tercer objetivo específico.
+\end{itemize}
+
+\section{Justificación y alcance}
+Explica para qué sirve el trabajo, a quién le sirve y qué queda fuera.
+
+\chapter{Marco teórico}
+Reúne los conceptos y los trabajos en los que se apoya la tesis~\cite{libro}. Agrúpalos por tema, no por autor.
+
+\section{Antecedentes}
+Cuenta qué se ha hecho antes sobre el problema~\cite{articulo} y qué quedó pendiente.
+
+\section{Conceptos fundamentales}
+Define lo que hace falta para entender los capítulos que siguen. La ecuación~\eqref{eq:modelo} es un ejemplo de cómo escribir un modelo.
+\begin{equation}
+  y(t) = K \left( 1 - e^{-t/\tau} \right)
+  \label{eq:modelo}
+\end{equation}
+donde $K$ es la ganancia y $\tau$ la constante de tiempo.
+
+\chapter{Método}
+Explica qué se hizo, con qué y en qué orden, con el detalle suficiente para repetirlo.
+
+\section{Procedimiento}
+\begin{enumerate}
+  \item Primer paso.
+  \item Segundo paso.
+  \item Tercer paso.
+\end{enumerate}
+
+\chapter{Resultados}
+Muestra lo que se obtuvo y compáralo con lo esperado. La Tabla~\ref{tab:mediciones} y la Figura~\ref{fig:respuesta} son ejemplos.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Resultados de las mediciones}
+  \label{tab:mediciones}
+  \begin{tabular}{cccc}
+    \toprule
+    Tiempo (min) & Medición (°C) & Modelo (°C) & Error (\%) \\
+    \midrule
+    12 & 60.4 & 59.8 & 1.0 \\
+    24 & 71.9 & 72.6 & 1.0 \\
+    48 & 79.2 & 79.0 & 0.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\textwidth]{grafica.png}
+  \caption{Temperatura medida y calculada con el modelo}
+  \label{fig:respuesta}
+\end{figure}
+
+\section{Discusión}
+Explica qué significan los resultados, qué los limita y en qué coinciden o no con otros trabajos.
+
+\chapter{Conclusiones}
+Responde a la pregunta de investigación y a cada objetivo. Di también qué queda por hacer.
+
+\clearpage
+\addcontentsline{toc}{chapter}{Bibliografía}
+\begin{thebibliography}{9}
+\bibitem{libro} A. Apellido, \emph{Título del libro}, 2.ª ed. Ciudad: Editorial, 2024.
+\bibitem{articulo} A. Apellido y B. Apellido, «Título del artículo», \emph{Nombre de la Revista}, vol.~12, n.º~3, pp.~45--60, 2023.
+\end{thebibliography}
+
+\appendix
+\chapter{Título del apéndice}
+Pon aquí lo que apoya la tesis pero estorbaría en los capítulos: código, planos, cuestionarios o demostraciones largas.
+
+\end{document}

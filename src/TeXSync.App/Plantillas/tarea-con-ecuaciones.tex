@@ -1,0 +1,75 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm,top=2.2cm,bottom=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\hypersetup{
+  pdftitle={[Título]},
+  pdfauthor={[Autor]},
+  pdfsubject={Tarea},
+  pdfkeywords={tarea; ecuaciones}
+}
+
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Nombre de la asignatura}
+\fancyhead[R]{[Autor]}
+\fancyfoot[C]{\thepage}
+
+\title{[Título]}
+\author{[Autor]}
+\date{[Fecha]}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\section{Ecuación de segundo grado}
+\textbf{Enunciado.} Resolver $ax^2 + bx + c = 0$ con $a \neq 0$.
+
+\medskip
+\noindent\textbf{Solución.} Se divide entre $a$ y se completa el cuadrado:
+\begin{align}
+  x^2 + \frac{b}{a}x &= -\frac{c}{a} \\
+  \left( x + \frac{b}{2a} \right)^2 &= \frac{b^2 - 4ac}{4a^2}
+\end{align}
+Al despejar queda la fórmula general:
+\begin{equation}
+  x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}
+  \label{eq:general}
+\end{equation}
+
+\section{Integral por partes}
+\textbf{Enunciado.} Calcular $\displaystyle\int x e^{x}\,dx$.
+
+\medskip
+\noindent\textbf{Solución.} Con $u = x$ y $dv = e^{x}\,dx$,
+\begin{equation}
+  \int x e^{x}\,dx = x e^{x} - \int e^{x}\,dx = (x - 1)\,e^{x} + C
+\end{equation}
+
+\section{Sistema de ecuaciones}
+\textbf{Enunciado.} Escribe aquí el enunciado y sus datos.
+
+\medskip
+\noindent\textbf{Solución.} Un sistema se escribe con matrices así:
+\begin{equation}
+  \begin{pmatrix} 2 & 1 \\ 1 & 3 \end{pmatrix}
+  \begin{pmatrix} x \\ y \end{pmatrix}
+  =
+  \begin{pmatrix} 5 \\ 10 \end{pmatrix}
+  \quad\Longrightarrow\quad x = 1,\; y = 3
+\end{equation}
+
+\section{Resultados}
+\begin{enumerate}
+  \item Las raíces son las de la ecuación~\eqref{eq:general}.
+  \item Escribe cada respuesta con sus unidades.
+\end{enumerate}
+
+\end{document}

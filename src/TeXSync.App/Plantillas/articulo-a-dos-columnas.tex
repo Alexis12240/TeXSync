@@ -1,0 +1,84 @@
+\documentclass[10pt,letterpaper,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{mathptmx}
+\usepackage[top=1.9cm,bottom=2.5cm,left=1.6cm,right=1.6cm,columnsep=0.6cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{
+  pdftitle={[Título]},
+  pdfauthor={[Autor]},
+  pdfsubject={Artículo a dos columnas},
+  pdfkeywords={primera, segunda, tercera}
+}
+
+\title{[Título]}
+\author{[Autor]\\ \small Departamento, Nombre de la institución, Ciudad, País\\ \small correo@ejemplo.org}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Resumen.} Cuenta en un máximo de 200 palabras el problema, el método, el resultado principal y qué aporta.
+
+\medskip
+\noindent\textbf{Palabras clave:} primera, segunda, tercera.
+
+\section{Introducción}
+Presenta el problema y por qué importa. Resume lo que ya se ha hecho, con sus citas en orden de aparición~\cite{libro}, y di qué falta~\cite{articulo}. Termina con la aportación de este trabajo y con lo que contiene cada sección.
+
+\section{Método}
+\subsection{Modelo del sistema}
+Describe el sistema y las suposiciones. La respuesta al escalón de un sistema de primer orden es
+\begin{equation}
+  y(t) = K \left( 1 - e^{-t/\tau} \right)
+  \label{eq:modelo}
+\end{equation}
+donde $K$ es la ganancia y $\tau$ la constante de tiempo. Las ecuaciones se numeran al margen derecho y se citan como~\eqref{eq:modelo}.
+
+\subsection{Experimento}
+Explica cómo se hicieron las mediciones, con qué equipo y cuántas veces se repitieron.
+
+\section{Resultados}
+La Tabla~\ref{tab:mediciones} resume las mediciones y la Figura~\ref{fig:respuesta} las compara con el modelo.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Mediciones en °C y su error en \%}
+  \label{tab:mediciones}
+  \begin{tabular}{cccc}
+    \toprule
+    Tiempo & Medición & Modelo & Error \\
+    \midrule
+    12 & 60.4 & 59.8 & 1.0 \\
+    24 & 71.9 & 72.6 & 1.0 \\
+    48 & 79.2 & 79.0 & 0.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\columnwidth]{grafica.png}
+  \caption{Temperatura medida y calculada con el modelo}
+  \label{fig:respuesta}
+\end{figure}
+
+\section{Discusión}
+Compara los resultados con los de otros trabajos, explica las diferencias y di qué límites tiene el experimento.
+
+\section{Conclusiones}
+Di qué se demostró, con números, y cuál es el siguiente paso.
+
+\section*{Agradecimientos}
+Agradece aquí el apoyo económico o técnico que recibió el trabajo.
+
+\begin{thebibliography}{9}
+\bibitem{libro} A. Apellido, \emph{Título del libro}, 2.ª ed. Ciudad: Editorial, 2024.
+\bibitem{articulo} A. Apellido y B. Apellido, «Título del artículo», \emph{Nombre de la Revista}, vol.~12, n.º~3, pp.~45--60, 2023.
+\end{thebibliography}
+
+\end{document}

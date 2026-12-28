@@ -41,6 +41,9 @@ internal sealed partial class LatexReader
             _last = points;
         }
 
+        /// <summary>Bajo un título, el primer elemento de una lista lleva el <c>\parskip</c> de fuera, no el suyo.</summary>
+        public void Under(double points) => Total += points;
+
         public void AtLeast(double points)
         {
             if (AfterHeading)
@@ -71,6 +74,9 @@ internal sealed partial class LatexReader
     /// <param name="Item">Entre elementos (<c>\itemsep</c>), además del que hay entre párrafos.</param>
     /// <param name="Paragraph">Entre párrafos (<c>\parsep</c>).</param>
     private sealed record ListSkips(double Top, double Extra, double Item, double Paragraph);
+
+    /// <summary>¿Compone <c>\maketitle</c> y el resumen como la clase article?</summary>
+    private bool HasPlainTitle => _class is "article" or "extarticle" && !LatexWriter.IsLoaded(_s, "titling");
 
     /// <summary>El valor de una medida que las clases dan a 10, 11 y 12 puntos.</summary>
     private double BySize(double ten, double eleven, double twelve) => _fontSize <= 10 ? ten : _fontSize == 11 ? eleven : twelve;
@@ -140,7 +146,14 @@ internal sealed partial class LatexReader
         {
             if (startsPage && _source.HeadingCommands[0] == "chapter" && paragraph?.StyleId is "Heading1" or Fields.ContentsHeading)
             {
-                return node; // Un capítulo sí baja del borde de la página: su espacio es de los que no se pierden.
+                // Un capítulo sí baja del borde de la página: su espacio es de los que no se pierden, y va tras un renglón vacío.
+                return _isOurs ? node : paragraph! with { Format = paragraph.Format with { SpaceBefore = Math.Round((paragraph.Format.SpaceBefore ?? style!.SpaceBefore) + (_topSkip ?? NormalSize) + Drop(paragraph, style!), 1) } };
+            }
+
+            if (paragraph?.StyleId == "Title" && HasPlainTitle)
+            {
+                // \maketitle: un renglón vacío y dos emes; lo de center ya cabe ahí.
+                return paragraph with { Format = paragraph.Format with { SpaceBefore = Math.Round((_topSkip ?? NormalSize) + (2 * NormalSize) + Drop(style!), 1) } };
             }
 
             // La primera línea va a \topskip del borde; tras un \vspace*, un renglón más abajo. En Word se cuenta desde lo que sube la letra.

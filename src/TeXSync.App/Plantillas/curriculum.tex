@@ -1,0 +1,72 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\hypersetup{
+  pdftitle={[Título]},
+  pdfauthor={[Autor]},
+  pdfsubject={Currículum},
+  pdfkeywords={currículum}
+}
+
+\definecolor{tono}{HTML}{1E3A8A}
+\definecolor{gris}{HTML}{4B5563}
+\titleformat{\section}{\large\bfseries\color{tono}}{}{0pt}{}[\titlerule]
+\titlespacing{\section}{0pt}{12pt}{6pt}
+\setlist[itemize]{leftmargin=14pt,itemsep=1pt,topsep=2pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+
+\begin{document}
+
+{\Huge\bfseries\color{tono} [Autor]\par}
+\vspace{4pt}
+{\large\color{gris} Tu profesión o el puesto que buscas\par}
+{\color{gris} Ciudad \textbar{} Teléfono \textbar{} correo@ejemplo.org \textbar{} ejemplo.org/portafolio\par}
+
+\section{Perfil}
+En dos o tres líneas, di qué sabes hacer, cuánta experiencia tienes y qué buscas. Cámbialo para cada puesto.
+
+\section{Experiencia}
+\textbf{Puesto \hfill enero de 2025 -- hoy}
+
+\textit{Nombre de la empresa, ciudad}
+\begin{itemize}
+  \item Empieza cada línea con un verbo y termina con un resultado que se pueda medir.
+  \item Reduje de 12 a 8 minutos el arranque de una línea al rediseñar su control.
+\end{itemize}
+
+\textbf{Puesto anterior \hfill junio -- diciembre de 2024}
+
+\textit{Nombre de la empresa, ciudad}
+\begin{itemize}
+  \item Logro o responsabilidad principal.
+  \item Segundo logro.
+\end{itemize}
+
+\section{Formación}
+\textbf{Nombre de la carrera \hfill 2021 -- 2026}
+
+\textit{Nombre de la institución, ciudad}
+
+Promedio, especialidad o mención, si ayudan.
+
+\section{Proyectos}
+\textbf{Nombre del proyecto.} Qué hace, con qué tecnologías y cuál fue tu parte. Agrega el enlace si se puede ver.
+
+\section{Habilidades}
+\begin{tabular}{@{}ll}
+  \textbf{Técnicas} & Programas, lenguajes, equipos y normas que manejas \\
+  \textbf{Idiomas} & Español, nativo. Inglés, B2 \\
+  \textbf{Certificaciones} & Nombre de la certificación, institución y año \\
+\end{tabular}
+
+\end{document}

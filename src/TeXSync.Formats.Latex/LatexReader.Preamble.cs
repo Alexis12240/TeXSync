@@ -600,8 +600,9 @@ internal sealed partial class LatexReader
         }
 
         var centered = normal with { Alignment = ParagraphAlignment.Center, FirstLineIndent = 0 };
-        styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("LARGE", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceBefore = 24, SpaceAfter = 14, Priority = 20 };
-        styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, FontFamily = FontAt(LatexCommands.FontSize("large", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceAfter = 10, Priority = 21 };
+        double PitchedAt(double size) => _kind == DocumentKind.Presentation ? normal.LineSpacing : Multiple(LatexCommands.Pitch(size) * _normalStretch, size, _mainFont);
+        styles["Title"] = centered with { Id = "Title", Name = "Title", FontSize = LatexCommands.FontSize("LARGE", _fontSize)!.Value, LineSpacing = PitchedAt(LatexCommands.FontSize("LARGE", _fontSize)!.Value), FontFamily = FontAt(LatexCommands.FontSize("LARGE", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceBefore = 24, SpaceAfter = Math.Round(1.9 * _fontSize, 1), Priority = 20 };
+        styles["Subtitle"] = centered with { Id = "Subtitle", Name = "Subtitle", FontSize = LatexCommands.FontSize("large", _fontSize)!.Value, LineSpacing = PitchedAt(LatexCommands.FontSize("large", _fontSize)!.Value), FontFamily = FontAt(LatexCommands.FontSize("large", _fontSize)!.Value, bold: false) ?? normal.FontFamily, SpaceAfter = 10, Priority = 21 };
         if (_kind == DocumentKind.Presentation)
         {
             foreach (var (id, style) in Slides.FlowStyles(normal))
@@ -686,6 +687,11 @@ internal sealed partial class LatexReader
 
             var indent = style.LeftIndent - normal.LeftIndent;
             var look = level < _source.HeadingCommands.Length ? _headingLooks.GetValueOrDefault(_source.HeadingCommands[level]) : null;
+            if (look is { Unnumbered: true })
+            {
+                return new ListLevel(NumberFormat.None, string.Empty) { LeftIndent = indent, FirstLineIndent = 0, Suffix = ListSuffix.Nothing };
+            }
+
             var mark = look?.Mark ?? dot;
             var gap = look?.Gap is var (points, ems) ? points + (ems * style.FontSize) : style.FontSize;
             var own = HeadingNumberOf(level);

@@ -17,6 +17,9 @@ internal sealed partial class LatexReader
 
         public ParagraphAlignment? Alignment { get; init; }
 
+        /// <summary>El título no lleva número: la etiqueta de <c>\titleformat</c> no lo pone.</summary>
+        public bool Unnumbered { get; init; }
+
         public double? Left { get; init; }
 
         public double? Before { get; init; }
@@ -118,7 +121,8 @@ internal sealed partial class LatexReader
                         var gap = Text(rest[1])?.Trim() ?? string.Empty;
                         look = look with
                         {
-                            Rule = RuleUnder(rest[3]),
+                            Rule = RuleUnder(rest[3]) is { } under ? under with { Color = under.Color ?? look.Format?.Color } : null,
+                            Unnumbered = label.Trim().Length == 0,
                             Mark = label.IndexOf(own, StringComparison.Ordinal) is >= 0 and var number ? LatexLexer.PlainText(label, number + own.Length, label.Length).Trim() : null,
                             Gap = gap.EndsWith("em", StringComparison.Ordinal) && double.TryParse(gap[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out var ems) ? (0, ems) : Measure(gap) is { } points ? (points, 0) : null,
                         };

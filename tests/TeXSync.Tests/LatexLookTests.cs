@@ -203,4 +203,65 @@ public sealed class LatexLookTests
 
         Assert.Single(Assert.Single(document.Blocks.OfType<Paragraph>()).Inlines.OfType<Equation>());
     }
+
+    /// <summary>También sin fancyhdr: cada capítulo, índice o bibliografía va en su página, con su espacio encima.</summary>
+    [Fact]
+    public void Chapters_start_a_page_with_the_plain_page_style()
+    {
+        const string Tex = """
+            \documentclass{report}
+            \begin{document}
+            \tableofcontents
+            \chapter{Uno}
+            Texto.
+            \chapter{Dos}
+            Texto.
+            \begin{thebibliography}{9}
+            \bibitem{a} Libro.
+            \end{thebibliography}
+            \end{document}
+
+            """;
+        var document = Load(Tex);
+        Assert.Equal(3, document.Blocks.OfType<Paragraph>().Count(p => p.Section is not null));
+        Assert.All(document.Blocks.OfType<Paragraph>().Where(p => p.StyleId == "Heading1"), p => Assert.True(document.Styles.Resolve(p).SpaceBefore > 55));
+        Assert.Equal(Tex, Save(document));
+    }
+
+    [Fact]
+    public void The_title_the_abstract_a_rule_and_a_heading_without_number()
+    {
+        const string Tex = """
+            \documentclass[11pt]{article}
+            \usepackage{xcolor,titlesec}
+            \definecolor{tono}{HTML}{1E3A8A}
+            \titleformat{\section}{\large\bfseries\color{tono}}{}{0pt}{}[\titlerule]
+            \title{Título}
+            \author{Autora}
+            \date{Hoy}
+            \begin{document}
+            \maketitle
+            \begin{abstract}
+            En pocas palabras.
+            \end{abstract}
+
+            {\color{tono}\rule{\textwidth}{2pt}\par}
+
+            \section{Perfil}
+            Texto.
+            \end{document}
+
+            """;
+        var document = Load(Tex);
+        ParagraphStyle Look(string text) => document.Styles.Resolve(document.Blocks.OfType<Paragraph>().Single(p => p.PlainText == text));
+        Assert.InRange(Look("Título").SpaceBefore, 34, 42); // Un renglón y dos emes.
+        var summary = document.Blocks.OfType<Paragraph>().Single(p => p.PlainText == "En pocas palabras.");
+        Assert.Equal(10, summary.Inlines.OfType<TextRun>().First().Format.Size);
+        var rule = Assert.Single(document.Blocks.OfType<Paragraph>(), p => p.Format.Borders is not null);
+        Assert.Equal(new Border(BorderStyle.Solid, 2, "1E3A8A"), rule.Format.Borders!.Value.Bottom);
+        var section = document.Blocks.OfType<Paragraph>().Single(p => p.StyleId == "Heading1");
+        Assert.False(document.Styles.Lists.GetValueOrDefault(document.Styles.ListOf(section)?.List ?? 0)?.IsNumbered(0) ?? false);
+        Assert.Equal("1E3A8A", document.Styles.Resolve(section).Borders.Bottom?.Color);
+        Assert.Equal(Tex, Save(document));
+    }
 }

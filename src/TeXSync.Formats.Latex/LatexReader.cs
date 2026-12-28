@@ -230,6 +230,13 @@ internal sealed partial class LatexReader
                 Add(new Paragraph(style, [.. read.Inlines.Select(i => (Inline)i.Node)]) { Alignment = ParagraphAlignment.Center }, from, to, frames.Peek().Scope, default, read.Inlines, remote: range);
                 from = to;
             }
+
+            if (spaced && HasPlainTitle)
+            {
+                var center = SkipsAt(1);
+                skips.Reset(center.Top + center.Extra);
+                skips.Around(1.5 * NormalSize);
+            }
         }
 
         bool OnTop(Scope? scope)
@@ -340,6 +347,12 @@ internal sealed partial class LatexReader
                 format = format with { Tabs = fills };
             }
 
+            if (_lineRule is { } rule)
+            {
+                format = format with { Borders = new BorderSet { Bottom = rule } };
+                _lineRule = null;
+            }
+
             return paragraph with { Alignment = aligned, Format = Spread(format, frame), List = item };
         }
 
@@ -383,10 +396,10 @@ internal sealed partial class LatexReader
 
         // Lo que muestra un entorno sin que esté escrito: «Resumen», «Referencias».
         void Title(string text, string? style, int position, Scope? scope) =>
-            Add(new Paragraph(style, [new PreservedInline("title", text) { Format = new RunFormat(Bold: style is null) }])
+            Add(new Paragraph(style, [new PreservedInline("title", text) { Format = new RunFormat(Bold: style is null, Size: style is null ? frames.Peek().Format.Size : null) }])
             {
                 Alignment = style is null ? ParagraphAlignment.Center : null,
-                Format = style is null ? new ParagraphFormat(FirstLineIndent: 0) { KeepWithNext = true } : ParagraphFormat.None,
+                Format = style is null ? Spread(new ParagraphFormat(FirstLineIndent: 0) { KeepWithNext = true }, frames.Peek()) : ParagraphFormat.None,
                 Unlisted = true,
             }, position, position, scope, generated: true);
 
@@ -668,7 +681,15 @@ internal sealed partial class LatexReader
                             }
                             else if (environment == "abstract")
                             {
+                                var (top, extra) = (SkipsAt(1).Top - BySize(4, 3, 1), BySize(2, 3, 3)); // Las de \small.
+                                skips.AtLeast(top + extra);
                                 Title(Word("abstractname", Words.Abstract), null, at, frame.Scope);
+                                if (frames.Peek().Format.Size is { } small)
+                                {
+                                    skips.Reset(top + extra);
+                                    skips.Glue(-0.5 * small);
+                                    (frames.Peek().ParSkip, frames.Peek().SkipAfter) = (0, top + extra);
+                                }
                             }
                             else if (environment == "frontmatter")
                             {
@@ -984,6 +1005,7 @@ internal sealed partial class LatexReader
                     else if (name is "bibliography" or "printbibliography" && _bibliography.Count > 0)
                     {
                         // El título ocupa el sitio de la orden; las entradas vienen de otro archivo.
+                        BeginChapter(_source.HeadingCommands[0], inBody);
                         for (var i = 0; i < _bibliography.Count; i++)
                         {
                             Add(_bibliography[i] with { Field = FieldCode.Bibliography }, i == 0 ? at : next, next, frame.Scope, generated: i > 0);
@@ -1095,7 +1117,7 @@ internal sealed partial class LatexReader
             _break ??= _twoSided ? SectionStart.OddPage : SectionStart.NextPage;
         }
 
-        _firstStyle ??= _pageStyle.Name is "plain" or "empty" ? null : StyleNamed("plain");
+        _firstStyle ??= StyleNamed("plain"); // También si es el de las demás: con sección propia, Word no se come el espacio de encima.
     }
 
     /// <summary>Dónde acaba un entorno abierto, contando los del mismo nombre anidados; negativo si no se cierra.</summary>
@@ -1175,6 +1197,11 @@ internal sealed partial class LatexReader
     private static void OpenSkips(Frame frame, ListSkips measures, bool startsParagraph, double outer, Skips skips)
     {
         var around = measures.Top + (startsParagraph ? measures.Extra : 0);
+        if (skips.AfterHeading)
+        {
+            skips.Under(outer - measures.Paragraph);
+        }
+
         skips.AtLeast(around + outer - measures.Paragraph);
         (frame.ParSkip, frame.SkipAfter) = (measures.Paragraph, around);
     }
@@ -1228,6 +1255,11 @@ internal sealed partial class LatexReader
             _ => null,
         };
         var format = theorem is { Italic: true } ? outer.Format with { Italic = true } : Declare(name, outer.Format, ref next, next);
+        if (name == "abstract" && HasPlainTitle && !_twoColumn && LatexCommands.FontSize("small", _fontSize) is { } small)
+        {
+            format = format with { Size = small };
+        }
+
         var indent = name switch
         {
             "quote" or "quotation" or "verse" or "abstract" => outer.Indent with { LeftIndent = (outer.Indent.LeftIndent ?? 0) + 25, RightIndent = (outer.Indent.RightIndent ?? 0) + 25 },
