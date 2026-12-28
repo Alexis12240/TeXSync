@@ -86,6 +86,7 @@ public sealed class RecoveryTests : IDisposable
 
         Assert.Equal("Hola.", window.Pages.Document?.Blocks[0].PlainText);
         Assert.Equal(Hello, File.ReadAllBytes(Assert.Single(Directory.GetFiles(MainWindow.RecoveryFolder, "*.docx"))));
+        CloseLeavesNothing(window);
     });
 
     [Fact]
@@ -100,7 +101,16 @@ public sealed class RecoveryTests : IDisposable
         Assert.Single(Directory.GetFiles(MainWindow.RecoveryFolder, "*.docx"));
         Assert.True(Faults.Survives([window], now.AddMinutes(1)));
         Assert.False(Enumerable.Range(0, 20).All(_ => Faults.Survives([window], now.AddMinutes(1))));
+        CloseLeavesNothing(window);
     });
+
+    /// <summary>Mientras la ventana vive tiene abierto su .lock, y Windows no deja borrar la carpeta: al cerrarla no queda nada suyo.</summary>
+    private static void CloseLeavesNothing(MainWindow window)
+    {
+        Assert.Single(Directory.GetFiles(MainWindow.RecoveryFolder, "*.lock"));
+        window.CloseWithoutAsking();
+        Assert.Empty(Directory.GetFiles(MainWindow.RecoveryFolder));
+    }
 
     private static byte[] Hello { get; } = Packages.Save(DocxFile.New(PageSetup.Default, "es-ES") with { Blocks = [new Paragraph(null, [new TextRun("Hola.")])] });
 

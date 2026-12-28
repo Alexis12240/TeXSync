@@ -79,7 +79,7 @@ public sealed class LatexCheckTests
                 Blocks = [new Paragraph(null, [new Image("img1", Length.FromPoints(100), Length.FromPoints(50))])],
                 Resources = new ResourceSet(ImmutableDictionary<string, Resource>.Empty.Add("img1", new Resource("image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47 }))),
             };
-            var (code, figures) = LatexCode.With(document, path);
+            var (code, figures, _) = LatexCode.With(document, path);
             Assert.Contains(LatexCheck.Of(code, document), p => p.Title.StartsWith("No se encuentra la imagen", StringComparison.Ordinal));
             Assert.DoesNotContain(LatexCheck.Of(code, document, unsaved: figures), p => p.Title.StartsWith("No se encuentra la imagen", StringComparison.Ordinal));
         }

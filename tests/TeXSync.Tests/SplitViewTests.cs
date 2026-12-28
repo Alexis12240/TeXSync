@@ -323,6 +323,32 @@ public sealed class SplitViewTests
         }
     });
 
+    /// <summary>El código de un Word tiene otros bloques, y quien lee no para entre un desplazamiento y el siguiente.</summary>
+    [Fact]
+    public void The_code_beside_a_word_ends_where_its_pages_do() => Headless.Run(() =>
+    {
+        var window = new MainWindow { Width = Wide, Height = 800 };
+        window.Show();
+        window.Show(DocxFile.New(PageSetup.Default, "es-ES") with { Blocks = [.. Enumerable.Range(1, 200).SelectMany(i => Enumerable.Range(0, i < 60 ? 2 : 1).Select(k => (Block)new Paragraph(null, k == 0 ? [new TextRun($"Párrafo {i}")] : [])))] }, null, "Largo.docx");
+        window.Views.Mode = ViewMode.Split;
+        window.ChooseSide(MainWindow.SideKind.Code);
+        Until(() => window.CodePane.Text.Contains("Párrafo 200", StringComparison.Ordinal));
+        for (var watch = Stopwatch.StartNew(); watch.ElapsedMilliseconds < 400; Thread.Sleep(5))
+        {
+            Dispatcher.UIThread.RunJobs(); // Lo que se coloca al abrir ya no cuenta.
+        }
+
+        for (var paragraph = 40; paragraph <= 120; paragraph += 40)
+        {
+            window.Pages.ShowBlock(paragraph - 1 + Math.Min(paragraph - 1, 59));
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Until(() => window.CodePane.TopOffset > 0);
+        Assert.Contains("Párrafo 120", window.CodePane.Text[window.CodePane.TopOffset..][..120], StringComparison.Ordinal);
+        window.CloseWithoutAsking();
+    });
+
     [Fact]
     public void The_lines_of_a_pdf_come_back_as_paragraphs() => Assert.Equal(
         "Objetivo\nMedir la altura del agua en cada punto.\n1. Preparar el equipo.",

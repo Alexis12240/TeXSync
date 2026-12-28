@@ -758,6 +758,12 @@ internal sealed partial class LatexWriter
 
         if (title is null || title.PlainText.Trim().Length == 0)
         {
+            if (_isBeamer)
+            {
+                tex.Append('\\').Append(command).Append("\n\n"); // Beamer nunca se lo pone.
+                return;
+            }
+
             // Sin título: LaTeX no tiene una orden pública para eso.
             Define("\\makeatletter\\providecommand{\\starttoc}[1]{\\@starttoc{#1}}\\makeatother");
             tex.Append("\\starttoc{").Append(file).Append("}\n\n");

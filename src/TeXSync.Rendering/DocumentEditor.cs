@@ -39,7 +39,10 @@ internal sealed partial class DocumentEditor
 
     private const int MaxUndo = 500;
 
-    private readonly LayoutCache _cache;
+    private LayoutCache _cache;
+
+    /// <summary>De una posición del documento que se dio al crearlo a la misma con sus campos ya puestos.</summary>
+    private readonly Func<TextPosition, TextPosition> _given;
     private readonly List<State> _undo = [];
     private readonly Stack<State> _redo = new();
     private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>>? _lines;
@@ -65,7 +68,7 @@ internal sealed partial class DocumentEditor
             document = document with { Blocks = document.Blocks.Add(new Paragraph(null, [new TextRun(string.Empty)])) };
         }
 
-        (Document, Pages, _) = Paginate(document);
+        (Document, Pages, _given) = Paginate(document);
         Whole = Document;
         Caret = Document.Start();
     }
@@ -1731,11 +1734,17 @@ internal sealed partial class DocumentEditor
     /// </summary>
     public void Replace(Document document)
     {
-        if (ReferenceEquals(document, Whole))
+        if (!ReferenceEquals(document, Whole))
         {
-            return;
+            Replace(document, null);
         }
+    }
 
+    /// <summary>Lo mismo con una versión ya maquetada en otro hilo, que es lo que tarda en un documento largo.</summary>
+    public void Replace(DocumentEditor made) => Replace(made.Whole, made);
+
+    private void Replace(Document document, DocumentEditor? made)
+    {
         if (_lastEdit != nameof(Replace))
         {
             PushUndo(Snapshot());
@@ -1743,7 +1752,7 @@ internal sealed partial class DocumentEditor
 
         _lastEdit = nameof(Replace);
         _redo.Clear();
-        Apply(new State(document, null, _story is null && _note is null ? Caret : null, null, null));
+        Apply(new State(document, null, _story is null && _note is null ? Caret : null, null, null), made);
     }
 
     /// <summary>
@@ -1801,13 +1810,15 @@ internal sealed partial class DocumentEditor
 
     private State Snapshot() => new(Whole, _story, Caret, Anchor, SelectedImage, _note);
 
-    private void Apply(State state)
+    /// <param name="made">Otro editor con ese documento ya maquetado; <c>null</c> para maquetarlo aquí.</param>
+    private void Apply(State state, DocumentEditor? made = null)
     {
         var changed = !ReferenceEquals(state.Document, Whole);
         var switched = !ReferenceEquals(state.Story, _story) || !ReferenceEquals(state.Note, _note);
         if (changed)
         {
-            (var updated, Pages, var map) = Paginate(state.Document);
+            (var updated, Pages, var map) = made is null ? Paginate(state.Document) : (made.Whole, made.Pages, made._given);
+            _cache = made?._cache ?? _cache;
             TextPosition? Moved(TextPosition? position) => position is { } at ? map(at) : null;
             state = state.Story is null && state.Note is null
                 ? state with { Document = updated, Caret = Moved(state.Caret), Anchor = Moved(state.Anchor), Image = state.Image is { } image ? image with { Paragraph = map(new TextPosition(image.Paragraph, 0)).Paragraph } : null }

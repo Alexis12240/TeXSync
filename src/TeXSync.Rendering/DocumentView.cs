@@ -247,6 +247,19 @@ public sealed partial class DocumentView : UserControl
         _editor.Replace(document);
     }
 
+    /// <summary>Lo mismo con una versión ya maquetada: la ventana no se queda parada mientras se maqueta.</summary>
+    public void Update(ReadyDocument ready)
+    {
+        ArgumentNullException.ThrowIfNull(ready);
+        if (_editor is null)
+        {
+            Show(ready);
+            return;
+        }
+
+        _editor.Replace(ready.Take(ReadOnly));
+    }
+
     /// <summary>Muestra el mismo documento con algo que ya se puede ver: no cuenta como un cambio.</summary>
     public void Refresh(Document document) => _editor?.Refresh(document);
 
