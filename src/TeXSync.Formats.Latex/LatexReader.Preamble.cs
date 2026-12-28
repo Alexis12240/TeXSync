@@ -749,6 +749,35 @@ internal sealed partial class LatexReader
         return parts;
     }
 
+    /// <summary>Las propiedades del PDF que declara <c>\hypersetup</c>; las que falten, el título y el primer autor de la portada.</summary>
+    private DocumentInfo Info()
+    {
+        var declared = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var end = _s.Length; end > 0 && LastArgument("\\hypersetup", end) is { } range; end = _s.LastIndexOf("\\hypersetup", range.Start.Value, StringComparison.Ordinal))
+        {
+            foreach (var (key, value) in SplitOptions(_s[range]))
+            {
+                var text = value.Trim();
+                text = text is ['{', .., '}'] ? text[1..^1] : text;
+                declared.TryAdd(key, LatexLexer.PlainText(text, 0, text.Length).Trim());
+            }
+        }
+
+        string Shown(string command)
+        {
+            var text = LastArgument(command, _s.Length) is { } range ? _s[range] : string.Empty;
+            text = text.Split(["\\\\", "\\and", "\\thanks"], StringSplitOptions.None)[0];
+            return LatexLexer.PlainText(text, 0, text.Length).Trim();
+        }
+
+        string Declared(string key) => declared.GetValueOrDefault(key, string.Empty);
+        return new DocumentInfo(
+            Declared("pdftitle") is { Length: > 0 } title ? title : Shown("\\title"),
+            Declared("pdfauthor") is { Length: > 0 } author ? author : Shown("\\author"),
+            Declared("pdfsubject"),
+            Declared("pdfkeywords"));
+    }
+
     /// <summary>El último argumento dado a una orden antes de <paramref name="end"/>, fuera de comentarios.</summary>
     private Range? LastArgument(string command, int end)
     {

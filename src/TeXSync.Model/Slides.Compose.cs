@@ -14,7 +14,7 @@ public static partial class Slides
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(template);
-        return content.ArePlaced() ? content : new SlideComposer(content, template).Compose();
+        return content.ArePlaced() ? content : new SlideComposer(content, template).Compose() with { Info = content.Info };
     }
 
     private sealed class SlideComposer

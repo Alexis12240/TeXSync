@@ -201,6 +201,13 @@ internal sealed partial class LatexWriter
 
     private void WritePreamble(StringBuilder tex, double stretch)
     {
+        if (_document.Info is var info && info != DocumentInfo.Empty)
+        {
+            UseLinks();
+            var parts = new[] { ("title", info.Title), ("author", info.Author), ("subject", info.Subject), ("keywords", info.Keywords) }.Where(p => p.Item2.Length > 0);
+            Define("\\hypersetup{" + string.Join(",", parts.Select(p => $"pdf{p.Item1}={{{Escape(p.Item2)}}}")) + "}");
+        }
+
         // Los títulos y el interlineado también piden paquetes y fuentes.
         var headings = new StringBuilder();
         if (!_isBeamer)

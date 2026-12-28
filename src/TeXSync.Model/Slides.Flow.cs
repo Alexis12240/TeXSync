@@ -168,6 +168,7 @@ public static partial class Slides
             Kind = DocumentKind.Article,
             Page = page,
             Headers = HeaderSet.Empty,
+            Info = document.Info,
             Blocks = [.. blocks.Select(b => b.Column is null ? b : b with { Column = null })],
             Styles = flow.Styles with
             {

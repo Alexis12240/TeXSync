@@ -112,7 +112,7 @@ internal sealed partial class LatexReader
         new LatexReader(text, encoding, directory, loose).Read(name);
 
     /// <summary>UTF-8 (con o sin marca) o, si no es válido, Latin-1, que usan muchos <c>.tex</c> antiguos.</summary>
-    private static (string Text, Encoding Encoding) Decode(byte[] bytes)
+    internal static (string Text, Encoding Encoding) Decode(byte[] bytes)
     {
         var bom = bytes.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]);
         try
@@ -154,6 +154,7 @@ internal sealed partial class LatexReader
             Works = _works,
             Hyphenation = _kind == DocumentKind.Presentation || KeepsWords().IsMatch(_s) ? Hyphenation.Off : Hyphenation.Off with { Automatic = true },
             CitationStyle = CitationStyleOf(),
+            Info = Info(),
         };
         _source.FontCommands[_monoFont ?? LatexWriter.MonospaceFont] = "\\ttfamily";
         _source.FontCommands[_sansFont ?? LatexWriter.SansFont] = "\\sffamily";

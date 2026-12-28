@@ -25,8 +25,11 @@ public static class PptxFile
     private static Document Open(byte[] package)
     {
         OfficePackage.Check(package, presentation: true);
-        return PptxReader.Import(package);
+        return PptxReader.Import(package) with { Info = OfficeProperties.Read(package) };
     }
+
+    /// <summary>Una presentación nueva a partir de una plantilla: cada marca, como <c>[Título]</c>, sale como su texto, también en las propiedades.</summary>
+    public static Document LoadTemplate(byte[] package, IReadOnlyDictionary<string, string> marks) => Open(OfficePackage.Fill(package, marks));
 
     /// <summary>¿Viene de un archivo con macros? No se ejecutan nunca; se conservan si se guarda con ellas.</summary>
     public static bool HasMacros(Document document) => document?.Source is PptxSource source && OfficePackage.HasMacros(source.Package);
@@ -34,12 +37,15 @@ public static class PptxFile
     public static void Save(Document document, Stream output)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(output);
         if (document.Source is not PptxSource source)
         {
             throw new NotSupportedException("El documento no es una presentación de PowerPoint.");
         }
 
-        PptxWriter.Export(document, source, output);
+        using var buffer = new MemoryStream();
+        PptxWriter.Export(document, source, buffer);
+        output.Write(OfficeProperties.Write(buffer.ToArray(), document.Info));
     }
 
     /// <summary>
