@@ -322,6 +322,7 @@ internal sealed partial class PageLayout
     {
         cache ??= new LayoutCache();
         var layout = new PageLayout(document, cache);
+        layout.Prepare();
         var pages = layout.Run();
         if (layout._notes.Count == 0 || !document.SectionHeaders().Any(s => document.PageOf(s.Section).Footnotes.Restart == NoteRestart.EachPage))
         {
@@ -351,6 +352,61 @@ internal sealed partial class PageLayout
         }
 
         return pages;
+    }
+
+    /// <summary>Bloques por hacer a partir de los que merece la pena repartirlos: al abrir un documento largo o al cambiar sus estilos.</summary>
+    private const int MostAlone = 64;
+
+    /// <summary>
+    /// Maqueta a la vez, en varios hilos, los párrafos y las tablas corrientes que falten; colocarlos en las páginas (<see cref="Run"/>) va después
+    /// y en orden. Es casi todo lo que se espera al abrir un documento largo.
+    /// </summary>
+    private void Prepare()
+    {
+        if (_placed || _document.Blocks.Length <= MostAlone || Environment.ProcessorCount < 3)
+        {
+            return;
+        }
+
+        var missing = new List<(Block Block, double Width)>();
+        var (index, binding) = (0, _document.Binding);
+        foreach (var section in Sections())
+        {
+            var width = Math.Max(Units.Dip(section.Page.TextWidth(binding)), Units.DipPerInch);
+            width = section.Page.Columns is { } columns ? ColumnSpan(columns, width, 0).Width : width;
+            for (; index < _document.Blocks.Length; index++)
+            {
+                // Imágenes y formas se quedan para el recorrido en orden, que es quien las guarda.
+                var block = _document.Blocks[index];
+                if (!_cache.Holds(block, _document) && IsPlain(block))
+                {
+                    missing.Add((block, width));
+                }
+
+                if (block is Paragraph { Section: not null })
+                {
+                    index++;
+                    break;
+                }
+            }
+        }
+
+        if (missing.Count > MostAlone)
+        {
+            // Cada hilo con su copia: comparten los números y las notas, ya contados, y la caché. Uno queda libre para la ventana.
+            Parallel.ForEach(missing, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount - 1 }, () => (PageLayout)MemberwiseClone(), (item, _, own) =>
+            {
+                own.LayoutBlock(item.Block, item.Width);
+                return own;
+            }, _ => { });
+        }
+
+        static bool IsPlain(Block block) => block switch
+        {
+            Paragraph paragraph => paragraph.Inlines.All(i => i is TextRun or Bookmark or Note or Equation),
+            Table table => table.Rows.All(r => r.Cells.All(c => c.Blocks.All(IsPlain))),
+            _ => false,
+        };
     }
 
     /// <summary>Dónde empieza una columna dentro del ancho del texto, y su ancho: iguales o los que dé la sección.</summary>
@@ -3860,6 +3916,9 @@ internal sealed class LayoutCache
         _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles) && entry.Labels == labels
             ? entry.Chunks
             : null;
+
+    /// <summary>¿Está hecho con estos estilos, sea cual sea su ancho?</summary>
+    public bool Holds(Block block, Document document) => _blocks.TryGetValue(block, out var entry) && ReferenceEquals(entry.Styles, document.Styles);
 
     public void Store(Block block, double width, Document document, string? labels, IReadOnlyList<PageLayout.Chunk> chunks) =>
         _blocks.AddOrUpdate(block, new Entry(width, document.Styles, labels, chunks));
