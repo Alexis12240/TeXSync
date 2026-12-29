@@ -22,10 +22,10 @@ internal static class Drawings
     private const string Picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
-    /// <summary>Tamaño y colocación de un dibujo (imagen, forma o grupo), y el recorte de una imagen: lo único que se reescribe al guardar.</summary>
-    internal readonly record struct Extent(Length Width, Length Height, FloatingPlacement? Floating, ImageCrop? Crop = null)
+    /// <summary>Tamaño y colocación de un dibujo (imagen, forma o grupo): lo único que se reescribe al guardar.</summary>
+    internal readonly record struct Extent(Length Width, Length Height, FloatingPlacement? Floating)
     {
-        public static Extent Of(Image image) => new(image.Width, image.Height, image.Floating, image.Crop);
+        public static Extent Of(Image image) => new(image.Width, image.Height, image.Floating);
 
         public static Extent Of(Shape shape) => new(shape.Width, shape.Height, shape.Floating);
     }
@@ -277,7 +277,7 @@ internal static class Drawings
     /// <summary>
     /// Reescribe tamaño, posición y orden de un dibujo (imagen, forma o grupo) sobre su texto original
     /// (<c>w:drawing</c> o <c>mc:AlternateContent</c>). Solo cambian los números de <c>wp:extent</c>, el
-    /// <c>a:xfrm/a:ext</c> del objeto de primer nivel, <c>wp:posOffset</c>/<c>wp:align</c> y <c>relativeHeight</c>, y el <c>a:srcRect</c> de una imagen;
+    /// <c>a:xfrm/a:ext</c> del objeto de primer nivel, <c>wp:posOffset</c>/<c>wp:align</c> y <c>relativeHeight</c>;
     /// el resto del texto queda idéntico. La alternativa VML de una forma (<c>mc:Fallback</c>, para Word 2007)
     /// se quita: repetiría la forma sin los cambios (quien escribe la forma la rehace con ellos). Si cambia el ajuste del
     /// texto, los marcos o si pasa a flotar o a ir en línea, se rehace el contenedor (<see cref="Rewrap"/>).
@@ -298,19 +298,11 @@ internal static class Drawings
         var path = new List<(string Ns, string Name)>();
         var sizeChanged = before.Width != after.Width || before.Height != after.Height;
         int? fallback = null;
-        var cropPending = before.Crop != after.Crop;
 
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement)
             {
-                if (cropPending && fallback is null && reader is { NamespaceURI: Picture, LocalName: "blipFill" })
-                {
-                    var end = Index(lineStarts, info) - 2; // El '</' que precede al nombre.
-                    edits.Add((end, end, SourceRect(after.Crop, "a:").Replace("<a:srcRect", $"<a:srcRect xmlns:a=\"{DrawingMain}\"", StringComparison.Ordinal)));
-                    cropPending = false;
-                }
-
                 path.RemoveAt(path.Count - 1);
                 fallback = reader.Depth == fallback ? null : fallback;
                 continue;
@@ -353,12 +345,6 @@ internal static class Drawings
             {
                 AttributeEdit(reader, fragment, lineStarts, info, "cx", after.Width.Emu, edits);
                 AttributeEdit(reader, fragment, lineStarts, info, "cy", after.Height.Emu, edits);
-            }
-            else if (cropPending && parent is (Picture, "blipFill") && (ns, name) is not (DrawingMain, "blip"))
-            {
-                // El recorte va justo detrás de la imagen: en el sitio del que hubiera o delante de lo que siga.
-                edits.Add((start, (ns, name) is (DrawingMain, "srcRect") ? ElementEnd(fragment, start) : start, SourceRect(after.Crop, reader.Prefix.Length == 0 ? string.Empty : reader.Prefix + ":")));
-                cropPending = false;
             }
             else if (ns == WordDrawing && name == "anchor" && before.Floating is { } was && after.Floating is { } will && was.Order != will.Order)
             {
@@ -425,7 +411,8 @@ internal static class Drawings
     {
         var turn = rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" rot=\"{(long)Math.Round(rotation * 60_000)}\"");
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
-        var source = SourceRect(crop, "a:");
+        static string Part(double fraction) => ((long)Math.Round(fraction * 100_000)).ToString(CultureInfo.InvariantCulture);
+        var source = crop is { } c ? $"<a:srcRect l=\"{Part(c.Left)}\" t=\"{Part(c.Top)}\" r=\"{Part(c.Right)}\" b=\"{Part(c.Bottom)}\"/>" : string.Empty;
         return
             $"<pic:pic xmlns:pic=\"{Picture}\" xmlns:a=\"{DrawingMain}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{Escape.Attribute(name)}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
@@ -433,13 +420,6 @@ internal static class Drawings
             (frame is not null ? $"<pic:spPr>{DrawingWriter.Properties(frame with { Width = width, Height = height }, x, y, _ => link)}</pic:spPr>" :
             $"<pic:spPr><a:xfrm{turn}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>") +
             "</pic:pic>";
-    }
-
-    /// <summary>El recorte de una imagen (<c>a:srcRect</c>); nada si se ve entera.</summary>
-    private static string SourceRect(ImageCrop? crop, string prefix)
-    {
-        static string Part(double fraction) => ((long)Math.Round(fraction * 100_000)).ToString(CultureInfo.InvariantCulture);
-        return crop is { } c ? $"<{prefix}srcRect l=\"{Part(c.Left)}\" t=\"{Part(c.Top)}\" r=\"{Part(c.Right)}\" b=\"{Part(c.Bottom)}\"/>" : string.Empty;
     }
 
     /// <summary>

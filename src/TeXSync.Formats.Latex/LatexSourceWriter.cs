@@ -965,9 +965,8 @@ internal sealed partial class LatexSourceWriter
             case Equation equation when own.Formula is { } formula && equation.Display == ((Equation)own.Node).Display:
                 _writer.UseMath(equation.Latex);
                 return _s[own.Start..formula.Start.Value] + New(Formula(equation.Latex, own)) + _s[formula.End.Value..own.End];
-            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && _source.Images.ContainsKey(image.ResourceId)
-                && (image.Crop == before.Crop || image.Crop is null || _writer.Trim(image.ResourceId, image.Crop.Value) is not null):
-                return Resize(_s[own.Start..own.End], image, image.Crop != before.Crop);
+            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && image.Crop == before.Crop && _source.Images.ContainsKey(image.ResourceId):
+                return Resize(_s[own.Start..own.End], image);
             default:
                 return New(_writer.InlineText(inline, target.Style, target.Heading, target.Available));
         }
@@ -1058,16 +1057,15 @@ internal sealed partial class LatexSourceWriter
     [GeneratedRegex(@"\\(?:label|tag\*?)\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![a-zA-Z])")]
     private static partial Regex FormulaTag();
 
-    /// <summary><c>\includegraphics</c> con otro tamaño y, si <paramref name="cropped"/>, otro recorte; las demás opciones (giro, página) y la ruta no cambian.</summary>
-    private string Resize(string command, Image image, bool cropped)
+    /// <summary><c>\includegraphics</c> con otro tamaño; las demás opciones (giro, recorte) y la ruta no cambian.</summary>
+    private static string Resize(string command, Image image)
     {
         var at = LatexLexer.Command(command, 0, command.Length, out var next).Length + 1;
         var arguments = LatexLexer.Arguments(command, ref next, command.Length, "*om");
         var options = LatexReader.SplitOptions(arguments[1] is { } range ? command[range] : string.Empty)
-            .Where(o => o.Key is not ("width" or "height" or "totalheight" or "scale" or "keepaspectratio") && !(cropped && o.Key is ("trim" or "clip" or "viewport")))
+            .Where(o => o.Key is not ("width" or "height" or "totalheight" or "scale" or "keepaspectratio"))
             .Select(o => o.Value.Length == 0 ? o.Key : o.Key + "=" + (o.Value.Contains(',', StringComparison.Ordinal) ? "{" + o.Value + "}" : o.Value))
             .Prepend("height=" + LatexWriter.Number(image.Height.Points) + "bp").Prepend("width=" + LatexWriter.Number(image.Width.Points) + "bp");
-        options = cropped && image.Crop is { } crop ? options.Prepend("clip").Prepend("trim=" + _writer.Trim(image.ResourceId, crop)) : options;
         return command[..at] + (arguments[0] is null ? string.Empty : "*") + "[" + string.Join(',', options) + "]{" + (arguments[2] is { } path ? command[path] : string.Empty) + "}";
     }
 

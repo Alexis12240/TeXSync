@@ -2277,33 +2277,6 @@
               </StackPanel>
             </DockPanel>
             <Rectangle x:Name="ShapePaintSeparator" Classes="separator" IsVisible="False" />
-            <DockPanel x:Name="CropGroup" Classes="group" IsVisible="False">
-              <TextBlock Classes="groupName" Text="Tamaño" />
-              <StackPanel Orientation="Horizontal">
-                <ToggleButton x:Name="CropButton" Classes="ribbon large" ToolTip.Tip="Recortar: arrastra los bordes de lo que quieres conservar, o la imagen para moverla dentro. La original no se pierde. Intro o Esc para terminar">
-                  <StackPanel>
-                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3be;" />
-                    <TextBlock Classes="label" Text="Recortar" />
-                  </StackPanel>
-                </ToggleButton>
-                <StackPanel Classes="column">
-                  <Button x:Name="CropRatioButton" Classes="ribbon small" ToolTip.Tip="Recortar a una proporción: cuadrada, 4:3, 16:9...">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                      <TextBlock Classes="icon" Text="&#xe85b;" />
-                      <TextBlock Classes="text" Text="Proporción" />
-                      <TextBlock Classes="chevron" />
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="ResetCropButton" Classes="ribbon small" ToolTip.Tip="Quitar el recorte: vuelve a mostrar la imagen entera">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                      <TextBlock Classes="icon" Text="&#xe166;" />
-                      <TextBlock Classes="text" Text="Quitar recorte" />
-                    </StackPanel>
-                  </Button>
-                </StackPanel>
-              </StackPanel>
-            </DockPanel>
-            <Rectangle x:Name="CropSeparator" Classes="separator" IsVisible="False" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Organizar" />
               <StackPanel Orientation="Horizontal">

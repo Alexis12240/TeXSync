@@ -31,13 +31,12 @@ public static class HtmlClipboard
     /// </summary>
     /// <param name="png">Convierte a PNG las imágenes que los navegadores no leen (TIFF, EMF, WMF) o que Word no pega (SVG).</param>
     /// <param name="equation">El OMML de una ecuación, para que en Word siga siendo una ecuación. Sin él, va como código LaTeX.</param>
-    /// <param name="cropped">La parte de una imagen que deja ver su recorte, en PNG: HTML no sabe recortar. Sin él, va entera.</param>
-    public static string Write(Clipping clipping, bool windowsHeader, Func<Resource, byte[]?>? png = null, Func<Equation, string>? equation = null, Func<Resource, ImageCrop, byte[]?>? cropped = null)
+    public static string Write(Clipping clipping, bool windowsHeader, Func<Resource, byte[]?>? png = null, Func<Equation, string>? equation = null)
     {
         ArgumentNullException.ThrowIfNull(clipping);
         const string Start = $"<html xmlns:m=\"{OfficeMathHtml.Namespace}\"><head><meta charset=\"utf-8\"></head><body><!--StartFragment-->";
         const string End = "<!--EndFragment--></body></html>";
-        var html = Start + HtmlWriter.Write(DisplayEquations.Apart(png is null ? clipping : clipping with { Resources = Readable(clipping.Resources, png) }), equation, cropped) + End;
+        var html = Start + HtmlWriter.Write(DisplayEquations.Apart(png is null ? clipping : clipping with { Resources = Readable(clipping.Resources, png) }), equation) + End;
         if (!windowsHeader)
         {
             return html;

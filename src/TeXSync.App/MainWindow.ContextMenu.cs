@@ -272,17 +272,6 @@ public sealed partial class MainWindow
             menu.Command("\ue3c9", "Editar el texto...", () => _ = Pages.EditDiagramTextAsync(), !lines.IsEmpty);
         }
 
-        if (Pages.CanCrop)
-        {
-            menu.Rule();
-            menu.Command("\ue3be", Pages.IsCropping ? "Terminar de recortar" : "Recortar", Pages.ToggleCrop);
-            menu.More("\ue85b", "Recortar a una proporción", FillCropRatios);
-            if (Pages.IsCropped)
-            {
-                menu.Command("\ue166", "Quitar el recorte", Pages.ResetCrop);
-            }
-        }
-
         if (Pages.CurrentPaint is { } paint)
         {
             menu.Title("Estilo");

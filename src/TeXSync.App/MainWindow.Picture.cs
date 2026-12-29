@@ -52,9 +52,6 @@ public sealed partial class MainWindow
             },
         })));
 
-        CropButton.Click += (_, _) => Act(Pages.ToggleCrop);
-        CropRatioButton.Flyout = Gallery(FillCropRatios);
-        ResetCropButton.Click += (_, _) => Act(Pages.ResetCrop);
         BringForwardButton.Flyout = Gallery(menu => menu.Tiles(3,
         [
             new("Un puesto", Sketches.Order(1), () => Pages.Arrange(Arrangement.BringForward)),
@@ -77,21 +74,6 @@ public sealed partial class MainWindow
         ]));
     }
 
-    /// <summary>Las proporciones de Recortar de Word: cuadrada, vertical y horizontal.</summary>
-    private void FillCropRatios(Gallery menu)
-    {
-        foreach (var (title, ratios) in new (string, (int Width, int Height)[])[]
-        {
-            ("Cuadrada", [(1, 1)]),
-            ("Vertical", [(2, 3), (3, 4), (3, 5), (4, 5)]),
-            ("Horizontal", [(3, 2), (4, 3), (5, 3), (5, 4), (16, 9), (16, 10)]),
-        })
-        {
-            menu.Title(title);
-            menu.Tiles(4, ratios.Select(r => new Choice($"{r.Width}:{r.Height}", Sketches.Crop(r.Width / (double)r.Height), () => Pages.CropTo(r.Width / (double)r.Height))));
-        }
-    }
-
     /// <summary>
     /// Muestra la pestaña con una imagen o forma seleccionada, con el nombre que le da Word; el orden solo se
     /// puede cambiar si flota.
@@ -106,9 +88,6 @@ public sealed partial class MainWindow
         ChartDataGroup.IsVisible = ChartDataSeparator.IsVisible = chart || diagram;
         ShapePaintGroup.IsVisible = ShapePaintSeparator.IsVisible = Pages.CurrentPaint is not null;
         ShapeFillButton.IsEnabled = Pages.CurrentPaint is { } paint && ShapePaint.CanFill(paint);
-        CropGroup.IsVisible = CropSeparator.IsVisible = Pages.CanCrop;
-        CropButton.IsChecked = Pages.IsCropping;
-        ResetCropButton.IsEnabled = Pages.IsCropped;
         EditChartButton.IsVisible = chart;
         EditDiagramButton.IsVisible = diagram;
         EditDiagramButton.IsEnabled = Pages.CurrentDiagramText is { IsEmpty: false };

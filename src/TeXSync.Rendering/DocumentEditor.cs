@@ -8,6 +8,7 @@ namespace TeXSync.Rendering;
 /// <summary>Imagen o forma seleccionada: el párrafo que la contiene y su índice entre los elementos en línea.</summary>
 internal sealed record ImageSelection(BlockPath Paragraph, int Inline);
 
+/// <summary>Asa de una imagen seleccionada: el cuerpo (mover) o una esquina (redimensionar).</summary>
 /// <summary>Cambios de orden de un objeto flotante, como en Organizar de Word.</summary>
 public enum Arrangement
 {
@@ -17,7 +18,6 @@ public enum Arrangement
     SendToBack,
 }
 
-/// <summary>Asa de una imagen seleccionada: el cuerpo (mover), una esquina (redimensionar) o, al recortarla, también un lado.</summary>
 internal enum ImageHandle
 {
     Body,
@@ -25,10 +25,6 @@ internal enum ImageHandle
     TopRight,
     BottomLeft,
     BottomRight,
-    Left,
-    Top,
-    Right,
-    Bottom,
 }
 
 /// <summary>
@@ -116,10 +112,6 @@ internal sealed partial class DocumentEditor
         {
             field = value;
             _alsoSelected.Clear();
-            if (value != _cropping)
-            {
-                (_cropping, _cropDrag) = (null, null);
-            }
         }
     }
 
@@ -1210,11 +1202,6 @@ internal sealed partial class DocumentEditor
     public ImageHandle? Press(int page, Point point, bool extend, int clicks = 1)
     {
         _unit = null;
-        if (IsCropping && PressCrop(page, point) is { } cropped)
-        {
-            return cropped;
-        }
-
         if (!extend && PressEdge(page, point))
         {
             return null;
@@ -1394,17 +1381,9 @@ internal sealed partial class DocumentEditor
         return null;
     }
 
-    /// <summary>Arrastre con el botón pulsado: mueve, redimensiona o recorta la imagen, o extiende la selección.</summary>
-    /// <param name="even">Con Ctrl, al recortar, el lado de enfrente se recorta lo mismo.</param>
-    /// <param name="proportional">Con Mayús, al recortar por una esquina, se conserva la proporción.</param>
-    public void Drag(int page, Point point, bool even = false, bool proportional = false)
+    /// <summary>Arrastre con el botón pulsado: mueve o redimensiona la imagen, o extiende la selección.</summary>
+    public void Drag(int page, Point point)
     {
-        if (_cropDrag is not null)
-        {
-            DragCrop(page, point, even, proportional);
-            return;
-        }
-
         if (ReadOnly && (_textDrag ?? (object?)_edgeDrag ?? _drag) is not null)
         {
             return;
@@ -1467,12 +1446,6 @@ internal sealed partial class DocumentEditor
     /// <param name="copy">Con Ctrl, el texto arrastrado se copia en vez de moverse.</param>
     public void Release(bool copy = false)
     {
-        if (_cropDrag is not null)
-        {
-            ReleaseCrop();
-            return;
-        }
-
         if (_textDrag is { } text)
         {
             _textDrag = null;
@@ -1581,7 +1554,7 @@ internal sealed partial class DocumentEditor
 
     /// <summary>Asa de la imagen seleccionada bajo un punto, para mostrar el cursor del ratón adecuado.</summary>
     public ImageHandle? HandleAt(int page, Point point) =>
-        IsCropping ? CropHandleAt(page, point) : HitImage(page, point) is ({ } image, var handle) ? handle : null;
+        HitImage(page, point) is ({ } image, var handle) ? handle : null;
 
     // ---- Geometría para dibujar ----
 

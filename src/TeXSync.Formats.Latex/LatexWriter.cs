@@ -1085,9 +1085,10 @@ internal sealed partial class LatexWriter
             : "width=" + Number(width.Points) + "bp,height=" + Number(height.Points) + "bp";
         if (crop is { } cut)
         {
-            if (Trim(resourceId, cut) is { } trim)
+            if (_document.Resources.Find(resourceId) is { } image && LatexFigures.PixelSize(image.Bytes.Span) is { } pixels)
             {
-                size = "trim=" + trim + ",clip," + size;
+                string Side(double part, double length) => Number(part * length * 72 / pixels.Dpi);
+                size = $"trim={Side(cut.Left, pixels.Width)} {Side(cut.Bottom, pixels.Height)} {Side(cut.Right, pixels.Width)} {Side(cut.Top, pixels.Height)},clip," + size;
             }
             else
             {
@@ -1102,18 +1103,6 @@ internal sealed partial class LatexWriter
         }
 
         return "\\includegraphics[" + size + "]{" + path + "}";
-    }
-
-    /// <summary>Un recorte como lo escribe <c>trim</c> (izquierda, abajo, derecha y arriba); <c>null</c> si no se sabe cuánto mide la imagen.</summary>
-    public string? Trim(string resourceId, ImageCrop crop)
-    {
-        if (_document.Resources.Find(resourceId) is not { } image || LatexFigures.PixelSize(image.Bytes.Span, image.Page) is not { } pixels)
-        {
-            return null;
-        }
-
-        string Side(double part, double length) => Number(part * length * 72 / pixels.Dpi);
-        return $"{Side(crop.Left, pixels.Width)} {Side(crop.Bottom, pixels.Height)} {Side(crop.Right, pixels.Width)} {Side(crop.Top, pixels.Height)}";
     }
 
     /// <summary>Añade una figura a la exportación con el siguiente número libre.</summary>
