@@ -11,8 +11,12 @@ using Xunit;
 namespace TeXSync.Tests;
 
 /// <summary>Los reportes de fallos: lo que llevan, lo que nunca llevan y cuándo salen.</summary>
+[Collection(Alone)]
 public sealed class FaultReportTests
 {
+    /// <summary>El buzón es uno para toda la app: a la vez, otra prueba podría dejar aquí un reporte suyo.</summary>
+    private const string Alone = "Reportes de fallos";
+
     private const string Secret = @"C:\Users\María Pérez\Tesis secreta\capítulo 1.docx";
 
     [Fact]
@@ -310,4 +314,7 @@ public sealed class FaultReportTests
 
         public void Dispose() => _listener.Close();
     }
+
+    [CollectionDefinition(Alone, DisableParallelization = true)]
+    public sealed class AloneCollection;
 }
