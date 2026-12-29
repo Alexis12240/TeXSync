@@ -16,7 +16,7 @@ Recibe los reportes anónimos de TeXSync y los pone como issues en un repositori
    ```
 
    El último pide la llave y la guarda cifrada en Cloudflare. No la escribas en ningún archivo.
-5. Pon la dirección que da `deploy` (`https://texsync-buzon.….workers.dev`) en `FaultReports.Mailbox`, en `src/TeXSync.App/FaultReports.cs`.
+5. Si la dirección que da `deploy` no es la que está en `FaultReports.Mailbox`, en `src/TeXSync.App/FaultReports.cs`, cámbiala ahí.
 
 Un mes antes de que la llave venza, el buzón abre un issue que lo dice y explica cómo cambiarla. Si vence, el buzón deja de aceptar y TeXSync guarda los reportes hasta que se ponga otra.
 
