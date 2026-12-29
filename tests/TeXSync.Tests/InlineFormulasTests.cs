@@ -63,4 +63,15 @@ public sealed class InlineFormulasTests
     [InlineData("son *a*, *b* y *c*.", "son $a$, $b$ y $c$.")]
     [InlineData("hay 3 *×* 3 casillas en 2026 (12)", "hay 3 × 3 casillas en 2026 (12)")]
     public void What_is_beside_a_formula_stays_as_text(string written, string read) => Assert.Equal(read, Read(written));
+
+    /// <summary>Word pone las fórmulas con su letra: el ancho de un renglón se calcula con ella, y sus huecos no son espacios.</summary>
+    [Fact]
+    public void A_formula_is_as_wide_as_in_word()
+    {
+        var formula = InlineFormulas.Gather(Line("con *n*~=~13 pasos"))[1].Letters[0];
+        var (whole, start) = formula.InWord!.Value;
+        var written = (formula.Glyph.Right - formula.Glyph.Left) / 11;
+        Assert.Equal(written + (0.747 - 0.5) + (2 * (0.554 - 0.5)), whole, 3); // El signo y las dos cifras; la «n» se da por igual.
+        Assert.Equal(0.5, start, 3); // Word la puede partir en el «=».
+    }
 }

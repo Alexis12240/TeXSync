@@ -21,6 +21,22 @@ internal static partial class InlineFormulas
     [GeneratedRegex(@"(?<digit>(?<=\d)\\; (?=\d))|\\; ")]
     private static partial Regex Stretched { get; }
 
+    /// <summary>
+    /// Lo que ocupa cada letra en Cambria Math, la que Word usa en todas las fórmulas, medido en los PDF que hace: sus cifras y sus
+    /// paréntesis son más anchos que los de TeX. Las que faltan se dan por iguales.
+    /// </summary>
+    private static readonly FrozenDictionary<char, double> Cambria = new (string Letters, double Width)[]
+    {
+        (",.", 0.205), (":", 0.264), ("⌊⌋", 0.35), ("I", 0.379), ("J", 0.382), ("{}", 0.387), ("t", 0.391), ("[]", 0.4), ("()", 0.415), ("∘", 0.443),
+        ("c", 0.46), ("r", 0.476), ("S", 0.529), ("Lx", 0.532), ("b", 0.539), ("v", 0.544), ("k", 0.552), ("0123456789", 0.554), ("h", 0.555),
+        ("a", 0.557), ("p", 0.558), ("u", 0.574), ("Z", 0.592), ("T", 0.595), ("C", 0.597), ("Y", 0.603), ("F", 0.611), ("#", 0.619), ("P", 0.62),
+        ("V", 0.625), ("G", 0.63), ("A", 0.633), ("R", 0.637), ("B", 0.656), ("Q", 0.676), ("D", 0.692), ("K", 0.698), ("×", 0.714), ("H", 0.728),
+        ("N", 0.732), ("≈", 0.736), ("=+−", 0.747), ("<≤≥", 0.749), ("→", 0.838), ("M", 0.851), ("↦", 0.872), ("⊙", 0.995),
+    }.SelectMany(g => g.Letters.Select(l => (l, g.Width))).ToFrozenDictionary(p => p.l, p => p.Width);
+
+    /// <summary>El hueco que TeX deja detrás de una coma y Word no.</summary>
+    private const double AfterComma = 0.11;
+
     /// <summary>El mismo renglón, con una sola letra en el sitio de cada fórmula, que la lleva dentro.</summary>
     public static IReadOnlyList<Word> Gather(Row row)
     {
@@ -113,7 +129,17 @@ internal static partial class InlineFormulas
             }
 
             var main = glyphs.MaxBy(g => g.Size);
-            return _letters[From] with { Latex = Stretched.Replace(latex, m => m.Groups["digit"].Success ? "\\," : string.Empty), Glyph = main with { Text = DeclaredFormulas.Mark, Left = glyphs.Min(g => g.Left), Right = glyphs.Max(g => g.Right), Baseline = _row.Baseline } };
+            return _letters[From] with { Latex = Stretched.Replace(latex, m => m.Groups["digit"].Success ? "\\," : string.Empty), Glyph = main with { Text = DeclaredFormulas.Mark, Left = glyphs.Min(g => g.Left), Right = glyphs.Max(g => g.Right), Baseline = _row.Baseline }, InWord = InWord(glyphs) };
+        }
+
+        private (double Whole, double Start) InWord(List<PdfGlyph> glyphs)
+        {
+            var sign = Enumerable.Range(1, glyphs.Count - 1).FirstOrDefault(i => IsSpaced(From + i) && Text(From + i) != ",", glyphs.Count);
+            return (Width(glyphs.Count), Width(sign));
+
+            double Width(int count) => (glyphs.Take(count).Max(g => g.Right) - glyphs[0].Left
+                + glyphs.Take(count).Sum(g => g.Text.Normalize(NormalizationForm.FormKC) is [var letter] && Cambria.TryGetValue(letter, out var own) ? (own * g.Size) - (g.Right - g.Left) : 0)) / _row.Size
+                - (AfterComma * glyphs.Take(count).SkipLast(1).Count(g => g.Text == ","));
         }
 
         private bool IsMath(int i) => ParagraphReader.MathFont.IsMatch(_letters[i].Glyph.Font.Name);
