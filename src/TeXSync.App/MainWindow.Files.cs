@@ -258,8 +258,8 @@ public sealed partial class MainWindow
         Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
         if (exception is InvalidDataException or System.Xml.XmlException && !SystemErrors.IsOurs(exception))
         {
-            // El archivo está dañado, o TeXSync no lo sabe leer.
-            FaultReports.Add(exception, DocumentFile.IsPdf(path) ? "PDF" : DocumentFile.FormatOf(path) switch { DocumentFile.Latex => "LaTeX", DocumentFile.PowerPoint => "PowerPoint", _ => "Word" }, closed: false);
+            // El archivo está dañado, o TeXSync no lo sabe leer. Ya se dijo la causa: no se pregunta nada.
+            FaultReports.Add(exception, DocumentFile.IsPdf(path) ? "PDF" : DocumentFile.FormatOf(path) switch { DocumentFile.Latex => "LaTeX", DocumentFile.PowerPoint => "PowerPoint", _ => "Word" }, closed: false, quiet: true);
         }
     }
 
