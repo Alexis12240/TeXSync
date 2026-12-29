@@ -1025,7 +1025,7 @@ internal sealed partial class DocumentBuilder
         var isJustified = text.IsJustified || _isJustified;
         if (text.Rows.Count == 1 || !text.Rows.TrueForAll(r => r.Block is null))
         {
-            return isJustified && text.Rows.Count > 1 ? null : Slack(text.Rows.Max(r => r.Right) - text.Edge, text.Edge - text.Left, text.Rows.Count);
+            return isJustified && text.Rows.Count > 1 ? null : Slack(text.Rows.Max(r => r.Right + Grown(r)) - text.Edge, text.Edge - text.Left, text.Rows.Count);
         }
 
         var own = Widening(text, isJustified, usual: isJustified ? 0 : (text.Edge - text.Left) * 0.01);
@@ -1277,11 +1277,11 @@ internal sealed partial class DocumentBuilder
 
                 // El texto que en el original entra en el aire de su celda, aquí también.
                 var inside = right - left - (air * 2);
-                var isWider = isRuled && cell.Count > 0 && cell.Max(l => l.Right - l.Left) > inside * 0.98;
-                var beyond = isExact && (isSameFont || isWider) && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right) - (right - air) : double.NegativeInfinity;
+                var isWider = isRuled && cell.Count > 0 && cell.Max(l => l.Right + Grown(l) - l.Left) > inside * 0.98;
+                var beyond = isExact && (isSameFont || isWider) && cell.Count > 0 && alignment is null or ParagraphAlignment.Left ? cell.Max(l => l.Right + Grown(l)) - (right - air) : double.NegativeInfinity;
                 // Centrado o a la derecha, la holgura va también a la izquierda.
                 var isShifted = isExact && (isSameFont || isWider) && cell.Count > 0 && alignment is ParagraphAlignment.Center or ParagraphAlignment.Right;
-                var spill = isShifted ? Slack(cell.Max(l => l.Right - l.Left) - inside, inside, 1) : null;
+                var spill = isShifted ? Slack(cell.Max(l => l.Right + Grown(l) - l.Left) - inside, inside, 1) : null;
                 var bottom = 0d; // Dónde acaba lo anterior de la celda.
 
                 // El hueco de encima no pasa del que dejan sus renglones. Si ni así caben, por décimas, se juntan una pizca: la fila
@@ -1491,7 +1491,11 @@ internal sealed partial class DocumentBuilder
     /// letra y el tamaño del párrafo, que no son los suyos.
     /// </summary>
     private IReadOnlyList<Word> Gathered(Row row, bool plain) =>
-        plain || _kind != DocumentKind.Article || Math.Abs(row.Size - _size) > _size * 0.03 ? row.Words : InlineFormulas.Gather(row);
+        plain || _kind != DocumentKind.Article || Math.Abs(row.Size - _size) > _size * 0.03 ? row.Words
+        : _gathered.TryGetValue(row, out var known) ? known : _gathered[row] = InlineFormulas.Gather(row);
+
+    /// <summary>Lo ya reunido: un renglón se mide muchas veces antes de escribirse.</summary>
+    private readonly Dictionary<Row, IReadOnlyList<Word>> _gathered = new(ReferenceEqualityComparer.Instance);
 
     /// <param name="plain">Sin el tamaño, la negrita ni el color, que ya da el estilo.</param>
     /// <param name="back">El fondo del párrafo o de la celda: el de una letra que tenga otro es un resaltado.</param>
