@@ -10,6 +10,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -322,6 +323,24 @@ public sealed partial class DocumentView : UserControl
 
     /// <summary>Ajuste del texto de la imagen o forma seleccionada; <c>null</c> la pone en línea con el texto.</summary>
     public void WrapDrawing(Model.TextWrap? wrap) => _editor?.WrapDrawing(wrap);
+
+    /// <summary>Lo elegido es una imagen que se puede recortar.</summary>
+    public bool CanCrop => _editor?.CanCrop ?? false;
+
+    /// <summary>La imagen elegida tiene un recorte.</summary>
+    public bool IsCropped => _editor?.IsCropped ?? false;
+
+    /// <summary>Se está recortando la imagen elegida.</summary>
+    public bool IsCropping => _editor?.IsCropping ?? false;
+
+    /// <summary>Empieza a recortar la imagen elegida, arrastrando sus bordes, o termina.</summary>
+    public void ToggleCrop() => _editor?.ToggleCrop();
+
+    /// <summary>Recorta la imagen elegida a una proporción, ancho entre alto.</summary>
+    public void CropTo(double ratio) => _editor?.CropTo(ratio);
+
+    /// <summary>Vuelve a mostrar entera la imagen elegida.</summary>
+    public void ResetCrop() => _editor?.ResetCrop();
 
     /// <summary>Hay varias formas flotantes seleccionadas (con Mayús y clic) que se pueden agrupar.</summary>
     public bool CanGroup => _editor?.CanGroup ?? false;
@@ -748,7 +767,7 @@ public sealed partial class DocumentView : UserControl
             item.Set(RtfFormat, System.Text.Encoding.ASCII.GetBytes(rtf(clipping)));
         }
 
-        if (_editor.SelectedPicture is { } picture && Pictures.Decode(picture.Bytes.ToArray(), picture.Page) is { } bitmap)
+        if (_editor.SelectedPicture is { } picture && (_editor.CurrentDrawing is Model.Image { Crop: { } crop } ? Pictures.Cropped(picture, crop) : Pictures.Decode(picture.Bytes.ToArray(), picture.Page)) is { } bitmap)
         {
             item.Set(DataFormat.Bitmap, bitmap);
         }
@@ -1472,6 +1491,8 @@ public sealed partial class DocumentView : UserControl
             case Key.Escape when _shapeToDraw is not null:
                 ShapeToDraw = null;
                 break;
+            case Key.Escape or Key.Enter when editor.EndCrop():
+                return; // El cursor puede estar en otra página: la imagen sigue a la vista.
             case Key.Escape when editor.CancelPaint():
                 break;
             case Key.Escape when editor.InHeaderFooter:
@@ -1709,7 +1730,7 @@ public sealed partial class DocumentView : UserControl
 
         if (_pressed)
         {
-            _editor.Drag(view.Slot.Index, point);
+            _editor.Drag(view.Slot.Index, point, even: e.KeyModifiers.HasFlag(KeyModifiers.Control), proportional: e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             return;
         }
 
@@ -1718,6 +1739,8 @@ public sealed partial class DocumentView : UserControl
         {
             ImageHandle.TopLeft or ImageHandle.BottomRight => new Cursor(StandardCursorType.TopLeftCorner),
             ImageHandle.TopRight or ImageHandle.BottomLeft => new Cursor(StandardCursorType.TopRightCorner),
+            ImageHandle.Left or ImageHandle.Right => new Cursor(StandardCursorType.SizeWestEast),
+            ImageHandle.Top or ImageHandle.Bottom => new Cursor(StandardCursorType.SizeNorthSouth),
             ImageHandle.Body => new Cursor(StandardCursorType.SizeAll),
             _ when _editor.EdgeAt(view.Slot.Index, point) is { } edge => new Cursor(edge.Column ? StandardCursorType.SizeWestEast : StandardCursorType.SizeNorthSouth),
             _ when link is not null && e.KeyModifiers.HasFlag(KeyModifiers.Control) => new Cursor(StandardCursorType.Hand),
@@ -1852,6 +1875,11 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Desplaza la vista para que se vea el cursor tras una acción del teclado.</summary>
     public void RevealCaret()
     {
+        if (IsCropping)
+        {
+            return;
+        }
+
         FollowCaret();
         if (_editor?.CaretBox() is not (var page, var box))
         {
@@ -2046,11 +2074,16 @@ internal sealed class PageView : Control
             context.DrawRectangle(null, ImageOutline, also);
         }
 
-        if (current.SelectedImageBox(Slot.Index) is { } image)
+        if (current.CropOn(Slot.Index) is var (crop, cropped, angle, picture, flipX, flipY))
         {
-            var turn = Matrix.CreateTranslation(-image.Center.X, -image.Center.Y) * Matrix.CreateRotation(current.SelectedImageAngle(Slot.Index) * Math.PI / 180)
-                * Matrix.CreateTranslation(image.Center.X, image.Center.Y);
-            using (context.PushTransform(turn))
+            using (context.PushTransform(About(cropped.Center, Matrix.CreateRotation(angle * Math.PI / 180))))
+            {
+                DrawCrop(context, crop, picture, flipX, flipY);
+            }
+        }
+        else if (current.SelectedImageBox(Slot.Index) is { } image)
+        {
+            using (context.PushTransform(About(image.Center, Matrix.CreateRotation(current.SelectedImageAngle(Slot.Index) * Math.PI / 180))))
             {
                 context.DrawRectangle(null, ImageOutline, image);
                 foreach (var (_, handle) in DocumentEditor.Handles(image))
@@ -2073,6 +2106,69 @@ internal sealed class PageView : Control
         {
             context.FillRectangle(Brushes.DimGray, drop);
         }
+    }
+
+    private static Matrix About(Point center, Matrix change) => Matrix.CreateTranslation(-center.X, -center.Y) * change * Matrix.CreateTranslation(center.X, center.Y);
+
+    private static readonly IBrush CropVeil = new ImmutableSolidColorBrush(Color.FromArgb(0x99, 0x40, 0x40, 0x40));
+    private static readonly IPen CropLine = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)), 1);
+    private static readonly IPen CropHalo = new ImmutablePen(Brushes.White.ToImmutable(), 5, lineCap: PenLineCap.Square);
+    private static readonly IPen CropBar = new ImmutablePen(Brushes.Black.ToImmutable(), 3, lineCap: PenLineCap.Square);
+
+    /// <summary>
+    /// Una imagen que se recorta, como en Word: entera en su sitio, con lo que se quita apagado, y las asas negras en las esquinas
+    /// y los lados de lo que se conserva.
+    /// </summary>
+    private static void DrawCrop(DrawingContext context, CropFrame crop, Bitmap? picture, bool flipX, bool flipY)
+    {
+        var (whole, seen) = crop;
+        context.FillRectangle(Brushes.White, whole.Union(seen));
+        if (picture is not null)
+        {
+            using (context.PushTransform(About(whole.Center, Matrix.CreateScale(flipX ? -1 : 1, flipY ? -1 : 1))))
+            {
+                DarkPaper.DrawPhoto(context, picture, new Rect(picture.Size), whole);
+            }
+        }
+
+        context.DrawGeometry(CropVeil, null, new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(whole), new RectangleGeometry(seen)));
+        context.DrawRectangle(null, CropLine, seen);
+
+        // Las asas van por dentro, y en una imagen pequeña no se juntan.
+        var (x, y) = (Math.Min(12, seen.Width / 5), Math.Min(12, seen.Height / 5));
+        var bars = new StreamGeometry();
+        using (var draw = bars.Open())
+        {
+            void Bar(params ReadOnlySpan<Point> points)
+            {
+                draw.BeginFigure(points[0], false);
+                foreach (var point in points[1..])
+                {
+                    draw.LineTo(point);
+                }
+
+                draw.EndFigure(false);
+            }
+
+            var inner = seen.Deflate(1.5);
+            foreach (var (corner, dx, dy) in new[] { (inner.TopLeft, x, y), (inner.TopRight, -x, y), (inner.BottomRight, -x, -y), (inner.BottomLeft, x, -y) })
+            {
+                Bar(corner + new Vector(dx, 0), corner, corner + new Vector(0, dy));
+            }
+
+            foreach (var level in new[] { inner.Top, inner.Bottom })
+            {
+                Bar(new Point(seen.Center.X - (x / 2), level), new Point(seen.Center.X + (x / 2), level));
+            }
+
+            foreach (var side in new[] { inner.Left, inner.Right })
+            {
+                Bar(new Point(side, seen.Center.Y - (y / 2)), new Point(side, seen.Center.Y + (y / 2)));
+            }
+        }
+
+        context.DrawGeometry(null, CropHalo, bars);
+        context.DrawGeometry(null, CropBar, bars);
     }
 
     /// <summary>Lo que solo sirve para trabajar y no sale al imprimir: marcas de formato, cambios, comentarios y faltas.</summary>

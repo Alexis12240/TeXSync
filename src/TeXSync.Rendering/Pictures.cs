@@ -38,6 +38,64 @@ public static class Pictures
         return output.ToArray();
     }
 
+    /// <summary>
+    /// La parte de una imagen que deja ver su recorte y dónde se dibuja para que ese recorte llene <paramref name="box"/>: un
+    /// recorte negativo deja ese lado en blanco. <c>null</c> si no se ve nada.
+    /// </summary>
+    internal static (Rect Source, Rect Target)? Cut(Bitmap bitmap, ImageCrop crop, Rect box)
+    {
+        var (w, h) = (bitmap.Size.Width, bitmap.Size.Height);
+        var visible = new Rect(w * crop.Left, h * crop.Top, Math.Max(w * (1 - crop.Left - crop.Right), 0), Math.Max(h * (1 - crop.Top - crop.Bottom), 0));
+        var source = visible.Intersect(new Rect(bitmap.Size));
+        if (source.Width <= 0 || source.Height <= 0)
+        {
+            return null;
+        }
+
+        var (sx, sy) = (box.Width / visible.Width, box.Height / visible.Height);
+        return (source, new Rect(box.X + ((source.X - visible.X) * sx), box.Y + ((source.Y - visible.Y) * sy), source.Width * sx, source.Height * sy));
+    }
+
+    /// <summary>Una imagen ya recortada, para los programas que no entienden el recorte; <c>null</c> si no se puede leer.</summary>
+    internal static Bitmap? Cropped(Resource resource, ImageCrop crop)
+    {
+        using var bitmap = Decode(resource.Bytes.ToArray(), resource.Page);
+        if (bitmap is null)
+        {
+            return null;
+        }
+
+        static int Pixels(int whole, double part) => (int)Math.Clamp(Math.Round(whole * part), 1, 16000);
+        var size = new PixelSize(Pixels(bitmap.PixelSize.Width, 1 - crop.Left - crop.Right), Pixels(bitmap.PixelSize.Height, 1 - crop.Top - crop.Bottom));
+        if (Cut(bitmap, crop, new Rect(0, 0, size.Width, size.Height)) is not var (source, target))
+        {
+            return null;
+        }
+
+        var result = new RenderTargetBitmap(size);
+        using (var context = result.CreateDrawingContext())
+        {
+            context.DrawImage(bitmap, source, target);
+        }
+
+        return result;
+    }
+
+    /// <summary>Lo mismo en PNG.</summary>
+    public static byte[]? ToPng(Resource resource, ImageCrop crop)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        using var bitmap = Cropped(resource, crop);
+        if (bitmap is null)
+        {
+            return null;
+        }
+
+        using var output = new MemoryStream();
+        bitmap.Save(output, PngBitmapEncoderOptions.Default);
+        return output.ToArray();
+    }
+
     /// <summary>Un gráfico como PNG a 300 puntos por pulgada, para los formatos que no tienen gráficos.</summary>
     public static byte[]? Draw(Chart chart, Length width, Length height)
     {

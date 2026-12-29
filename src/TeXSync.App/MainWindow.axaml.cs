@@ -137,7 +137,7 @@ public sealed partial class MainWindow : Window
         BuildDrawings();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
-        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write);
+        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write, Pictures.ToPng);
         Pages.ReadHtml = html => HtmlClipboard.Read(html, OfficeMath.Read) is { } clipping ? clipping with { WithComments = clipping.WithComments && !CommentsAside } : null;
         Pages.ReadRtf = RtfClipboard.Read;
         Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng, OfficeMath.Write);
@@ -629,7 +629,7 @@ public sealed partial class MainWindow : Window
         var edited = Edited;
         SyncTitleBar();
         Title = $"{(edited ? "• " : string.Empty)}{_name} - TeXSync";
-        Status.Text = _pdf is not null ? PdfStatus() : $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.ShownPage, 1)} de {Pages.PageCount}{(Pages.Document?.IsHidden(Pages.ShownPage - 1) == true ? " (oculta)" : string.Empty)}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
+        Status.Text = _pdf is not null ? PdfStatus() : Pages.IsCropping ? "Arrastra los bordes para recortar o la imagen para moverla dentro. Intro o Esc para terminar." : $"{(Pages.HasSlides ? "Diapositiva" : "Página")} {Math.Max(Pages.ShownPage, 1)} de {Pages.PageCount}{(Pages.Document?.IsHidden(Pages.ShownPage - 1) == true ? " (oculta)" : string.Empty)}   ·   {_words} palabras{(edited ? "   ·   cambios sin guardar" : string.Empty)}";
     }
 
     /// <summary>Orden mínima para los atajos de teclado de la ventana.</summary>
