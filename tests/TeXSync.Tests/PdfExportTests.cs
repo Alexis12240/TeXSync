@@ -27,6 +27,35 @@ public sealed partial class PdfExportTests
         return output.ToArray();
     }
 
+    /// <summary>Una fórmula que se guarda en PDF y se vuelve a abrir es la misma, o su imagen: nunca otra.</summary>
+    [Fact]
+    public async Task Formulas_come_back_from_a_pdf()
+    {
+        string[] formulas =
+        [
+            @"x=\frac{-b\pm \sqrt{b^{2}-4ac}}{2a}", @"\sum_{i=1}^{n} (x_{i}-\bar{x})^{2}=\left(\frac{a}{b}\right)^{2}",
+            @"\begin{aligned} a & =b+c \\ d & =e-f \end{aligned}", @"\begin{bmatrix} a & b \\ c & d \end{bmatrix}=\int _{0}^{\infty}e^{-x^{2}}dx", @"\sqrt{\frac{a}{b}}",
+        ];
+        var drawn = @"A=\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}"; // Sus paréntesis son un dibujo, no letras.
+        var document = Sample(1) with { Blocks = [.. formulas.Append(drawn).SelectMany(f => new Block[] { new Paragraph(null, [new TextRun("Un renglón de texto entre dos fórmulas.")]), new Paragraph(null, [new Equation(f, Display: true)]) })] };
+        var read = Formats.Pdf.PdfImport.Load(await Export(document)).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Equation>().Select(e => e.Latex).ToList();
+        Assert.Equal(formulas, read);
+    }
+
+    [Fact]
+    public async Task A_formula_in_a_paragraph_comes_back_from_a_pdf_with_its_spaces()
+    {
+        // Muchas fórmulas seguidas: alguna acaba un renglón y alguna lo empieza.
+        var document = Sample(1) with
+        {
+            Blocks = [new Paragraph(null, [.. Enumerable.Range(0, 60).SelectMany(i => new Inline[] { new TextRun(i % 3 == 0 ? "Aquí va " : "y sigue "), new Equation(i % 2 == 0 ? "n=13" : "x_{i}"), new TextRun(" ") }), new TextRun("y nada más.")]) { Alignment = ParagraphAlignment.Justify }],
+        };
+        var read = Formats.Pdf.PdfImport.Load(await Export(document)).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).ToList();
+        Assert.Equal(60, read.OfType<Equation>().Count(e => e.Latex is "n=13" or "x_{i}"));
+        var text = string.Concat(read.Select(i => i switch { TextRun run => run.Text, Equation => "$", _ => string.Empty }));
+        Assert.DoesNotContain(text.Split(' '), w => w.Contains('$', StringComparison.Ordinal) && w != "$");
+    }
+
     [Fact]
     public async Task Plain_text_is_printed_as_outlines_not_as_an_image()
     {

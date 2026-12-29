@@ -29,6 +29,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0042](ADR-0042-elegir-latex-y-sus-paquetes.md) | Vigente | Elegir entre los LaTeX del equipo, en general y por documento, y administrar sus paquetes con permiso. La conexión elige entre IPv6 e IPv4. |
 | [0043](ADR-0043-pdf-en-vivo.md) | Vigente | El PDF de LaTeX se rehace mientras se escribe con pasadas rápidas (preámbulo e imágenes ya hechos, un pdfTeX esperando); el definitivo sale de una pasada corriente. |
 | [0044](ADR-0044-latex-con-el-aspecto-de-su-pdf.md) | Vigente | Un `.tex` con la letra, los espacios, las tablas y el encabezado de su PDF. |
+| [0045](ADR-0045-lo-que-el-pdf-declara.md) | Vigente | Al abrir un PDF mandan sus marcadores y sus etiquetas de títulos, tablas y fórmulas, si son de fiar. |
 | [0046](ADR-0046-plantillas-como-archivos.md) | Vigente | Las plantillas son archivos de su formato con marcas; propias, miniaturas y propiedades del archivo entre formatos. |
 | [0047](ADR-0047-presentaciones-con-su-diseno-en-latex.md) | Vigente | De PowerPoint a LaTeX y de vuelta con fondos, colores y cada objeto en su sitio. |
 | [0048](ADR-0048-reportes-de-fallos.md) | Vigente | Los fallos se cuentan sin datos de nadie, con permiso, a un buzón que los junta en GitHub. |

@@ -1,20 +1,23 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using RaTeX;
 using RaTeX.Avalonia;
+using TeXSync.Model;
 
 namespace TeXSync.Rendering;
 
 /// <summary>
 /// Una ecuación LaTeX dispuesta por RaTeX (ADR-0024): la única clase que conoce el motor de fórmulas. La
 /// disposición (en em) se calcula desde cualquier hilo y se comparte entre las ecuaciones con el mismo LaTeX.
-/// Los glifos se preparan al dibujar, en el hilo de la interfaz. Si RaTeX no acepta la fórmula o su biblioteca
-/// nativa no carga, se muestra el código LaTeX en rojo, como hace KaTeX.
+/// Los glifos se preparan al dibujar, en el hilo de la interfaz. Las órdenes de paquetes corrientes se cambian por las de siempre,
+/// y de las que no se conocen se ve en rojo solo su nombre (ADR-0024). Si ni así se puede leer la fórmula, o si la biblioteca
+/// nativa no carga, se muestra todo su código en rojo, como hace KaTeX.
 /// </summary>
-internal sealed class Formula
+internal sealed partial class Formula
 {
     private static readonly ConcurrentDictionary<(string Latex, bool Display), Formula> Cache = new();
     private static readonly IBrush ErrorBrush = new ImmutableSolidColorBrush(Color.FromRgb(0xCC, 0x00, 0x00));
@@ -30,7 +33,7 @@ internal sealed class Formula
 
     public string Latex { get; }
 
-    /// <summary>Motivo por el que no se pudo disponer, o <c>null</c> si se dibuja como fórmula.</summary>
+    /// <summary>Motivo por el que no se pudo disponer o la orden que no se conoce; <c>null</c> si se dibuja entera.</summary>
     public string? Error { get; }
 
     public static Formula For(string latex, bool display)
@@ -52,16 +55,59 @@ internal sealed class Formula
 
         try
         {
-            var options = new RatexOptions { Mode = display ? RatexMode.Display : RatexMode.Inline };
-            return Ratex.TryParseAndLayout(latex, options, out var list, out var error)
-                ? new Formula(latex, list, null)
-                : new Formula(latex, null, error?.NativeMessage ?? "no se pudo disponer");
+            if (TryLayout(latex, display, out var error) is { } list)
+            {
+                return new Formula(latex, list, null);
+            }
+
+            // Lo mismo con las órdenes de siempre y, de lo que tampoco se conozca así, en rojo solo su nombre: lo demás se lee igual.
+            var known = LatexPackages.Expand(latex);
+            known = known.Contains('&', StringComparison.Ordinal) && !known.Contains("\\begin", StringComparison.Ordinal) ? $"\\begin{{aligned}}{known}\\end{{aligned}}" : known;
+            const int most = 24;
+            string? unknown = null;
+            for (var i = 0; i < most; i++)
+            {
+                if (TryLayout(known, display, out var other) is { } readable)
+                {
+                    return new Formula(latex, readable, unknown is null ? null : $"no se conoce {unknown}");
+                }
+
+                if (Undefined.Match(other) is not { Success: true, Groups: var parts })
+                {
+                    break;
+                }
+
+                if (parts["name"] is { Success: true, Value: var name })
+                {
+                    unknown ??= "\\" + name;
+                    known = Regex.Replace(known, $@"\\{Regex.Escape(name)}(?![a-zA-Z])", $"{{\\textcolor{{#CC0000}}{{\\texttt{{\\textbackslash {name}}}}}}}".Replace("$", "$$", StringComparison.Ordinal));
+                }
+                else
+                {
+                    unknown ??= parts["environment"].Value;
+                    known = Regex.Replace(known, $@"\\(?<side>begin|end)\{{{Regex.Escape(parts["environment"].Value)}\}}", "\\${side}{gathered}");
+                }
+            }
+
+            return new Formula(latex, null, error);
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
             or TypeInitializationException or RatexProtocolException or RatexException)
         {
             return new Formula(latex, null, exception.Message);
         }
+    }
+
+    /// <summary>Lo que RaTeX dice que no conoce: una orden o un entorno.</summary>
+    [GeneratedRegex(@"Undefined control sequence: \\(?<name>[a-zA-Z]+)|No such environment: (?<environment>[^\s]+)")]
+    private static partial Regex Undefined { get; }
+
+    private static DisplayList? TryLayout(string latex, bool display, out string error)
+    {
+        var options = new RatexOptions { Mode = display ? RatexMode.Display : RatexMode.Inline };
+        var isRead = Ratex.TryParseAndLayout(latex, options, out var list, out var why);
+        error = isRead ? string.Empty : why?.NativeMessage ?? "no se pudo disponer";
+        return isRead ? list : null;
     }
 
     /// <summary>Tamaño a <paramref name="fontSize"/> DIP por em y distancia de su borde superior a la línea base.</summary>

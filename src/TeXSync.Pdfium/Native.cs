@@ -539,4 +539,56 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library)]
     public static partial int FPDFAttachment_GetFile(nint attachment, byte* buffer, CULong length, CULong* needed);
+
+    [LibraryImport(Library)]
+    public static partial int FPDFPageObj_GetMarkedContentID(nint item);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDF_StructTree_GetForPage(nint page);
+
+    [LibraryImport(Library)]
+    public static partial void FPDF_StructTree_Close(nint tree);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_StructTree_CountChildren(nint tree);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDF_StructTree_GetChildAtIndex(nint tree, int index);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDF_StructElement_GetType(nint element, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDF_StructElement_GetRawType(nint element, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDF_StructElement_GetActualText(nint element, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial CULong FPDF_StructElement_GetAltText(nint element, byte* buffer, CULong length);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_StructElement_CountChildren(nint element);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDF_StructElement_GetChildAtIndex(nint element, int index);
+
+    /// <summary>El número del trozo marcado que es ese hijo; -1 si es otra etiqueta.</summary>
+    [LibraryImport(Library)]
+    public static partial int FPDF_StructElement_GetChildMarkedContentID(nint element, int index);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_StructElement_GetAttributeCount(nint element);
+
+    [LibraryImport(Library)]
+    public static partial nint FPDF_StructElement_GetAttributeAtIndex(nint element, int index);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial nint FPDF_StructElement_Attr_GetValue(nint attribute, string name);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_StructElement_Attr_GetNumberValue(nint value, float* number);
+
+    [LibraryImport(Library)]
+    public static partial int FPDF_StructElement_Attr_GetStringValue(nint value, byte* buffer, CULong length, CULong* needed);
 }
