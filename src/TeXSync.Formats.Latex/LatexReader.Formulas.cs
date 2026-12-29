@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using TeXSync.Model;
 
 namespace TeXSync.Formats.Latex;
 
@@ -23,7 +24,7 @@ internal sealed partial class LatexReader
             latex.Append(_s, from, at - from);
         }
 
-        return Neutral(Expand(latex.ToString(), 0), math: true).Trim();
+        return LatexText.TrimFormula(Neutral(Expand(latex.ToString(), 0), math: true));
     }
 
     /// <summary>
@@ -142,7 +143,7 @@ internal sealed partial class LatexReader
         const string ensure = "\\ensuremath{";
         var content = text.StartsWith(ensure, StringComparison.Ordinal) && LatexLexer.CloseBrace(text, ensure.Length - 1, text.Length) == text.Length - 1 ? text[ensure.Length..^1]
             : text.Length > 2 && text[0] == '$' && text[1] != '$' && text.IndexOf('$', 1) == text.Length - 1 ? text[1..^1] : null;
-        return string.IsNullOrWhiteSpace(content) ? null : Neutral(content, math: true).Trim();
+        return string.IsNullOrWhiteSpace(content) ? null : LatexText.TrimFormula(Neutral(content, math: true));
     }
 
     /// <summary>Una macro corta con texto y fórmula (<c>fb$^{-1}$</c>) como una sola fórmula, para que se vean los índices.</summary>

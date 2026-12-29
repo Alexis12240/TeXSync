@@ -22,7 +22,7 @@ internal static class MathSymbols
 
         // Operadores binarios.
         ["pm"] = "±", ["mp"] = "∓", ["times"] = "×", ["div"] = "÷", ["cdot"] = "⋅", ["ast"] = "∗", ["star"] = "⋆",
-        ["circ"] = "∘", ["bullet"] = "∙", ["oplus"] = "⊕", ["ominus"] = "⊖", ["otimes"] = "⊗", ["oslash"] = "⊘",
+        ["circ"] = "∘", ["bullet"] = "•", ["oplus"] = "⊕", ["ominus"] = "⊖", ["otimes"] = "⊗", ["oslash"] = "⊘",
         ["odot"] = "⊙", ["cap"] = "∩", ["cup"] = "∪", ["wedge"] = "∧", ["land"] = "∧", ["vee"] = "∨", ["lor"] = "∨",
         ["setminus"] = "∖", ["dagger"] = "†", ["ddagger"] = "‡", ["sqcup"] = "⊔", ["sqcap"] = "⊓", ["uplus"] = "⊎",
 
@@ -139,7 +139,8 @@ internal static class MathSymbols
         reverse["…"] = "ldots";
         reverse["|"] = "vert";
         reverse["·"] = "cdot";
-        reverse["•"] = "bullet";
+        reverse["∙"] = "cdot"; // En Cambria Math es el mismo punto pequeño; el \bullet de LaTeX es grande.
+        reverse["∆"] = "Delta"; // El signo de incremento, que las letras de las fórmulas no tienen.
         reverse["∣"] = "mid";
         reverse["⊥"] = "perp";
         reverse["〈"] = "langle";

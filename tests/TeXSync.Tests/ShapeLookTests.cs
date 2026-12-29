@@ -82,6 +82,23 @@ public sealed class ShapeLookTests
             string.Join(' ', path.Steps.Select(s => FormattableString.Invariant($"{s.Command} {s.X:0.00} {s.Y:0.00} {s.X1:0.00} {s.Y1:0.00} {s.X2:0.00} {s.Y2:0.00}"))) + path.Filled + path.Stroked;
     }
 
+    /// <summary>Una foto girada un cuarto de vuelta ocupa en su línea lo que se ve: el ancho por el alto.</summary>
+    [Theory]
+    [InlineData(90, 60)]
+    [InlineData(270, 60)]
+    [InlineData(180, 200)]
+    public void A_turned_picture_in_line_takes_the_room_it_shows(double rotation, double height)
+    {
+        var (wide, tall) = (Length.FromPoints(60), Length.FromPoints(200));
+        var image = new Image("foto", wide, tall) { Frame = new Shape(wide, tall, []) { Line = null, Fill = null, Rotation = rotation } };
+        var page = PageLayout.Paginate(Document.Empty with { Blocks = [new Paragraph(null, [image]), new Paragraph(null, [new TextRun("Pie")])] })[0];
+        var picture = Assert.Single(page.Items.OfType<ImagePrimitive>()).Box;
+
+        Assert.Equal(page.Content.Y + Units.FromPoints(height / 2), picture.Center.Y, 1.0);
+        Assert.Equal(Units.FromPoints(60), picture.Width, 0.5);
+        Assert.InRange(page.Items.OfType<TextPrimitive>().Last().Origin.Y - page.Content.Y, Units.FromPoints(height) - 1, Units.FromPoints(height) + 40);
+    }
+
     [Fact]
     public void Looks_are_saved_to_word_and_copied_as_rtf()
     {

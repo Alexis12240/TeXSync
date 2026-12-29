@@ -6,6 +6,8 @@ namespace TeXSync.Tests;
 /// <summary>Ecuaciones de Word (OMML): lectura a LaTeX, escritura de vuelta y conservación de bytes (ADR-0024).</summary>
 public sealed class EquationTests
 {
+    public EquationTests() => Headless.Start();
+
     private const string Namespaces =
         "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
         "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
@@ -38,6 +40,66 @@ public sealed class EquationTests
         var equation = Assert.IsType<Equation>(Single(Load($"<m:oMath>{omml}</m:oMath>")));
         Assert.Equal(latex, equation.Latex);
         Assert.False(equation.Display);
+    }
+
+    /// <summary>El espacio con el que acaba una fórmula de Word no deja una barra suelta: ni al dibujarla ni al escribirla en LaTeX.</summary>
+    [Theory]
+    [InlineData("<m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t>Tmax</m:t></m:r><m:r><m:t xml:space=\"preserve\"> </m:t></m:r>", "\\mathrm{Tmax}\\ ")]
+    [InlineData("<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t xml:space=\"preserve\"> b </m:t></m:r></m:den></m:f><m:r><m:t xml:space=\"preserve\"> </m:t></m:r>", "\\frac{a}{\\ b\\ }\\ ")]
+    public void A_space_at_the_end_of_an_equation_is_kept_whole(string omml, string latex)
+    {
+        var document = Load($"<m:oMath>{omml}</m:oMath>");
+
+        Assert.Equal(latex, Assert.IsType<Equation>(Single(document)).Latex);
+        Assert.Null(TeXSync.Rendering.Formula.For(latex, display: false).Error);
+        var tex = TeXSync.Formats.Latex.LatexFile.Export(document).Tex;
+        Assert.Contains("$" + latex + "$", tex, StringComparison.Ordinal);
+        Assert.Contains(TeXSync.Formats.Latex.LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(tex)).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines), i => i is Equation read && read.Latex == latex);
+    }
+
+    [Theory]
+    [InlineData("<m:r><m:t>a∙b</m:t></m:r>", "a\\cdot b")]
+    [InlineData("<m:r><m:t>∆x</m:t></m:r>", "\\Delta x")]
+    [InlineData("<m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t xml:space=\"preserve\"> + V · I = </m:t></m:r>", "\\ +\\ \\mathrm{V\\ \\cdot\\ I}\\ =\\ ")]
+    public void Signs_of_word_are_read_as_they_look(string omml, string latex) =>
+        Assert.Equal(latex, Assert.IsType<Equation>(Single(Load($"<m:oMath>{omml}</m:oMath>"))).Latex);
+
+    [Theory]
+    [InlineData("a+b", "a\\ +\\ b")]
+    [InlineData("\\rho\\cdot b", "\\rho\\ \\cdot\\ b")]
+    [InlineData("a=-5", "a=\\ -5")]
+    public void A_written_space_adds_to_that_of_the_sign(string tight, string spaced)
+    {
+        static double Width(string latex) => TeXSync.Rendering.Formula.For(latex, display: false).Measure(100).Size.Width;
+        var space = Width("a\\ b") - Width("ab");
+
+        Assert.Equal(Width(tight) + (space * (spaced.Split("\\ ").Length - 1)), Width(spaced), 0.5);
+    }
+
+    [Fact]
+    public void A_display_equation_goes_to_the_side_word_gives_it()
+    {
+        var document = Load("<m:oMathPara><m:oMathParaPr><m:jc m:val=\"left\"/></m:oMathParaPr><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></m:oMathPara>");
+        var equation = Assert.IsType<Equation>(Single(document));
+        var drawn = Assert.Single(TeXSync.Rendering.PageLayout.Paginate(document)[0].Items.OfType<TeXSync.Rendering.EquationPrimitive>());
+        var bytes = Packages.Save(document.ReplaceBlock(0, ((Paragraph)document.Blocks[0]).ReplaceInline(0, equation with { Latex = "y" })));
+
+        Assert.Equal(0, drawn.Indent);
+        Assert.Equal(0, Packages.SchemaErrors(bytes));
+        Assert.Equal(ParagraphAlignment.Left, Assert.IsType<Equation>(Single(Packages.Load(bytes))).Side);
+    }
+
+    [Fact]
+    public void An_equation_wider_than_the_line_goes_on_in_the_next()
+    {
+        var latex = string.Join("+", Enumerable.Range(0, 60).Select(i => $"x_{{{i}}}"));
+        var page = TeXSync.Rendering.PageLayout.Paginate(Document.Empty with { Blocks = [new Paragraph(null, [new Equation(latex)])] })[0];
+        var parts = page.Items.OfType<TeXSync.Rendering.EquationPrimitive>().ToList();
+
+        Assert.True(parts.Select(p => Math.Round(p.Box.Bottom)).Distinct().Count() > 1);
+        Assert.All(parts, p => Assert.True(p.Box.Right <= page.Content.Right + 1));
+        Assert.All(parts, p => Assert.Equal(0, p.Inline));
+        Assert.Equal(["a={}", "(b+c)\\cdot{}", "\\left( d,e \\right)"], new Equation("a=(b+c)\\cdot\\left( d,e \\right)").Parts());
     }
 
     [Fact]

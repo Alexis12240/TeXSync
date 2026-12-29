@@ -8,6 +8,17 @@ namespace TeXSync.Model;
 /// </summary>
 public static class LatexText
 {
+    /// <summary>
+    /// La fórmula sin los espacios de los extremos, que no se ven. El último de «\ » sí es suyo: sin él queda una barra suelta,
+    /// que se come el <c>$</c> que cierra la fórmula.
+    /// </summary>
+    public static string TrimFormula(string latex)
+    {
+        ArgumentNullException.ThrowIfNull(latex);
+        var text = latex.Trim();
+        return (text.Length - text.TrimEnd('\\').Length) % 2 == 1 ? text + " " : text;
+    }
+
     /// <summary>Órdenes que valen un texto fijo.</summary>
     public static readonly FrozenDictionary<string, string> Symbols = new Dictionary<string, string>(StringComparer.Ordinal)
     {

@@ -74,13 +74,13 @@ internal sealed partial class LatexToOmml
     private LatexToOmml(string text) => _text = text;
 
     /// <summary>Elemento <c>m:oMath</c> (o <c>m:oMathPara</c> si es de bloque) con la declaración de su espacio de nombres.</summary>
-    public static string Convert(string latex, bool display)
+    public static string Convert(string latex, bool display, ParagraphAlignment? side = null)
     {
         latex = LatexPackages.Expand(latex);
         XElement root;
         if (display)
         {
-            root = new XElement(M + "oMathPara");
+            root = new XElement(M + "oMathPara", side is null ? null : new XElement(M + "oMathParaPr", Val("jc", side == ParagraphAlignment.Left ? "left" : "right")));
             foreach (var line in DisplayLines(latex))
             {
                 root.Add(new XElement(M + "oMath", new LatexToOmml(line).Parse()));

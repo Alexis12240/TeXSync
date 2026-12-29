@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 
 namespace TeXSync.Model;
@@ -24,6 +25,9 @@ public sealed record Equation(string Latex, bool Display = false) : Inline
     /// <summary>Aire encima y debajo de una de bloque, en puntos; <c>null</c> es el de Word. No forma parte de la huella.</summary>
     public double? Space { get; init; }
 
+    /// <summary>Lado de la línea al que va una de bloque, izquierda o derecha; <c>null</c> es centrada. No forma parte de la huella.</summary>
+    public ParagraphAlignment? Side { get; init; }
+
     /// <summary>Color del texto en el que está, en RGB hexadecimal; <c>null</c> es el normal. No forma parte de la huella.</summary>
     public string? Color { get; init; }
 
@@ -43,6 +47,60 @@ public sealed record Equation(string Latex, bool Display = false) : Inline
         }
 
         return RowsOf(Latex);
+    }
+
+    /// <summary>Signos detrás de los que se puede cortar una fórmula entre texto.</summary>
+    private static readonly FrozenSet<string> Signs = new[]
+    {
+        "=", "<", ">", "+", "-", ",", ";", "\\cdot", "\\times", "\\div", "\\pm", "\\mp", "\\bullet", "\\approx", "\\neq", "\\ne", "\\le", "\\leq", "\\ge", "\\geq",
+        "\\sim", "\\equiv", "\\propto", "\\in", "\\to", "\\rightarrow", "\\leftarrow", "\\Rightarrow", "\\Leftrightarrow",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Trozos en los que se puede partir la fórmula para seguirla en otro renglón: cada uno acaba en un signo que no está dentro de
+    /// llaves, delimitadores ni entornos.
+    /// </summary>
+    public List<string> Parts()
+    {
+        var parts = new List<string>();
+        var (start, depth, written) = (0, 0, false);
+        for (var at = 0; at < Latex.Length;)
+        {
+            var from = at++;
+            if (Latex[from] == '\\')
+            {
+                while (at < Latex.Length && char.IsAsciiLetter(Latex[at]))
+                {
+                    at++;
+                }
+
+                at = at == from + 1 ? Math.Min(at + 1, Latex.Length) : at;
+            }
+
+            var token = Latex[from..at];
+            depth += token switch { "{" or "(" or "[" or "\\left" or "\\begin" => 1, "}" or ")" or "]" or "\\right" or "\\end" => -1, _ => 0 };
+            if (depth != 0 || !Signs.Contains(token) || !written)
+            {
+                written |= token is not (" " or "\\ ");
+                continue;
+            }
+
+            while (at < Latex.Length && (Latex[at] == ' ' || Latex.AsSpan(at).StartsWith("\\ ")))
+            {
+                at += Latex[at] == ' ' ? 1 : 2;
+            }
+
+            if (at == Latex.Length)
+            {
+                break;
+            }
+
+            parts.Add(Latex[start..at] + "{}"); // El hueco deja al signo el espacio que lleva detrás.
+            (start, written) = (at, false);
+        }
+
+        parts.Add(Latex[start..]);
+        return parts;
     }
 
     /// <summary>Renglones de una fórmula: los separa <c>\\\\</c> fuera de llaves y entornos.</summary>

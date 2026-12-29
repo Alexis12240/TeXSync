@@ -15,7 +15,7 @@ public static class OfficeMath
     {
         ArgumentNullException.ThrowIfNull(equation);
         return equation.Numbers.IsEmpty || !equation.Display
-            ? LatexToOmml.Convert(equation.Latex, equation.Display)
+            ? LatexToOmml.Convert(equation.Latex, equation.Display, equation.Side)
             : LatexToOmml.Convert(equation.Latex, [.. equation.Numbers.Select(n => n is null ? null : Number(n.Text))]);
     }
 
@@ -26,7 +26,7 @@ public static class OfficeMath
         {
             var math = XElement.Parse(omml, LoadOptions.PreserveWhitespace);
             var numbers = OmmlToLatex.TakeNumbers(math);
-            return OmmlToLatex.Convert(math) is { Length: > 0 } latex ? new Equation(latex, math.Name.LocalName == "oMathPara") { Numbers = numbers } : null;
+            return OmmlToLatex.Convert(math) is { Length: > 0 } latex ? new Equation(latex, math.Name.LocalName == "oMathPara") { Numbers = numbers, Side = OmmlToLatex.SideOf(math) } : null;
         }
         catch (XmlException)
         {
