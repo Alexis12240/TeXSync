@@ -81,7 +81,7 @@ public sealed partial class MainWindow
     private void SyncPictureControls()
     {
         var drawing = Pages.CurrentDrawing;
-        PictureTab.IsVisible = drawing is not null;
+        ShowTab(PictureTab, drawing is not null);
         var chart = Pages.CurrentChart is not null;
         var diagram = Pages.CurrentDiagramText is not null;
         PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : chart ? "Formato de gráfico" : diagram ? "Formato de SmartArt" : "Formato de forma";

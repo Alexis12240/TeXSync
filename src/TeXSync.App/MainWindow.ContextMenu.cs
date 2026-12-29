@@ -209,7 +209,7 @@ public sealed partial class MainWindow
     /// <summary>Dividir celdas desde el menú contextual: el mismo formulario que en Disposición, junto al puntero.</summary>
     private void ShowSplitCells()
     {
-        var flyout = new Flyout { Placement = PlacementMode.Pointer };
+        var flyout = new SoftFlyout { Placement = PlacementMode.Pointer };
         flyout.Content = SplitForm(flyout);
         flyout.ShowAt(Pages, showAtPointer: true);
     }

@@ -47,6 +47,7 @@ internal sealed partial class SettingsView : UserControl
                 if (button.IsChecked == true)
                 {
                     ShowSection(i);
+                    _ = Motion.EnterAsync(Rows, 0, Motion.Near, Motion.Menu);
                 }
             };
             Sections.Children.Add(button);
@@ -85,7 +86,8 @@ internal sealed partial class SettingsView : UserControl
     public void Open(string section = "Apariencia")
     {
         IsVisible = true;
-        _ = Motion.EnterAsync(Dialog, 0, 14, 280);
+        _ = Motion.EnterAsync(this, 0, 0, Motion.Menu);
+        _ = Motion.CarryAsync(Dialog, new Vector(0, Motion.Far), 1, Motion.Screen);
         var index = Math.Max(0, Array.FindIndex(_sections, s => s.Name == section));
         var button = (RadioButton)Sections.Children[index];
         button.IsChecked = true;
@@ -95,7 +97,7 @@ internal sealed partial class SettingsView : UserControl
 
     public void Close()
     {
-        IsVisible = false;
+        Motion.Vanish(this);
         Closed?.Invoke();
     }
 

@@ -285,7 +285,7 @@ public sealed partial class MainWindow
         BannerText.Text = text;
         BannerButton.Content = button;
         _bannerAction = action;
-        Banner.IsVisible = true;
+        Rearrange(() => Banner.IsVisible = true);
     }
 
     private Action? _bannerAction;

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
@@ -41,6 +42,12 @@ public sealed partial class DocumentView
         _scrolledTo = page;
         ShownPageChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>La página que más se ve, desde 1, y su sitio en la vista: lo que hace falta para seguirla si la vista cambia de tamaño.</summary>
+    public (int Page, Rect Place)? SheetInView => MostVisiblePage() is { } page && PlaceOf(page) is { } place ? (page, place) : null;
+
+    /// <summary>El sitio de una página en la vista; <c>null</c> si no existe.</summary>
+    public Rect? PlaceOf(int page) => page < 1 || page > _rows.Count ? null : _rows.Place(page - 1, PanelWidth).Translate(-(Vector)_scroll.Offset).Translate(_scroll.TranslatePoint(default, this) ?? default);
 
     /// <summary>La página que ocupa más alto de la ventana; si varias se ven igual, la primera.</summary>
     private int? MostVisiblePage()

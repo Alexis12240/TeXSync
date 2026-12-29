@@ -32,7 +32,7 @@ internal sealed record Choice(string Name, Control? Picture, Action Choose)
 /// Un menú de la cinta que enseña lo que hace: miniaturas en cuadrícula o en filas, por secciones, y órdenes sueltas al
 /// final. Se llena cada vez que se abre, así que muestra lo que hay en ese momento.
 /// </summary>
-internal sealed class GalleryFlyout : Flyout
+internal sealed class GalleryFlyout : SoftFlyout
 {
     private readonly Action<Action> _run;
     private readonly Action<Action> _keep;
@@ -66,9 +66,7 @@ internal sealed class GalleryFlyout : Flyout
             showAtPointer = false;
         }
 
-        var shown = base.ShowAtCore(placementTarget, showAtPointer);
-        _ = Motion.EnterAsync(gallery.Content, 0, -6, 170);
-        return shown;
+        return base.ShowAtCore(placementTarget, showAtPointer);
     }
 
     /// <summary>A la derecha si cabe en la ventana; si no, a la izquierda, debajo, encima o, sin sitio, donde menos tape.</summary>
@@ -259,7 +257,7 @@ internal sealed class Gallery
             _pages.Push((name, fill));
             Draw();
             Focus("Volver");
-            _ = Motion.EnterAsync(_panel, 10, 0, 150);
+            _ = Motion.EnterAsync(_panel, Motion.Near, 0, Motion.Menu);
         };
 
     /// <summary>Una orden sin miniatura, con su icono: abrir un cuadro con más opciones, quitar algo...</summary>

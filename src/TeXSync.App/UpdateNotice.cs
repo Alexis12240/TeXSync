@@ -60,7 +60,7 @@ internal sealed class UpdateNotice : Border
         _action.Content = ready ? "Reiniciar y actualizar" : "Descargar";
         if (!shown)
         {
-            _ = Motion.EnterAsync(this, 0, 18, 420);
+            _ = Motion.EnterAsync(this, 0, Motion.Far, Motion.Screen);
         }
     }
 }

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -172,13 +173,14 @@ public sealed partial class MainWindow
     private void ShowNewProject()
     {
         NewProject.IsVisible = true;
-        _ = Motion.EnterAsync(NewProject.Dialog, 0, 14, 280);
+        _ = Motion.EnterAsync(NewProject, 0, 0, Motion.Menu);
+        _ = Motion.CarryAsync(NewProject.Dialog, new Vector(0, Motion.Far), 1, Motion.Screen);
         NewProject.Start();
     }
 
     private void CloseNewProject()
     {
-        NewProject.IsVisible = false;
+        Motion.Vanish(NewProject);
         if (Home.IsVisible)
         {
             Home.Focus();
