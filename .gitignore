@@ -29,3 +29,6 @@ Thumbs.db
 # Python (tools/plantillas)
 __pycache__/
 /tools/plantillas/word/
+
+# Buzón de reportes (wrangler)
+.wrangler/

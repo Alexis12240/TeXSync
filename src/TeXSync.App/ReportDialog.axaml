@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.ReportDialog"
+        Classes="dialog"
+        Title="Reportar un problema" Width="520" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="20" Spacing="10">
+    <TextBlock Classes="heading" Text="Qué pasó y qué estabas haciendo" />
+    <TextBox x:Name="WrittenBox" AcceptsReturn="True" TextWrapping="Wrap" Height="130" VerticalContentAlignment="Top"
+             PlaceholderText="Por ejemplo: al pegar una tabla de Excel, las columnas salen encimadas" AutomationProperties.Name="Qué pasó y qué estabas haciendo" />
+    <TextBlock Classes="heading" Text="Esto es todo lo que se envía" />
+    <Border Background="{DynamicResource SoftBrush}" CornerRadius="8">
+      <ScrollViewer MaxHeight="150" Padding="12,10">
+        <SelectableTextBlock x:Name="Sent" TextWrapping="Wrap" AutomationProperties.Name="Lo que se envía" />
+      </ScrollViewer>
+    </Border>
+    <TextBlock Classes="detail" TextWrapping="Wrap" Text="Va sin tu nombre y sin tu documento. TeXSync quita las rutas y los correos que escribas; no pongas otros datos personales." />
+    <TextBlock x:Name="Outcome" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Enviar" MinWidth="96" />
+    </StackPanel>
+  </StackPanel>
+</Window>

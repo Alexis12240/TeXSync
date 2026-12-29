@@ -36,6 +36,7 @@ public sealed class App : Application
             desktop.MainWindow = MainWindow.AtStart(desktop.Args is [var path, ..] ? path : null);
             FrameLog.Moment("ventana creada");
             Updater.Start();
+            _ = Task.Run(FaultReports.SendAsync);
             desktop.Exit += (_, _) => Updater.Finish();
         }
 

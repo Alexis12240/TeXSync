@@ -67,7 +67,7 @@ public sealed partial class MainWindow
                     new Avalonia.Controls.Shapes.Rectangle { Classes = { "rule" } },
                     new StackPanel
                     {
-                        Children = { SettingsControls.Command("\ue429", "Toda la configuración", "Ctrl+,", () => OpenSettings()), SettingsControls.Command("\ue312", "Atajos del teclado", null, () => OpenSettings("Atajos")) },
+                        Children = { SettingsControls.Command("\ue429", "Toda la configuración", "Ctrl+,", () => OpenSettings()), SettingsControls.Command("\ue312", "Atajos del teclado", null, () => OpenSettings("Atajos")), new ContentControl { IsVisible = FaultReports.AreSetUp, HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = SettingsControls.Command("\ue868", "Reportar un problema", null, ReportProblem) } },
                     },
                 },
             },

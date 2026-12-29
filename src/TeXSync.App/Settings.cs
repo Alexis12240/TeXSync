@@ -98,6 +98,9 @@ internal static class Settings
 
     public static UpdateMode Updates { get => Choice(UpdateMode.Notify); set => Set(value); }
 
+    /// <summary>Los fallos se cuentan, sin datos de nadie (<see cref="FaultReports"/>). Se cambia con <see cref="FaultReports.Answer"/>.</summary>
+    public static ReportChoice Reports { get => Choice(ReportChoice.Ask); set => Set(value); }
+
     /// <summary>El aviso de versión nueva que se cerró: no vuelve a salir hasta que haya algo distinto que decir.</summary>
     public static string DismissedUpdate { get => Text(string.Empty); set => Set(value); }
 
