@@ -271,13 +271,13 @@ internal sealed partial class CodeEditor : UserControl
     /// <summary>¿Se está escribiendo aquí?</summary>
     public bool IsWriting => IsKeyboardFocusWithin;
 
-    public bool CanUndo => _editor.CanUndo;
+    public bool CanUndo => _shared?.Text.CanUndo ?? _editor.CanUndo;
 
-    public bool CanRedo => _editor.CanRedo;
+    public bool CanRedo => _shared?.Text.CanRedo ?? _editor.CanRedo;
 
-    public void Undo() => _editor.Undo();
+    public void Undo() => Replay(_shared is null ? null : _shared.Undo, _editor.Undo);
 
-    public void Redo() => _editor.Redo();
+    public void Redo() => Replay(_shared is null ? null : _shared.Redo, _editor.Redo);
 
     public void Cut() => _editor.Cut();
 
@@ -418,7 +418,7 @@ internal sealed partial class CodeEditor : UserControl
     public void Rewrite(string text)
     {
         var line = _editor.TextArea.Caret.Line;
-        _editor.Document.Replace(0, _editor.Document.TextLength, text);
+        ReplaceDifferent(text);
         _editor.TextArea.Caret.Line = Math.Min(line, _editor.Document.LineCount);
         FocusText();
     }

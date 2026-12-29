@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TeXSync.App" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+    <InternalsVisibleTo Include="medir" />
+  </ItemGroup>
+</Project>

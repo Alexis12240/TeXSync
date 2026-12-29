@@ -193,16 +193,8 @@ public sealed partial class MainWindow
         LinkSidesButton.IsCheckedChanged += (_, _) => Settings.LinkSides = LinkSidesButton.IsChecked == true;
         _code.Written += (_, _) =>
         {
-            _codePending = true;
-            _codeTimer.Stop();
-            if (AutoCompileButton.IsChecked == true)
-            {
-                _codeTimer.Start();
-                if (ShowsTexPdf)
-                {
-                    TexPdfSoon(); // No espera a que se relean las páginas.
-                }
-            }
+            _byOthers = false;
+            CodeChanged();
         };
         _codeTimer.Interval = TimeSpan.FromMilliseconds(300);
         _codeTimer.Tick += (_, _) => ReadCodeAside();
@@ -246,7 +238,7 @@ public sealed partial class MainWindow
         };
         Pages.SelectionChanged += (_, _) =>
         {
-            if (!_inCode && LinkSidesButton.IsChecked == true && OnScreen(_code) && Pages.CaretBlock is { } block && OffsetOf(block) is { } offset)
+            if (!_inCode && !(_byOthers && _fromCode) && LinkSidesButton.IsChecked == true && OnScreen(_code) && Pages.CaretBlock is { } block && OffsetOf(block) is { } offset)
             {
                 Follow(() => _code.Reveal(offset));
             }
@@ -269,6 +261,21 @@ public sealed partial class MainWindow
         }
 
         ArrangeViews();
+    }
+
+    /// <summary>El código cambió y las páginas aún no lo tienen.</summary>
+    private void CodeChanged()
+    {
+        _codePending = true;
+        _codeTimer.Stop();
+        if (AutoCompileButton.IsChecked == true)
+        {
+            _codeTimer.Start();
+            if (ShowsTexPdf)
+            {
+                TexPdfSoon(); // No espera a que se relean las páginas.
+            }
+        }
     }
 
     private void EnterCode(bool code)
@@ -686,6 +693,7 @@ public sealed partial class MainWindow
     {
         if (!IsLatex || _codePending || Pages.Document is not { } document)
         {
+            SharePages();
             if (fresh)
             {
                 _code.Show(string.Empty, fresh: true);
@@ -695,10 +703,16 @@ public sealed partial class MainWindow
         }
 
         (var text, _newFigures, var changesParts) = LatexCode.With(document, _file?.DocumentPath, DocumentFile.Painter);
+        if (_team is not null && Pages.EndsInSpace)
+        {
+            text = _code.WithoutLastSpace(text);
+        }
+
         var changed = _code.Show(text, fresh);
         if (fresh || changed is not null || changesParts || _coded is null || ReferenceEquals(document, _coded) || document.PlainText == _coded.PlainText)
         {
             _coded = document;
+            _code.Agree(text);
         }
         else
         {
@@ -760,9 +774,11 @@ public sealed partial class MainWindow
     private void ReadCode()
     {
         _codeTimer.Stop();
+        SharePages();
         if (_codePending && Pages.Document is { } document && IsLatex)
         {
-            ShowRead(LatexCode.Apply(document, _code.Text, _file?.DocumentPath, DocumentFile.Painter), Pages.Update);
+            var read = LatexCode.Apply(document, _code.Text, _file?.DocumentPath, DocumentFile.Painter);
+            ShowRead(read, moved => Pages.Update(new ReadyDocument(read!), moved));
         }
     }
 
@@ -770,6 +786,7 @@ public sealed partial class MainWindow
     private async void ReadCodeAside()
     {
         _codeTimer.Stop();
+        SharePages();
         if (_readingCode || !_codePending || Pages.Document is not { } document || !IsLatex)
         {
             return; // Al acabar la lectura en marcha se mira si hace falta otra.
@@ -806,12 +823,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        ShowRead(ready?.Document, _ => Pages.Update(ready!));
+        ShowRead(ready?.Document, moved => Pages.Update(ready!, moved));
     }
 
     /// <param name="read">El documento leído del código; <c>null</c> si no se puede leer aún.</param>
-    /// <param name="update">Lo pone en las páginas.</param>
-    private void ShowRead(Document? read, Action<Document> update)
+    /// <param name="update">Lo pone en las páginas; si escribió otra persona, recibe cuántos bloques se movió el cursor.</param>
+    private void ShowRead(Document? read, Action<int?> update)
     {
         _codePending = false;
         if (read is null)
@@ -821,11 +838,13 @@ public sealed partial class MainWindow
             return;
         }
 
+        int? moved = _team is not null ? MovedBlocks(read) : null;
+        var betweenWords = _team is not null && !_inCode && Pages.EndsInSpace;
         _starts = LatexCode.BlockStarts(read);
         _fromCode = true;
         try
         {
-            update(read);
+            update(moved);
         }
         finally
         {
@@ -833,7 +852,16 @@ public sealed partial class MainWindow
         }
 
         _coded = Pages.Document;
-        CaretFromCode();
+        _code.Agree(_code.Text);
+        if (betweenWords && !Pages.EndsInSpace)
+        {
+            Pages.TypeText(" "); // LaTeX no lee el espacio del final, y quien escribe en las páginas aún va por ahí.
+        }
+
+        if (!_byOthers)
+        {
+            CaretFromCode(); // Si escribió otra persona, lo que se ve no se mueve de donde se lee.
+        }
     }
 
     /// <summary>Deja el documento al día con el código y su cursor, antes de guardarlo o de aplicarle una orden.</summary>
@@ -867,12 +895,14 @@ public sealed partial class MainWindow
         }
     }
 
-    private int? BlockAt(int offset)
+    private int? BlockAt(int offset) => BlockAt(_starts, offset);
+
+    private static int? BlockAt(ImmutableArray<int> starts, int offset)
     {
         var best = -1;
-        for (var i = 0; i < _starts.Length; i++)
+        for (var i = 0; i < starts.Length; i++)
         {
-            if (_starts[i] >= 0 && _starts[i] <= offset && (best < 0 || _starts[i] >= _starts[best]))
+            if (starts[i] >= 0 && starts[i] <= offset && (best < 0 || starts[i] >= starts[best]))
             {
                 best = i;
             }

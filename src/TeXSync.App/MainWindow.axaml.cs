@@ -177,6 +177,7 @@ public sealed partial class MainWindow : Window
         BuildUpdates();
         BuildTex();
         BuildName();
+        BuildTeam();
 
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
@@ -576,6 +577,7 @@ public sealed partial class MainWindow : Window
     private void Show(ReadyDocument ready, string? path, string? name = null, ProjectFile? file = null)
     {
         var document = ready.Document;
+        LeaveTeam();
         ClosePdf();
         _remakes = null;
         Banner.IsVisible = false;

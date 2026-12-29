@@ -1048,12 +1048,11 @@
       <app:ViewSwitch x:Name="Views" Grid.Column="1" Height="34" Margin="8,0" ClipToBounds="False" />
       <!-- A la derecha quedan 138 para los botones de la ventana, que van encima de todo. -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,138,0">
-        <Button x:Name="InviteButton" Classes="bar soon outlined" IsEnabled="False" ToolTip.ShowOnDisabled="True"
-                ToolTip.Tip="Invitar a otras personas: próximamente" AutomationProperties.Name="Invitar, próximamente">
+        <Button x:Name="InviteButton" Classes="bar outlined" ToolTip.Tip="Editar en equipo" AutomationProperties.Name="Editar en equipo">
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <TextBlock Classes="icon" Text="&#xea4d;" />
-            <TextBlock Classes="wide roomy" Text="Invitar" FontSize="14" VerticalAlignment="Center" />
-            <Border Classes="soon wide roomy"><TextBlock Text="Próximamente" FontSize="11" FontWeight="SemiBold" Foreground="#5C4000" /></Border>
+            <TextBlock x:Name="InviteIcon" Classes="icon" Text="&#xea4d;" />
+            <StackPanel x:Name="TeamFaces" Orientation="Horizontal" Spacing="-5" IsVisible="False" />
+            <TextBlock x:Name="InviteText" Classes="wide roomy" Text="Invitar" FontSize="14" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
         <Button x:Name="ShowRibbonButton" Classes="bar" IsVisible="False" ToolTip.Tip="Mostrar la cinta (Ctrl+F1 la deja fija)" AutomationProperties.Name="Mostrar la cinta">
@@ -2675,6 +2674,7 @@
         <TextBlock x:Name="SplitGripIcon" Classes="icon" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
     </Grid>
+    <app:TeamLayer x:Name="Others" IsVisible="False" />
     <DockPanel x:Name="VersionPane" IsVisible="False" Background="{DynamicResource CanvasBrush}" TextElement.Foreground="{DynamicResource InkBrush}">
       <Border DockPanel.Dock="Top" Background="{DynamicResource PickBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="12,7">
         <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">

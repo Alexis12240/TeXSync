@@ -248,7 +248,8 @@ public sealed partial class DocumentView : UserControl
     }
 
     /// <summary>Lo mismo con una versión ya maquetada: la ventana no se queda parada mientras se maqueta.</summary>
-    public void Update(ReadyDocument ready)
+    /// <param name="moved">Si lo escribió otra persona, cuántos bloques puso (o quitó) antes del cursor: así sigue en su texto.</param>
+    public void Update(ReadyDocument ready, int? moved = null)
     {
         ArgumentNullException.ThrowIfNull(ready);
         if (_editor is null)
@@ -257,7 +258,7 @@ public sealed partial class DocumentView : UserControl
             return;
         }
 
-        _editor.Replace(ready.Take(ReadOnly));
+        _editor.Replace(ready.Take(ReadOnly), moved);
     }
 
     /// <summary>Muestra el mismo documento con algo que ya se puede ver: no cuenta como un cambio.</summary>
