@@ -415,6 +415,31 @@ internal static class Sketches
         }
     });
 
+    /// <summary>Una imagen de la que se conserva un trozo con esta proporción, ancho entre alto.</summary>
+    public static Control Crop(double ratio) => new Sketch(58, 46, (_, c) =>
+    {
+        var whole = new Rect(2, 2, 54, 42);
+        var kept = whole.CenterRect(ratio > 38 / 30.0 ? new Rect(0, 0, 38, 38 / ratio) : new Rect(0, 0, 30 * ratio, 30));
+        var hills = Geometry.Parse("M 2,40 L 18,16 L 28,30 L 38,12 L 56,40 L 56,44 L 2,44 Z");
+        using (c.PushOpacity(0.25))
+        {
+            c.DrawGeometry(Accent, null, hills);
+        }
+
+        using (c.PushClip(kept))
+        {
+            c.DrawRectangle(Brushes.White, null, kept);
+            c.DrawGeometry(Accent, null, hills);
+        }
+
+        c.DrawRectangle(null, new Pen(Strong), kept);
+        foreach (var (corner, x, y) in new[] { (kept.TopLeft, 5, 5), (kept.TopRight, -5, 5), (kept.BottomRight, -5, -5), (kept.BottomLeft, 5, -5) })
+        {
+            c.DrawLine(new Pen(Strong, 2.5), corner, corner + new Vector(x, 0));
+            c.DrawLine(new Pen(Strong, 2.5), corner, corner + new Vector(0, y));
+        }
+    });
+
     /// <summary>Tres objetos apilados, con el elegido en este puesto: 0 al fondo, 2 delante de todos.</summary>
     public static Control Order(int place) => new Sketch(58, 46, (_, c) =>
     {
