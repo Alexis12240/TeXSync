@@ -50,7 +50,8 @@ internal sealed record Word(IReadOnlyList<Letter> Letters)
 }
 
 /// <summary>Un dibujo o una foto y dónde está.</summary>
-internal sealed record Figure(PdfBox Box, byte[] Bytes, string ContentType);
+/// <param name="IsDrawn">Sus trazos están en la propia página: no es un archivo que se puso en ella.</param>
+internal sealed record Figure(PdfBox Box, byte[] Bytes, string ContentType, bool IsDrawn = false);
 
 /// <summary>Un renglón: palabras a la misma altura, o una figura o una tabla con rayas.</summary>
 internal sealed class Row
@@ -568,7 +569,7 @@ internal static partial class PageReader
             {
                 if (file.Extract(number, box) is { } plot)
                 {
-                    figures.Add(new Figure(box, plot, "application/pdf"));
+                    figures.Add(new Figure(box, plot, "application/pdf", !objects.Any(o => o.Kind != PdfObjectKind.Path && o.Box.Touches(box))));
                 }
 
                 continue;
@@ -604,7 +605,7 @@ internal static partial class PageReader
             var cut = new PdfBox(Math.Max(0, box.Left - 1), Math.Max(0, box.Top - 1), Math.Min(page.Width, box.Right + 1), Math.Min(page.Height, box.Bottom + 1));
             if (file.Extract(number, cut) is { } drawing)
             {
-                figures.Add(new Figure(cut, drawing, "application/pdf"));
+                figures.Add(new Figure(cut, drawing, "application/pdf", pictures == 0));
             }
         }
 

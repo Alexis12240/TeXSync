@@ -13,6 +13,14 @@ public static partial class PdfImport
     /// <summary>Programas de presentaciones, como firman sus PDF.</summary>
     private static readonly string[] SlideMakers = ["beamer", "powerpoint", "impress", "keynote", "google slides", "presentaci"];
 
+    /// <summary>Los programas de LaTeX, como firman sus PDF: el que lo compone y, en los de antes, el que lo convierte.</summary>
+    [GeneratedRegex(@"pdfTeX|Lua(?:HB)?TeX|XeTeX|dvipdfmx?|\bdvips\b|MiKTeX|\bLaTeX\b|^TeX\b|Overleaf", RegexOptions.IgnoreCase)]
+    private static partial Regex LatexMakers { get; }
+
+    /// <summary>Las letras de fórmula que solo pone LaTeX: lo delatan si otro programa cambió la firma.</summary>
+    [GeneratedRegex(@"^(CM(MI|SY|EX)\d|LMMath(Italic|Symbols|Extension)\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex LatexFonts { get; }
+
     public static Document Load(string path, PdfFonts? fonts = null) => Load(File.ReadAllBytes(path), fonts);
 
     /// <param name="fonts">Las letras del equipo, para elegir la que más se parece a cada una del PDF.</param>
@@ -47,8 +55,11 @@ public static partial class PdfImport
             pages.ForEach(p => p.Enclose());
         }
 
+        var isLatex = LatexMakers.IsMatch(maker) || letters.Exists(l => LatexFonts.IsMatch(l.Glyph.Font.Name));
+        var drawings = pages.SelectMany(p => p.Rows).Count(r => r.Block is FigurePiece { Figure.IsDrawn: true });
         return new DocumentBuilder(file, pages, kind, Declared.Of(pages, file.Outline()), fonts).Build() with
         {
+            Origin = new DocumentOrigin(isLatex, isLatex ? drawings : 0),
             Info = new DocumentInfo(file.Info("Title").Trim(), file.Info("Author").Trim(), file.Info("Subject").Trim(), file.Info("Keywords").Trim()),
         };
     }

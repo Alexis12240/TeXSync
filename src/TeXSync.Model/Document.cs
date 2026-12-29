@@ -63,6 +63,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
     public ResourceSet Resources { get; init; } = ResourceSet.Empty;
 
+    /// <summary>De dónde salió, si se dedujo de un PDF.</summary>
+    public DocumentOrigin? Origin { get; init; }
+
     /// <summary>Título, autor, asunto y palabras clave del archivo.</summary>
     public DocumentInfo Info { get; init; } = DocumentInfo.Empty;
 

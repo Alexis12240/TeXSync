@@ -545,15 +545,22 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, De
                 rows.Insert(from, new Row(equation.Box, equation));
                 i = from;
             }
-            else if (box.Height > 4 && cut(box) is { } bytes)
+            else if (box.Height > 4 && Whole(box, part.Max(r => r.Size)) is var whole && cut(whole) is { } bytes)
             {
                 rows.RemoveRange(from, to - from + 1);
-                rows.Insert(from, new Row(box, new FigurePiece(new Figure(box, bytes, "application/pdf"), IsFormula: true)));
+                rows.Insert(from, new Row(whole, new FigurePiece(new Figure(whole, bytes, "application/pdf"), IsFormula: true)));
                 i = from;
             }
         }
 
         return rows;
+
+        // La imagen lleva también los paréntesis dibujados con trazos, que caen a los lados de las letras.
+        PdfBox Whole(PdfBox box, double size) => page.Strokes.Where(s => (s.Left + s.Right) / 2 is var x && x > box.Left - (size * 1.5) && x < box.Right + (size * 1.5) && (s.Top + s.Bottom) / 2 is var y && y > box.Top && y < box.Bottom)
+            .Aggregate(box, (all, s) => all.Union(new PdfBox(s.Left - 1, s.Top, s.Right + 1, s.Bottom)));
+
+        // La raya de una fracción de una sola letra, justo encima o debajo de ella.
+        static bool IsFraction(PdfBox bar, PdfGlyph letter) => bar.Width < letter.Size * 3 && bar.Left < letter.Left + 1 && bar.Right > letter.Right - 1 && letter.Baseline - bar.Top is var down && (down > letter.Size * 0.8 ? down < letter.Size * 1.1 : down < -letter.Size * 0.15 && down > -letter.Size * 0.6);
 
         // Barras y bloques en fila, como los de un código de barras, son un dibujo: otra letra los haría de otro ancho.
         Row Drawn(Row row)
@@ -583,7 +590,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, De
         // Uno de los renglones de una matriz puede llevar letras, como las que van sobre una flecha.
         static bool IsInside(Row row, Row other) => IsTall(other) && row.Left > other.Left - 2 && row.Right < other.Right + 2 && other.Words.SelectMany(w => w.Letters).Any(l => l.Glyph.Ink is { } ink && ink.Top < row.Baseline && row.Baseline < ink.Bottom);
         bool IsPart(Row row, Row other) => (row.Block is RulePiece ? row.Right - row.Left < (column.Right - column.Left) * 0.8 : (!HasWords(row) || IsInside(row, other)) && !(row.Right < other.Left - (row.Size * 2) && row.Words.All(IsText))) && Marker.Of(row) is null && Math.Abs(row.Baseline - other.Baseline) < Math.Max(row.Size, other.Size) * 1.9;
-        static bool IsFormula(Row row)
+        bool IsFormula(Row row)
         {
             var letters = row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).ToList();
             if (IsTall(row))
@@ -591,7 +598,7 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, De
                 return Marker.Of(row) is null;
             }
 
-            return !HasWords(row) && Marker.Of(row) is null && letters.Count > 1
+            return !HasWords(row) && Marker.Of(row) is null && (letters.Count > 1 || (letters is [var only] && MathFont.IsMatch(only.Font.Name) && page.Bars.Any(b => IsFraction(b, only))))
                 && (letters.Count(g => MathFont.IsMatch(g.Font.Name)) >= letters.Count * 0.3 || letters.Exists(g => g.Text is "=" or "≈" or "+" && (MathFont.IsMatch(g.Font.Name) || TeXFonts.Of(g.Font) is not null)));
         }
     }

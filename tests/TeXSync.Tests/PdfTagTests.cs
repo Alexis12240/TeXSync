@@ -30,6 +30,9 @@ public sealed class PdfTagTests
 
         public List<(string Title, int Page)> Outline { get; } = [];
 
+        /// <summary>El programa que lo firma.</summary>
+        public string? Maker { get; init; }
+
         private static string Show(string text, double left, double y, string font, double size) =>
             string.Create(CultureInfo.InvariantCulture, $"BT /{font} {size} Tf {left} {y} Td ({text}) Tj ET");
 
@@ -97,7 +100,8 @@ public sealed class PdfTagTests
 
             objects[0] = $"<</Type/Catalog/Pages 2 0 R{(tags.Length > 0 ? $"/MarkInfo<</Marked true>>/StructTreeRoot {root} 0 R" : "")}{(Outline.Count > 0 ? $"/Outlines {outline} 0 R" : "")}>>";
             objects[1] = $"<</Type/Pages/Count {own.Count}/Kids[{string.Join(' ', own.Select(p => $"{p} 0 R"))}]>>";
-            return PdfImport.Load(Encoding.Latin1.GetBytes($"%PDF-1.7\n{string.Join('\n', objects.Select((o, i) => $"{i + 1} 0 obj {o} endobj"))}\ntrailer <</Root 1 0 R>>\n%%EOF"));
+            var info = Maker is null ? string.Empty : $"/Info {Add($"<</Producer({Maker})>>")} 0 R";
+            return PdfImport.Load(Encoding.Latin1.GetBytes($"%PDF-1.7\n{string.Join('\n', objects.Select((o, i) => $"{i + 1} 0 obj {o} endobj"))}\ntrailer <</Root 1 0 R{info}>>\n%%EOF"));
         }
     }
 
@@ -204,5 +208,32 @@ public sealed class PdfTagTests
         var formula = Assert.Single(read.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Equation>());
         Assert.Equal(latex, formula.Latex.Replace(" ", string.Empty, StringComparison.Ordinal));
         Assert.Contains(read.Blocks.OfType<Paragraph>(), p => p.PlainText.StartsWith("La suma es", StringComparison.Ordinal) && p.PlainText.EndsWith("en este caso.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_pdf_made_with_latex_is_recognized_with_its_drawings()
+    {
+        static Document Made(string? maker, bool withDrawing)
+        {
+            var pdf = new Pdf(1) { Maker = maker };
+            for (var i = 0; i < 4; i++)
+            {
+                pdf.Loose(0, Sentence, 60, 700 - (i * 13.6));
+            }
+
+            if (withDrawing)
+            {
+                // Dos cajas unidas por una flecha, como las dibuja TikZ: trazos en la propia página.
+                pdf.Draw(0, "0.4 w 100 500 60 40 re S 260 500 60 40 re S 160 520 m 254 520 l S 260 520 m 252 524 l 254 520 l 252 516 l 251 515 l h f");
+            }
+
+            return pdf.Read();
+        }
+
+        Assert.Equal(new DocumentOrigin(true, 1), Made("pdfTeX-1.40.28", withDrawing: true).Origin);
+        Assert.Equal(new DocumentOrigin(true), Made("LuaHBTeX, Version 1.18.0", withDrawing: false).Origin);
+        Assert.Equal(new DocumentOrigin(false), Made("LibreOffice 24.2", withDrawing: true).Origin);
+        Assert.Equal(new DocumentOrigin(false), Made("TeXSync 0.1", withDrawing: false).Origin);
+        Assert.StartsWith("El PDF se hizo con LaTeX. Un dibujo suyo", App.MainWindow.AboutCopy(Made("pdfTeX-1.40.28", withDrawing: true)), StringComparison.Ordinal);
     }
 }

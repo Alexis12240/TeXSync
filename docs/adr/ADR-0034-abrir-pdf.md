@@ -46,7 +46,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Recuadro con una banda de título, o con listas, tablas o fórmulas dentro | Tabla de una columna: una fila para el título y otra para lo demás, que se lee como el resto de la página |
    | Cuadrado de color detrás del número de un apartado | Resaltado de ese número |
    | Dibujo con flechas, cuadros de colores o ejes, con sus rótulos y títulos | Una sola figura; los que comparten pie van juntos |
-   | Matriz, función a trozos, flecha con texto, fórmula recuadrada | Ecuación con `bmatrix`, `cases`, `\xrightarrow` o `\boxed` |
+   | Matriz, función a trozos, flecha con texto, fórmula recuadrada | Ecuación con `bmatrix`, `cases`, `\xrightarrow` o `\boxed`, también con fracciones y sumatorios dentro |
+   | Fórmula de varios renglones | Ecuación con `aligned`, alineada por el signo igual si cae en el mismo sitio, o con `gathered`; con un número en cada renglón, figura |
    | Lo que cae fuera de la página, o en blanco sobre el papel | Nada: en el PDF no se ve |
    | Márgenes que se cambian de lado en las páginas pares | Márgenes simétricos |
    | Página escaneada o sin texto legible | Una figura de la página entera |
@@ -74,7 +75,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 ## Límites
 
-- Las matrices con fracciones o sumatorios dentro y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
+- Las fórmulas con un paréntesis, una llave o una flecha dibujados con trazos y no con letras quedan como figura: leídas, les faltaría esa parte. Las que van dentro de un párrafo quedan como texto.
+- De un PDF de LaTeX se dice que lo es, por el programa que lo firma o por sus letras de fórmula, y cuántos dibujos hechos en él, como los de TikZ, quedan como imagen. No se vuelven a escribir en TikZ.
 - Las esquinas redondeadas de un recuadro quedan rectas: ni las tablas ni los párrafos de Word las tienen.
 - Los números de un código quedan dentro de su recuadro, aunque en el original vayan fuera.
 - La negrita de un código en Latin Modern Mono se guarda, pero TeXSync no lleva esa letra en negrita y se ve normal.

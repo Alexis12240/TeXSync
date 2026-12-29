@@ -457,6 +457,19 @@ public sealed partial class MainWindow
         };
     }
 
+    /// <summary>Lo que conviene saber de la copia: si salió de LaTeX, las letras que faltan y qué revisar.</summary>
+    internal static string AboutCopy(Document document)
+    {
+        var made = document.Origin switch
+        {
+            { IsLatex: true, Drawings: 0 } => "El PDF se hizo con LaTeX. ",
+            { IsLatex: true, Drawings: 1 } => "El PDF se hizo con LaTeX. Un dibujo suyo, como los de TikZ, queda como imagen. ",
+            { IsLatex: true, Drawings: var count } => $"El PDF se hizo con LaTeX. Sus {count} dibujos, como los de TikZ, quedan como imágenes. ",
+            _ => string.Empty,
+        };
+        return made + (MissingFonts(document) ?? "Revisa tablas y columnas. El PDF original no cambió.");
+    }
+
     /// <summary>Abre en otra ventana una copia que se edita como cualquier documento. Deducirla puede tardar: se hace aparte.</summary>
     internal async Task<MainWindow?> RemakeAsDocumentAsync()
     {
@@ -474,7 +487,7 @@ public sealed partial class MainWindow
             var window = OpenWindow();
             window.Show(document, null, Path.GetFileNameWithoutExtension(_name) + " (copia)");
             window._saved = null; // Aún no está en ningún archivo.
-            window.ShowBanner("\ue88e", "Esta es una copia. ", MissingFonts(document) ?? "Revisa tablas y columnas. El PDF original no cambió.", "Entendido", () => window.Banner.IsVisible = false);
+            window.ShowBanner("\ue88e", "Esta es una copia. ", AboutCopy(document), "Entendido", () => window.Banner.IsVisible = false);
             window.ShowStatus();
             ShowStatus();
             return window;
