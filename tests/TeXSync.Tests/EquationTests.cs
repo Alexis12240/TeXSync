@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using TeXSync.Formats.OpenXml;
 using TeXSync.Model;
 
@@ -87,6 +88,89 @@ public sealed class EquationTests
         Assert.Equal(0, drawn.Indent);
         Assert.Equal(0, Packages.SchemaErrors(bytes));
         Assert.Equal(ParagraphAlignment.Left, Assert.IsType<Equation>(Single(Packages.Load(bytes))).Side);
+    }
+
+    /// <summary>
+    /// Los trozos de una fórmula partida comparten la posición del cursor, y aun así se pasa por todos: con las flechas, también con Mayús,
+    /// con un clic en cada uno y con Inicio y Fin.
+    /// </summary>
+    [Theory]
+    [InlineData(30, "Antes ", " después")] // Partida en dos.
+    [InlineData(60, "Antes ", " después")] // En más.
+    [InlineData(60, "", " después")]
+    [InlineData(60, "Antes ", "")]
+    [InlineData(60, "", "")]
+    [InlineData(900, "Antes ", " después")] // Sigue en la página siguiente.
+    public void The_caret_goes_through_every_line_of_a_broken_equation(int terms, string before, string after)
+    {
+        var equation = new Equation(string.Join("+", Enumerable.Range(0, terms).Select(i => $"x_{{{i}}}")));
+        ImmutableArray<Inline> inlines = [.. before.Length > 0 ? [new TextRun(before)] : Array.Empty<Inline>(), equation, .. after.Length > 0 ? [new TextRun(after)] : Array.Empty<Inline>()];
+        var editor = new TeXSync.Rendering.DocumentEditor(Document.Empty with { Blocks = [new Paragraph(null, [new TextRun("Encima.")]), new Paragraph(null, inlines), new Paragraph(null, [new TextRun("Debajo.")])] });
+        (int Page, double Y) Now() => editor.CaretBox() is var (page, box) ? (page, box.Y) : default;
+        var lines = editor.Pages.SelectMany((p, i) => p.Items.OfType<TeXSync.Rendering.TextPrimitive>().Select(l => (Page: i, Line: l))).ToList();
+        var places = lines.ConvertAll(l => (l.Page, l.Line.Origin.Y));
+        Assert.True(places.Count >= 4);
+
+        foreach (var extend in new[] { false, true })
+        {
+            editor.MoveToDocumentEdge(end: false, extend: false);
+            var down = new List<(int, double)> { Now() };
+            for (var i = 1; i < places.Count; i++)
+            {
+                editor.MoveVertical(1, extend);
+                down.Add(Now());
+            }
+
+            Assert.Equal(places, down);
+            Assert.Equal(extend, editor.HasSelection);
+            for (var i = places.Count - 2; i >= 0; i--)
+            {
+                editor.MoveVertical(-1, extend);
+                Assert.Equal(places[i], Now());
+            }
+
+            Assert.False(editor.HasSelection);
+        }
+
+        foreach (var (page, line) in lines)
+        {
+            foreach (var x in new[] { line.Bounds.Left + 1, line.Bounds.Center.X, line.Bounds.Right + 30 })
+            {
+                editor.Press(page, new Avalonia.Point(x, line.Bounds.Center.Y), extend: false);
+                editor.Release();
+                Assert.Equal((page, line.Origin.Y), Now());
+                editor.MoveToLineEdge(end: true, extend: false);
+                Assert.Equal((page, line.Origin.Y), Now());
+                editor.MoveToLineEdge(end: false, extend: false);
+                Assert.Equal((page, line.Origin.Y), Now());
+            }
+        }
+
+        // Sin haber elegido renglón, delante de la fórmula es el de su primer trozo, y al escribir se ve lo escrito.
+        editor.MoveToDocumentEdge(end: false, extend: false);
+        for (var i = 0; i < "Encima.".Length + 1 + before.Length; i++)
+        {
+            editor.MoveHorizontal(1, extend: false);
+        }
+
+        Assert.Equal(new TextPosition(BlockPath.Top(1), before.Length), editor.Caret);
+        Assert.True(Now() == places[1] || (before.Length > 0 && Now() == places[2]));
+    }
+
+    /// <summary>Fin deja el cursor en su línea, también en texto corriente: antes saltaba al comienzo de la siguiente.</summary>
+    [Fact]
+    public void End_stays_on_its_line()
+    {
+        var editor = new TeXSync.Rendering.DocumentEditor(Document.Empty with { Blocks = [new Paragraph(null, [new TextRun(string.Join(' ', Enumerable.Repeat("palabra", 40)))])] });
+        var line = editor.CaretBox()!.Value.Box.Y;
+        editor.MoveToLineEdge(end: true, extend: false);
+        var end = editor.Caret;
+        Assert.Equal(line, editor.CaretBox()!.Value.Box.Y);
+        editor.MoveToLineEdge(end: true, extend: false);
+        Assert.Equal(end, editor.Caret);
+        editor.MoveHorizontal(1, extend: false);
+        editor.MoveHorizontal(-1, extend: false);
+        Assert.True(editor.CaretBox()!.Value.Box.Y > line); // Con la flecha, la misma posición es el comienzo de la siguiente.
     }
 
     [Fact]

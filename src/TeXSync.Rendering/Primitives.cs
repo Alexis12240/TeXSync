@@ -81,6 +81,12 @@ internal sealed record TextPrimitive(TextLine Line, Point Origin, int TextStart,
     /// <summary>Desplazamiento tras el último carácter visible (sin el salto de línea final).</summary>
     public int Last => ToOffset(TextStart + Line.FirstTextSourceIndex + Line.Length - Line.NewLineLength - Extra);
 
+    /// <summary>
+    /// ¿La línea ya ha empezado en un desplazamiento del párrafo? Los trozos de una fórmula partida en varias líneas comparten el
+    /// suyo, que es el de delante de la fórmula: solo cuenta la primera.
+    /// </summary>
+    public bool StartsBy(int offset) => TextStart + Line.FirstTextSourceIndex <= ToSource(offset);
+
     public override Primitive Offset(Vector by) => this with { Origin = Origin + by };
 
     public override void Draw(DrawingContext context)
