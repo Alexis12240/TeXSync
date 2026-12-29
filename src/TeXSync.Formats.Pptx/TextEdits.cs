@@ -25,6 +25,15 @@ internal sealed class TextEdits(string xml)
         Replace(span.Start, span.End, text);
     }
 
+    /// <summary>Retira los cambios de dentro de un elemento, que se va a escribir entero, y devuelve el último; <c>null</c> si no los hay.</summary>
+    public string? Take(XElement element)
+    {
+        var span = XmlSpans.Of(element);
+        var inside = _edits.FindLast(e => e.Start >= span.Start && e.End <= span.End).Text;
+        _edits.RemoveAll(e => e.Start >= span.Start && e.End <= span.End);
+        return inside;
+    }
+
     /// <summary>El texto de un rango con sus cambios.</summary>
     public string Apply(int start, int end)
     {

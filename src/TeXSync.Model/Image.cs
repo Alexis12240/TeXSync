@@ -16,7 +16,8 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
 {
     /// <summary>
     /// Cómo se ve si no es la imagen sola en su rectángulo: su contorno, línea, giro, volteo, efectos y correcciones de color,
-    /// en una forma. Lo conserva el formato del que viene, así que no forma parte de la huella.
+    /// en una forma. Lo conserva el formato del que viene: de ella solo cuentan en la huella la línea y la sombra, que se cambian
+    /// con <see cref="Editing.WithFrame"/>.
     /// </summary>
     public Shape? Frame { get; init; }
 
@@ -39,10 +40,10 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
         get
         {
             var hash = new Fnv64().Add("img").Add(ResourceId).Add((ulong)Width.Emu).Add((ulong)Height.Emu);
-            if (Crop is { } c)
+            hash = Crop is { } crop ? crop.Add(hash) : hash;
+            if (Frame is { } frame)
             {
-                hash = hash.Add(BitConverter.DoubleToUInt64Bits(c.Left)).Add(BitConverter.DoubleToUInt64Bits(c.Top))
-                    .Add(BitConverter.DoubleToUInt64Bits(c.Right)).Add(BitConverter.DoubleToUInt64Bits(c.Bottom));
+                hash = hash.Add(ShapePaint.LineFingerprint(frame)).Add(frame.Effects?.Shadow is not null);
             }
 
             return FloatingPlacement.Add(hash, Floating).Value;
@@ -54,7 +55,12 @@ public sealed record Image(string ResourceId, Length Width, Length Height, Float
 /// Parte de la imagen original que se recorta por cada lado, como fracción de su ancho o alto (0,25 = una
 /// cuarta parte). Un valor negativo añade margen vacío en ese lado.
 /// </summary>
-public readonly record struct ImageCrop(double Left, double Top, double Right, double Bottom);
+public readonly record struct ImageCrop(double Left, double Top, double Right, double Bottom)
+{
+    /// <summary>Añade el recorte a la huella de quien lo lleva.</summary>
+    internal Fnv64 Add(Fnv64 hash) => hash.Add(BitConverter.DoubleToUInt64Bits(Left)).Add(BitConverter.DoubleToUInt64Bits(Top))
+        .Add(BitConverter.DoubleToUInt64Bits(Right)).Add(BitConverter.DoubleToUInt64Bits(Bottom));
+}
 
 /// <summary>Referencia desde la que se mide la posición de un objeto flotante.</summary>
 public enum AnchorFrame

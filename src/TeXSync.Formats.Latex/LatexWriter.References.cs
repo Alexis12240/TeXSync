@@ -568,6 +568,13 @@ internal sealed partial class LatexWriter
         return string.Concat(_definitions.Where(d => !preamble.Contains(d, StringComparison.Ordinal)).Select(d => d + "\n"));
     }
 
+    /// <summary>Las órdenes con nombre propio (<c>\ConMarco</c>, <c>\DelanteDelTexto</c>) que <paramref name="body"/> usa y <paramref name="preamble"/> no define.</summary>
+    public IEnumerable<string> OwnCommands(string preamble, string body) =>
+        _definitions.Where(d => NewCommand().Matches(d).Any(m => body.Contains(m.Groups["name"].Value + "{", StringComparison.Ordinal) && !preamble.Contains("{" + m.Groups["name"].Value + "}", StringComparison.Ordinal)));
+
+    [GeneratedRegex(@"\\newcommand\{(?<name>\\\w+)\}")]
+    private static partial Regex NewCommand();
+
     private void Define(string definition)
     {
         if (!_definitions.Contains(definition))

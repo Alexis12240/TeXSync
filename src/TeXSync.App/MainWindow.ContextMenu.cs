@@ -272,6 +272,18 @@ public sealed partial class MainWindow
             menu.Command("\ue3c9", "Editar el texto...", () => _ = Pages.EditDiagramTextAsync(), !lines.IsEmpty);
         }
 
+        if (Pages.CanCrop)
+        {
+            menu.Rule();
+            menu.Command("\ue3be", "Recortar", ToggleCrop);
+            if (Pages.IsCropped)
+            {
+                menu.Command("\ue3f4", "Mostrar entera", Pages.ClearCrop);
+            }
+
+            menu.More("\ue3d9", "Marco", Trying(frames => FillFrames(frames, 3)));
+        }
+
         if (Pages.CurrentPaint is { } paint)
         {
             menu.Title("Estilo");

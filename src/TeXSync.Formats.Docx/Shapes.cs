@@ -285,6 +285,86 @@ internal static partial class Shapes
         return xml;
     }
 
+    /// <summary>
+    /// Reescribe el recorte y el marco (línea y sombra) de una imagen que los cambió, y el sitio que le hace su renglón. Lo demás
+    /// del dibujo queda igual.
+    /// </summary>
+    public static string Reframe(string xml, Namespaces scope, Image before, Image after)
+    {
+        var (was, now) = (before.AsShape(), after.AsShape());
+        var recropped = before.Crop != after.Crop;
+        var relined = ShapePaint.LineFingerprint(was) != ShapePaint.LineFingerprint(now);
+        var reshaded = was.Effects?.Shadow is null != now.Effects?.Shadow is null;
+        if (!recropped && !relined && !reshaded)
+        {
+            return xml;
+        }
+
+        var lineStarts = Drawings.LineStarts(xml);
+        var edits = new List<(int Start, int End, string Text)>();
+        using (var reader = XmlReader.Create(new StringReader(xml), Drawings.Settings, scope.Context()))
+        {
+            var info = (IXmlLineInfo)reader;
+            int Here() => Drawings.Index(lineStarts, info) - 1;
+            while (reader.Read())
+            {
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                if (reader.LocalName == "effectExtent" && reader.IsEmptyElement && (relined || reshaded) && after.Floating is null)
+                {
+                    edits.Add((Here(), xml.IndexOf('>', Here()) + 1, Drawings.EffectExtent(reader.Prefix.Length == 0 ? string.Empty : reader.Prefix + ":", after.Room)));
+                }
+                else if (reader.NamespaceURI == Pic.NamespaceName && ((reader.LocalName == "blipFill" && recropped) || (reader.LocalName == "spPr" && (relined || reshaded))))
+                {
+                    var (start, empty) = (Here(), reader.IsEmptyElement);
+                    XElement part;
+                    using (var inner = reader.ReadSubtree())
+                    {
+                        part = XElement.Load(inner);
+                    }
+
+                    var end = empty ? xml.IndexOf('>', start) + 1 : xml.IndexOf('>', Here()) + 1;
+                    if (part.Name.LocalName == "blipFill")
+                    {
+                        part.Elements(A + "srcRect").Remove();
+                        if (DrawingWriter.Parse(Drawings.CropElement(after.Crop)) is [var crop])
+                        {
+                            Insert(part, crop, "blip");
+                        }
+                    }
+                    else
+                    {
+                        if (relined)
+                        {
+                            Outline(part, now);
+                        }
+
+                        if (reshaded)
+                        {
+                            part.Elements().Where(e => e.Name == A + "effectLst" || e.Name == A + "effectDag").Remove();
+                            foreach (var effect in DrawingWriter.Parse(DrawingWriter.Effects(now.Effects is { } effects ? effects with { Bevel = null } : null)))
+                            {
+                                Insert(part, effect, "xfrm", "custGeom", "prstGeom", "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill", "ln");
+                            }
+                        }
+                    }
+
+                    edits.Add((start, end, part.ToString(SaveOptions.DisableFormatting)));
+                }
+            }
+        }
+
+        foreach (var (start, end, text) in Enumerable.Reverse(edits))
+        {
+            xml = string.Concat(xml.AsSpan(0, start), text, xml.AsSpan(end));
+        }
+
+        return xml;
+    }
+
     /// <summary>El color, el grosor y las rayas de una línea; sus uniones, sus remates y sus puntas se quedan.</summary>
     private static void Outline(XElement properties, Shape shape)
     {

@@ -25,7 +25,10 @@ internal static class Drawings
     /// <summary>Tamaño y colocación de un dibujo (imagen, forma o grupo): lo único que se reescribe al guardar.</summary>
     internal readonly record struct Extent(Length Width, Length Height, FloatingPlacement? Floating)
     {
-        public static Extent Of(Image image) => new(image.Width, image.Height, image.Floating);
+        /// <summary>Lo que sobresalen el marco y la sombra de una imagen en línea.</summary>
+        public WrapMargins Room { get; init; }
+
+        public static Extent Of(Image image) => new(image.Width, image.Height, image.Floating) { Room = image.Floating is null ? image.Room : default };
 
         public static Extent Of(Shape shape) => new(shape.Width, shape.Height, shape.Floating);
     }
@@ -411,8 +414,7 @@ internal static class Drawings
     {
         var turn = rotation == 0 ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" rot=\"{(long)Math.Round(rotation * 60_000)}\"");
         static string Emu(Length length) => length.Emu.ToString(CultureInfo.InvariantCulture);
-        static string Part(double fraction) => ((long)Math.Round(fraction * 100_000)).ToString(CultureInfo.InvariantCulture);
-        var source = crop is { } c ? $"<a:srcRect l=\"{Part(c.Left)}\" t=\"{Part(c.Top)}\" r=\"{Part(c.Right)}\" b=\"{Part(c.Bottom)}\"/>" : string.Empty;
+        var source = CropElement(crop);
         return
             $"<pic:pic xmlns:pic=\"{Picture}\" xmlns:a=\"{DrawingMain}\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             $"<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"{Escape.Attribute(name)}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
@@ -420,6 +422,13 @@ internal static class Drawings
             (frame is not null ? $"<pic:spPr>{DrawingWriter.Properties(frame with { Width = width, Height = height }, x, y, _ => link)}</pic:spPr>" :
             $"<pic:spPr><a:xfrm{turn}><a:off x=\"{Emu(x)}\" y=\"{Emu(y)}\"/><a:ext cx=\"{Emu(width)}\" cy=\"{Emu(height)}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>") +
             "</pic:pic>";
+    }
+
+    /// <summary>El recorte de una imagen (<c>a:srcRect</c>), en cienmilésimas; vacío si se ve entera.</summary>
+    public static string CropElement(ImageCrop? crop)
+    {
+        static long Part(double fraction) => (long)Math.Round(fraction * 100_000);
+        return crop is { } c ? string.Create(CultureInfo.InvariantCulture, $"<a:srcRect l=\"{Part(c.Left)}\" t=\"{Part(c.Top)}\" r=\"{Part(c.Right)}\" b=\"{Part(c.Bottom)}\"/>") : string.Empty;
     }
 
     /// <summary>
@@ -512,7 +521,7 @@ internal static class Drawings
         if (image.Floating is not { } f)
         {
             return $"<{p}inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"{namespaces}><{p}extent cx=\"{cx}\" cy=\"{cy}\"/>" +
-                $"<{p}effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{inner}</{p}inline>";
+                EffectExtent(p, image.Room) + $"{inner}</{p}inline>";
         }
 
         string Position(string axis, string frame, Length? offset, PositionAlignment align, bool horizontal) =>
@@ -558,6 +567,10 @@ internal static class Drawings
             Position("V", verticalFrame, f.OffsetY, f.AlignY, horizontal: false) +
             $"<{p}extent cx=\"{cx}\" cy=\"{cy}\"/><{p}effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>{wrap}{inner}</{p}anchor>";
     }
+
+    /// <summary><c>wp:effectExtent</c>: lo que un dibujo sobresale de su caja por cada lado.</summary>
+    public static string EffectExtent(string p, WrapMargins room) =>
+        string.Create(CultureInfo.InvariantCulture, $"<{p}effectExtent l=\"{room.Left.Emu}\" t=\"{room.Top.Emu}\" r=\"{room.Right.Emu}\" b=\"{room.Bottom.Emu}\"/>");
 
     private static void AttributeEdit(XmlReader reader, string fragment, int[] lineStarts, IXmlLineInfo info, string name, long value, List<(int, int, string)> edits)
     {

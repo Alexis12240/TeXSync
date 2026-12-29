@@ -57,7 +57,7 @@ public static partial class Slides
     public static Shape? AsShape(Inline inline) => inline switch
     {
         PreservedInline { Shape: { } shape } => shape,
-        Image image => new Shape(image.Width, image.Height, []) { Picture = image.ResourceId, Crop = image.Crop, Floating = image.Floating, Line = null },
+        Image image => image.AsShape() with { Floating = image.Floating },
         _ => null,
     };
 

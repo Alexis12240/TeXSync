@@ -356,6 +356,11 @@ internal sealed class FilesPanel : UserControl
             yield return ("\ue89e", entry.Kind == FileKind.Main ? "Ir al documento" : "Abrir", () => Opened?.Invoke(entry));
         }
 
+        if (entry is { Kind: FileKind.Document, IsPdf: true })
+        {
+            yield return ("\ue145", "Insertar sus páginas", () => Inserted?.Invoke(entry));
+        }
+
         if (Editable(entry))
         {
             yield return ("\ue3c9", "Cambiar el nombre", () => StartRename(entry));
