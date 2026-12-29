@@ -13,6 +13,9 @@ internal enum Kind : byte
     Ack,
     Glimpse,
     Bye,
+
+    /// <summary>Por la web, quien entró dice sus direcciones: así los dos se buscan directo a la vez.</summary>
+    Where,
 }
 
 /// <summary>
@@ -27,6 +30,11 @@ internal sealed class Peer(byte[] key, byte[] secret, ulong run) : IDisposable
     /// <summary>Cada cuánto se pregunta si sigue ahí, y tras cuánto silencio se da por perdida la conexión, en milisegundos.</summary>
     public const int Pulse = 1500;
     public const int Silence = 5000;
+
+    /// <summary>Cuánto se intenta directo antes de llamar por la web, cuánto se espera a que abran, y cada cuánto se prueba lo directo estando en ella.</summary>
+    public const int Headstart = 2000;
+    public const int Dial = 8000;
+    public const int Again = 3000;
 
     /// <summary>Qué es y a quién se ha oído.</summary>
     public const int BodyHeader = 5;
@@ -46,11 +54,28 @@ internal sealed class Peer(byte[] key, byte[] secret, ulong run) : IDisposable
 
     public ReliableStream Stream { get; } = new();
 
-    /// <summary>Dónde se le busca mientras no hay conexión.</summary>
-    public IReadOnlyList<IPEndPoint> Places { get; private set; } = [];
+    /// <summary>Dónde se le busca directo.</summary>
+    public IReadOnlyList<IPEndPoint> Places { get; set; } = [];
 
     /// <summary>De dónde llegó lo último: ahí se le contesta, aunque cambie de red.</summary>
-    public IPEndPoint? Place { get; set; }
+    public Way? Place { get; set; }
+
+    /// <summary>Lo último que llegó directo, y cuándo.</summary>
+    public (Way? Way, long At) Direct { get; set; }
+
+    /// <summary>La puerta web de quien invitó.</summary>
+    public Door? Door { get; private set; }
+
+    /// <summary>Si se está llamando a esa puerta, y cuándo se puede volver a llamar.</summary>
+    public bool Dialing { get; set; }
+
+    public long DialAfter { get; set; }
+
+    /// <summary>Cuándo se probó por última vez el camino directo estando en la web.</summary>
+    public long Probed { get; set; }
+
+    /// <summary>Si va por la web y no directo.</summary>
+    public bool ByWeb => Place?.Web is not null;
 
     /// <summary>Si se han oído los dos.</summary>
     public bool Connected { get; set; }
@@ -74,9 +99,10 @@ internal sealed class Peer(byte[] key, byte[] secret, ulong run) : IDisposable
     public static ReadOnlySpan<byte> KeyOf(ReadOnlySpan<byte> packet) =>
         packet.Length > HeaderLength + Invitation.KeyLength && packet[0] == WithKey ? packet.Slice(HeaderLength, Invitation.KeyLength) : [];
 
-    public void Look(IReadOnlyList<IPEndPoint> places)
+    public void Look(IReadOnlyList<IPEndPoint> places, Door? door)
     {
-        (Places, LostAt, Asked) = (places, Environment.TickCount64, 0);
+        var now = Environment.TickCount64;
+        (Places, Door, LostAt, Asked, DialAfter) = (places, door, now, 0, now + Headstart);
     }
 
     /// <param name="own">La clave propia, mientras la otra parte pueda no conocerla.</param>

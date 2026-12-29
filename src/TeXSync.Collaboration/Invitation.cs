@@ -11,12 +11,17 @@ namespace TeXSync.Collaboration;
 /// </summary>
 /// <param name="Reply">Si responde a otro código, en vez de invitar.</param>
 /// <param name="Key">El punto de la curva P-256: X y luego Y.</param>
-internal sealed record Invitation(bool Reply, byte[] Key, IReadOnlyList<IPEndPoint> Places)
+/// <param name="Door">Su puerta web, para quien no puede llegar directo.</param>
+internal sealed record Invitation(bool Reply, byte[] Key, IReadOnlyList<IPEndPoint> Places, Door? Door = null)
 {
     public const int KeyLength = 64;
     private const byte Invites = 1;
     private const byte Replies = 2;
     private const int CheckLength = 2;
+
+    /// <summary>En lugar del largo de una dirección, dice que lo que sigue es la puerta web.</summary>
+    private const byte DoorMark = 1;
+    private const int DoorLength = 5 + Door.PrintLength;
 
     /// <summary>Más direcciones solo alargan el código.</summary>
     private const int MostPlaces = 8;
@@ -33,6 +38,12 @@ internal sealed record Invitation(bool Reply, byte[] Key, IReadOnlyList<IPEndPoi
             stream.Write(address);
             stream.WriteByte((byte)(place.Port >> 8));
             stream.WriteByte((byte)place.Port);
+        }
+
+        if (Door is { } door)
+        {
+            stream.Write([DoorMark, (byte)(door.Port >> 8), (byte)door.Port, (byte)(door.Outside >> 8), (byte)door.Outside]);
+            stream.Write(door.Print);
         }
 
         stream.Write(SHA256.HashData(stream.ToArray()).AsSpan(0, CheckLength));
@@ -56,9 +67,17 @@ internal sealed record Invitation(bool Reply, byte[] Key, IReadOnlyList<IPEndPoi
         }
 
         var places = new List<IPEndPoint>();
+        Door? door = null;
         for (var rest = bytes.AsSpan((1 + KeyLength)..^CheckLength); rest.Length > 0;)
         {
             int length = rest[0];
+            if (length == DoorMark && rest.Length >= DoorLength)
+            {
+                door = new Door((rest[1] << 8) | rest[2], (rest[3] << 8) | rest[4], rest[5..DoorLength].ToArray());
+                rest = rest[DoorLength..];
+                continue;
+            }
+
             if (length is not (4 or 16) || rest.Length < length + 3)
             {
                 return null;
@@ -68,6 +87,6 @@ internal sealed record Invitation(bool Reply, byte[] Key, IReadOnlyList<IPEndPoi
             rest = rest[(length + 3)..];
         }
 
-        return new Invitation(bytes[0] == Replies, bytes[1..(1 + KeyLength)], places);
+        return new Invitation(bytes[0] == Replies, bytes[1..(1 + KeyLength)], places, door);
     }
 }

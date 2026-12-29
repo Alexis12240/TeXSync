@@ -43,6 +43,9 @@ public sealed partial class MainWindow
     private bool _wasOffline;
     private string? _teamNotice;
 
+    /// <summary>Si al invitar se deja entrar también por la web, desde redes que no dejan pasar nada directo.</summary>
+    private bool _webDoor = true;
+
     internal Team? OpenTeam => _team;
 
     internal TeamLayer OtherPeople => Others;
@@ -75,7 +78,14 @@ public sealed partial class MainWindow
         Others.GoTo = GoToPerson;
         Closed += (_, _) =>
         {
-            LeaveTeam();
+            // Que el módem cierre lo que abrió, aunque TeXSync se vaya a cerrar.
+            var asked = _team?.Reachable == true;
+            var leaving = LeaveTeam();
+            if (asked)
+            {
+                leaving.Wait(TimeSpan.FromSeconds(3));
+            }
+
             StopJoining();
         };
     }
@@ -103,7 +113,7 @@ public sealed partial class MainWindow
         ShowCode();
         var team = new Team(Author, _name, _code.Text, action => Dispatcher.UIThread.Post(action));
         Adopt(team);
-        await team.StartAsync();
+        await team.StartAsync(_webDoor);
         FillTeamCard();
     }
 
@@ -128,10 +138,11 @@ public sealed partial class MainWindow
             }
         };
         FillTeamCard();
-        await team.StartAsync();
+        var starting = team.StartAsync();
+        team.Use(code);
+        await starting;
         if (_joining == team)
         {
-            team.Use(code);
             FillTeamCard();
         }
 
@@ -168,18 +179,18 @@ public sealed partial class MainWindow
         team.Ended += () =>
         {
             var host = team.People.FirstOrDefault(p => p.Id == 0)?.Name ?? "Quien invitó";
-            LeaveTeam();
+            _ = LeaveTeam();
             ShowBanner("\ue88e", $"{host} cerró la edición en equipo. ", "Tienes todo lo que escribieron, y esta copia es tuya.", "Entendido", () => Banner.IsVisible = false);
         };
         SyncTeam();
         GlanceSoon();
     }
 
-    private void LeaveTeam()
+    private Task LeaveTeam()
     {
         if (_team is not { } team)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         ShareNow();
@@ -189,7 +200,7 @@ public sealed partial class MainWindow
         _code.Share(null);
         Others.Stop();
         SyncTeam();
-        _ = team.DisposeAsync().AsTask();
+        return team.DisposeAsync().AsTask();
     }
 
     private void StopJoining()
@@ -403,6 +414,7 @@ public sealed partial class MainWindow
             : "Por ahora solo se edita en equipo un documento de LaTeX. Aquí puedes entrar al de otra persona.");
         if (IsLatex && _pdf is null)
         {
+            _teamCard.Children.Add(SettingsControls.Row("Entrar también por la web", "Para quien esté en una red que solo deja navegar, como en algunas escuelas. Tu módem recibe conexiones mientras compartes.", SettingsControls.Switch(_webDoor, v => _webDoor = v, "Entrar también por la web")));
             _teamCard.Children.Add(TeamAction("Invitar a este documento", () => _ = InviteAsync()));
         }
 
@@ -420,6 +432,7 @@ public sealed partial class MainWindow
             {
                 waiting.Children.Add(Small("Si en unos segundos no abre, mándale esta respuesta para que la pegue en su cuadro de equipo:"));
                 waiting.Children.Add(CodeToSend(joining.Code, "Copiar la respuesta"));
+                waiting.Children.Add(Small("Si así tampoco, esta red no deja conectarse. Prueba con los datos del celular."));
             }
 
             waiting.Children.Add(TeamAction("Dejar de buscar", () =>
@@ -458,7 +471,7 @@ public sealed partial class MainWindow
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 9,
-                Children = { FaceOf(person, 28, !person.Connected), new TextBlock { Text = person.Name + (person.Id == team.Me ? " (tú)" : person.Connected ? string.Empty : ", sin conexión"), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis } },
+                Children = { FaceOf(person, 28, !person.Connected), new TextBlock { Text = person.Name + About(person, team), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis } },
             });
             _teamCard.Children.Add(row);
         }
@@ -466,12 +479,23 @@ public sealed partial class MainWindow
         if (team.IsHost)
         {
             _teamCard.Children.Add(team.Code.Length > 0 ? CodeToSend(team.Code, "Copiar el código") : Small("Preparando el código..."));
+            if (team.Code.Length > 0 && _webDoor)
+            {
+                _teamCard.Children.Add(Small(team.Reachable
+                    ? "Tu módem deja entrar por la web, también desde redes que solo dejan navegar."
+                    : "Tu módem no dejó recibir conexiones: desde una red que solo deja navegar quizá no puedan entrar."));
+            }
+
             _teamCard.Children.Add(CodeBox("¿No consigue entrar?", "Pega aquí la respuesta que te mande", "Conectar", code => Task.FromResult(team.Use(code))));
         }
 
         _teamCard.Children.Add(SettingsControls.Row("Ver las flechitas", null, SettingsControls.Switch(Others.ShowsArrows, v => Others.ShowsArrows = v, "Ver las flechitas")));
-        _teamCard.Children.Add(TeamAction(team.IsHost ? "Dejar de compartir" : "Salir", LeaveTeam, accent: false));
+        _teamCard.Children.Add(TeamAction(team.IsHost ? "Dejar de compartir" : "Salir", () => _ = LeaveTeam(), accent: false));
     }
+
+    /// <summary>Quién es y por dónde llega; todos llegan a quien invitó.</summary>
+    private static string About(Person person, Team team) =>
+        (person.Id == team.Me ? " (tú)" : string.Empty) + (!person.Connected ? ", sin conexión" : person.Id == 0 ? string.Empty : person.ByWeb ? ", por la web" : ", directo");
 
     private void Say(string title, string text)
     {

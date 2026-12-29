@@ -577,7 +577,7 @@ public sealed partial class MainWindow : Window
     private void Show(ReadyDocument ready, string? path, string? name = null, ProjectFile? file = null)
     {
         var document = ready.Document;
-        LeaveTeam();
+        _ = LeaveTeam();
         ClosePdf();
         _remakes = null;
         Banner.IsVisible = false;

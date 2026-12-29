@@ -3,13 +3,15 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace TeXSync.Collaboration;
 
 /// <summary>
 /// La conexión directa entre equipos, cifrada de punta a punta, sin ningún servidor en medio. Las dos partes se mandan paquetes a
 /// la vez para que sus módems las dejen pasar, y siguen intentando mientras no se cierre: tras un corte continúa sola.
-/// Los avisos llegan de uno en uno, desde un hilo propio.
+/// Si una red no deja pasar nada directo, quien entra llama a la puerta web de quien invitó (<see cref="WebDoor"/>), y vuelve al
+/// camino directo en cuanto funciona. Los avisos llegan de uno en uno, desde un hilo propio.
 /// </summary>
 internal sealed class Meeting : IAsyncDisposable
 {
@@ -28,6 +30,9 @@ internal sealed class Meeting : IAsyncDisposable
     private readonly byte[] _asked = Stun.Ask();
     private readonly TaskCompletionSource<IPEndPoint> _seenAs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly bool _open;
+    private WebDoor? _door;
+    private List<IPEndPoint> _places = [];
+    private Router? _router;
     private Task _work = Task.CompletedTask;
 
     /// <param name="open">Deja entrar a quien tenga el código, como hace quien invita.</param>
@@ -41,6 +46,15 @@ internal sealed class Meeting : IAsyncDisposable
     /// <summary>Si pregunta en internet con qué dirección se le ve; las pruebas no lo necesitan.</summary>
     internal static bool AsksMirrors { get; set; } = true;
 
+    /// <summary>Si le pide al módem que deje recibir conexiones; en las pruebas no hay módem.</summary>
+    internal static bool AsksRouter { get; set; } = true;
+
+    /// <summary>Solo para probar: como si la red no dejara pasar nada directo.</summary>
+    internal bool OnlyWeb { get; set; }
+
+    /// <summary>Si el módem abrió un puerto, así que se llega a la puerta web desde internet.</summary>
+    public bool Reachable => _router is not null;
+
     /// <summary>Alguien entró, volvió o se perdió su conexión.</summary>
     public event Action<Peer>? Changed;
 
@@ -51,11 +65,36 @@ internal sealed class Meeting : IAsyncDisposable
     public event Action<Peer, byte[]>? Glimpsed;
 
     /// <summary>Empieza a escuchar y averigua el código para que otro llegue aquí.</summary>
-    public async Task<string> StartAsync()
+    /// <param name="door">Si además abre una puerta web, para quien está en una red que solo deja navegar.</param>
+    public async Task<string> StartAsync(bool door)
     {
         _work = Task.WhenAll(Task.Run(ListenAsync), Task.Run(WorkAsync));
-        await AskMirrorsAsync().ConfigureAwait(false);
-        return new Invitation(!_open, _key, Places()).ToString();
+        if (door && _open)
+        {
+            _door = await Task.Run(() => WebDoor.Open(TakeWeb, WebGone)).ConfigureAwait(false);
+        }
+
+        await Task.WhenAll(AskMirrorsAsync(), AskRouterAsync()).ConfigureAwait(false);
+        var places = Places();
+        if (_router is { } router)
+        {
+            var open = new IPEndPoint(router.Address, router.Direct > 0 ? router.Direct : ((IPEndPoint)_socket.LocalEndPoint!).Port);
+            if (router.Direct > 0 ? !places.Contains(open) : !places.Exists(p => p.Address.Equals(router.Address)))
+            {
+                places.Insert(0, open);
+            }
+        }
+
+        lock (_gate)
+        {
+            _places = places;
+            foreach (var peer in _peers.Where(p => p is { Connected: true, ByWeb: true }))
+            {
+                TellWhere(peer);
+            }
+        }
+
+        return new Invitation(!_open, _key, places, _door is { } opened ? new Door(opened.Port, _router?.Port ?? 0, opened.Print) : null).ToString();
     }
 
     /// <summary>Busca a quien mandó ese código. Se puede llamar también con el código de respuesta.</summary>
@@ -66,11 +105,11 @@ internal sealed class Meeting : IAsyncDisposable
         {
             if (_peers.Find(p => p.Key.AsSpan().SequenceEqual(code.Key)) is { } known)
             {
-                known.Look(code.Places);
+                known.Look(code.Places, code.Door);
             }
             else if (Know(code.Key) is { } peer)
             {
-                peer.Look(code.Places);
+                peer.Look(code.Places, code.Door);
             }
             else
             {
@@ -125,8 +164,25 @@ internal sealed class Meeting : IAsyncDisposable
             _closing.Cancel();
         }
 
+        // Lo último que se dijo sale antes de cerrar la puerta.
+        if (_peers.Exists(p => p.ByWeb))
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        _door?.Dispose();
+        foreach (var peer in _peers)
+        {
+            peer.Place?.Web?.Dispose();
+        }
+
         _socket.Dispose();
         await _work.ConfigureAwait(false);
+        if (_router is { } router)
+        {
+            await router.DisposeAsync().ConfigureAwait(false);
+        }
+
         _own.Dispose();
         foreach (var peer in _peers)
         {
@@ -172,6 +228,19 @@ internal sealed class Meeting : IAsyncDisposable
 
         var asking = Task.WhenAll(_mirrors.Select(mirror => AskAsync(mirror.Host, mirror.Port)));
         await Task.WhenAny(_seenAs.Task, asking, Task.Delay(2000, _closing.Token)).ConfigureAwait(false);
+    }
+
+    /// <summary>El módem suele contestar en un segundo; si no, el código sale sin él.</summary>
+    private async Task AskRouterAsync()
+    {
+        if (!AsksRouter || _door is not { } door)
+        {
+            return;
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        limit.CancelAfter(6000);
+        _router = await Router.OpenAsync(door.Port, ((IPEndPoint)_socket.LocalEndPoint!).Port, () => _seenAs.Task.IsCompletedSuccessfully ? _seenAs.Task.Result.Address : null, limit.Token).ConfigureAwait(false);
     }
 
     private async Task AskAsync(string host, int port)
@@ -248,7 +317,10 @@ internal sealed class Meeting : IAsyncDisposable
             try
             {
                 var got = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, any, _closing.Token).ConfigureAwait(false);
-                Take(buffer.AsSpan(0, got.ReceivedBytes), (IPEndPoint)got.RemoteEndPoint);
+                if (!OnlyWeb)
+                {
+                    Take(buffer.AsSpan(0, got.ReceivedBytes), new Way((IPEndPoint)got.RemoteEndPoint));
+                }
             }
             catch (Exception exception) when (exception is OperationCanceledException or ObjectDisposedException)
             {
@@ -261,9 +333,32 @@ internal sealed class Meeting : IAsyncDisposable
         }
     }
 
-    private void Take(ReadOnlySpan<byte> packet, IPEndPoint from)
+    private void TakeWeb(WebLink link, ReadOnlyMemory<byte> packet) => Take(packet.Span, new Way(link));
+
+    /// <summary>Se cerró una conexión web: si alguien la usaba y también llega directo, sigue por ahí.</summary>
+    private void WebGone(WebLink link)
     {
-        if (packet.Length > 0 && packet[0] == 1)
+        lock (_gate)
+        {
+            if (_peers.Find(p => p.Place?.Web == link) is { Connected: true } peer)
+            {
+                if (peer.Direct.Way is { } direct && Environment.TickCount64 - peer.Direct.At < Peer.Silence)
+                {
+                    Move(peer, direct);
+                }
+                else
+                {
+                    Lose(peer);
+                }
+            }
+        }
+
+        _wake.Release();
+    }
+
+    private void Take(ReadOnlySpan<byte> packet, Way from)
+    {
+        if (from.Web is null && packet.Length > 0 && packet[0] == 1)
         {
             if (Stun.Answer(packet, _asked) is { } seen)
             {
@@ -294,6 +389,7 @@ internal sealed class Meeting : IAsyncDisposable
             ReadOnlySpan<byte> body = peer is null ? [] : peer.Open(packet, out newest);
             if (body.Length > 0)
             {
+                from.Web?.Proven = true;
                 Heard(peer!, body, newest, from);
             }
             else if (fresh is not null)
@@ -307,13 +403,19 @@ internal sealed class Meeting : IAsyncDisposable
         _wake.Release();
     }
 
-    private void Heard(Peer peer, ReadOnlySpan<byte> body, bool newest, IPEndPoint from)
+    private void Heard(Peer peer, ReadOnlySpan<byte> body, bool newest, Way from)
     {
         var now = Environment.TickCount64;
         var heardUs = BinaryPrimitives.ReadUInt32LittleEndian(body[1..]) == (uint)_run;
-        if (newest)
+        if (from.Web is null)
         {
-            peer.Place = from;
+            peer.Direct = (from, now);
+        }
+
+        // Preguntar si un camino sirve no es mudarse a él: quien pregunta se muda cuando le contestan, y avisa.
+        if (newest && (!peer.Connected || from.Like(peer.Place) || (Kind)body[0] != Kind.Ping))
+        {
+            Move(peer, from);
         }
 
         if (!heardUs)
@@ -327,6 +429,7 @@ internal sealed class Meeting : IAsyncDisposable
         if (!peer.Connected)
         {
             peer.Connected = true;
+            TellWhere(peer);
             peer.Stream.Resume();
             _news.Enqueue(() => Changed?.Invoke(peer));
         }
@@ -351,6 +454,9 @@ internal sealed class Meeting : IAsyncDisposable
                 var glimpse = content.ToArray();
                 _news.Enqueue(() => Glimpsed?.Invoke(peer, glimpse));
                 break;
+            case Kind.Where when Invitation.Read(Encoding.ASCII.GetString(content)) is { } where && where.Key.AsSpan().SequenceEqual(peer.Key):
+                (peer.Places, peer.Probed) = (where.Places, 0);
+                break;
             case Kind.Bye:
                 peer.Left = true;
                 Lose(peer);
@@ -358,10 +464,32 @@ internal sealed class Meeting : IAsyncDisposable
         }
     }
 
+    /// <summary>Desde ahora se le habla por ahí.</summary>
+    private void Move(Peer peer, Way way)
+    {
+        var before = peer.Place;
+        peer.Place = way;
+        if (!peer.Connected || way.Like(before))
+        {
+            return;
+        }
+
+        if (way.Web is null && peer.Door is not null)
+        {
+            Post(peer, Kind.Pong, [], way);
+            before?.Web?.CloseSoon();
+        }
+
+        _news.Enqueue(() => Changed?.Invoke(peer));
+    }
+
     private void Lose(Peer peer)
     {
         peer.Connected = false;
         peer.LostAt = Environment.TickCount64;
+
+        // Una conexión web muda puede tardar minutos en enterarse de que se cortó: se llama otra vez.
+        peer.Place?.Web?.Dispose();
         _news.Enqueue(() => Changed?.Invoke(peer));
     }
 
@@ -432,6 +560,12 @@ internal sealed class Meeting : IAsyncDisposable
                     Post(peer, Kind.Ping, [], peer.Place!);
                 }
 
+                if (peer.ByWeb && now - peer.Probed >= Peer.Again)
+                {
+                    peer.Probed = now;
+                    Probe(peer);
+                }
+
                 wait = Math.Min(wait, peer.Stream.Busy ? 15 : 500);
             }
             else if (!peer.Left)
@@ -441,15 +575,17 @@ internal sealed class Meeting : IAsyncDisposable
                 if (now - peer.Asked >= pause)
                 {
                     peer.Asked = now;
-                    foreach (var place in peer.Places)
-                    {
-                        Post(peer, Kind.Ping, [], place);
-                    }
-
-                    if (peer.Place is { } last && !peer.Places.Contains(last))
+                    Probe(peer);
+                    if (peer.Place is { } last && (last.Web is not null || !peer.Places.Contains(last.Address!)))
                     {
                         Post(peer, Kind.Ping, [], last);
                     }
+                }
+
+                if (peer is { Door: { } door, Dialing: false } && now >= peer.DialAfter)
+                {
+                    peer.Dialing = true;
+                    _ = DialAsync(peer, door);
                 }
 
                 wait = Math.Min(wait, pause);
@@ -459,8 +595,88 @@ internal sealed class Meeting : IAsyncDisposable
         return wait;
     }
 
-    private void Post(Peer peer, Kind kind, ReadOnlySpan<byte> content, IPEndPoint to) =>
-        Transmit(peer.Seal(kind, content, peer.Connected ? [] : _key), to);
+    /// <summary>Por la web, quien entró le dice a quien invitó dónde buscarlo directo.</summary>
+    private void TellWhere(Peer peer)
+    {
+        if (peer is { ByWeb: true, Door: not null } && _places.Count > 0)
+        {
+            Post(peer, Kind.Where, Encoding.ASCII.GetBytes(new Invitation(true, _key, _places).ToString()), peer.Place!);
+        }
+    }
+
+    /// <summary>Pregunta en todas sus direcciones si llega directo.</summary>
+    private void Probe(Peer peer)
+    {
+        foreach (var place in peer.Places)
+        {
+            Post(peer, Kind.Ping, [], new Way(place));
+        }
+    }
+
+    /// <summary>Llama a la puerta web en todas las direcciones a la vez y se queda con la primera que abra.</summary>
+    private async Task DialAsync(Peer peer, Door door)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+        limit.CancelAfter(Peer.Dial);
+        var calls = door.At(peer.Places).Select(p => WebLink.DialAsync(p, door.Print, limit.Token)).ToList();
+        WebLink? link = null;
+        while (calls.Count > 0)
+        {
+            var call = await Task.WhenAny(calls).ConfigureAwait(false);
+            calls.Remove(call);
+            if (await call.ConfigureAwait(false) is { } opened)
+            {
+                if (link is null)
+                {
+                    link = opened;
+                    await limit.CancelAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    opened.Abandon();
+                }
+            }
+        }
+
+        var use = false;
+        lock (_gate)
+        {
+            if (link is not null && !peer.Connected && !_closing.IsCancellationRequested)
+            {
+                use = true;
+                peer.Place = new Way(link);
+                Post(peer, Kind.Ping, [], peer.Place);
+            }
+        }
+
+        if (use)
+        {
+            await link!.RunAsync(packet => TakeWeb(link, packet)).ConfigureAwait(false);
+            WebGone(link);
+        }
+        else
+        {
+            link?.Abandon();
+        }
+
+        lock (_gate)
+        {
+            (peer.Dialing, peer.DialAfter) = (false, Environment.TickCount64 + 500);
+        }
+    }
+
+    private void Post(Peer peer, Kind kind, ReadOnlySpan<byte> content, Way to)
+    {
+        var packet = peer.Seal(kind, content, peer.Connected ? [] : _key);
+        if (to.Web is { } web)
+        {
+            web.Send(packet, onlyNow: kind == Kind.Glimpse);
+        }
+        else if (!OnlyWeb)
+        {
+            Transmit(packet, to.Address!);
+        }
+    }
 
     private void Transmit(ReadOnlySpan<byte> packet, IPEndPoint to)
     {

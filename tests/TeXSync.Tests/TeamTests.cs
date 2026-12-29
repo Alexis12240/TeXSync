@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -15,7 +16,7 @@ public sealed class TeamTests
 {
     private static readonly string[] Pieces = ["a", "ñ", "\\frac", "é", "😀", "\n", "una frase"];
 
-    static TeamTests() => Meeting.AsksMirrors = false;
+    static TeamTests() => Meeting.AsksMirrors = Meeting.AsksRouter = false;
 
     [Theory]
     [InlineData(1)]
@@ -204,6 +205,13 @@ public sealed class TeamTests
         Assert.NotNull(read);
         Assert.Equal(code.Key, read.Key);
         Assert.Equal(code.Places, read.Places);
+        Assert.Null(read.Door);
+        var withDoor = code with { Door = new Door(45443, 443, [.. Enumerable.Range(1, Door.PrintLength).Select(i => (byte)i)]) };
+        read = Invitation.Read(withDoor.ToString());
+        Assert.Equal(code.Places, read!.Places);
+        Assert.Equal((45443, 443), (read.Door!.Port, read.Door.Outside));
+        Assert.Equal(withDoor.Door.Print, read.Door.Print);
+        Assert.Equal(["192.168.1.20:45443", "7.7.7.7:443", "7.7.7.7:45443"], withDoor.Door.At([code.Places[0], new IPEndPoint(IPAddress.Parse("7.7.7.7"), 50123)]).Select(p => p.ToString()));
         Assert.Null(Invitation.Read(text[..^4]));
         Assert.Null(Invitation.Read(text[..50] + (text[50] == 'A' ? 'B' : 'A') + text[51..]));
         Assert.Null(Invitation.Read("hola"));
@@ -254,6 +262,48 @@ public sealed class TeamTests
         await post.Until(() => host.People.Length == 2);
         await host.DisposeAsync();
         await post.Until(() => ended);
+    }
+
+    [Fact]
+    public async Task Where_nothing_direct_passes_people_enter_through_the_web_door_and_go_direct_when_they_can()
+    {
+        var post = new Turns();
+        await using var host = new Team("Mariana", "Informe.tex", new string('a', 60_000), post.Post);
+        await using var luis = new Team("Luis", string.Empty, null, post.Post) { OnlyWeb = true };
+        await using var stranger = new Team("Nadie", string.Empty, null, post.Post) { OnlyWeb = true };
+        await Task.WhenAll(host.StartAsync(door: true), luis.StartAsync(), stranger.StartAsync());
+        var code = Invitation.Read(host.Code)!;
+        code = code with { Places = [new IPEndPoint(IPAddress.Loopback, code.Places[0].Port)] };
+
+        // Lo que llama a la puerta sin ser TeXSync no la rompe.
+        foreach (var noise in new[] { "GET / HTTP/1.1\r\n\r\n", "\u0016\u0003\u0001\u0002", string.Empty })
+        {
+            using var caller = new TcpClient();
+            await caller.ConnectAsync(IPAddress.Loopback, code.Door!.Port, TestContext.Current.CancellationToken);
+            await caller.GetStream().WriteAsync(Encoding.ASCII.GetBytes(noise), TestContext.Current.CancellationToken);
+        }
+
+        // Otro certificado, como el de quien mira lo que pasa por su red: no se sigue.
+        Assert.True(stranger.Use((code with { Door = code.Door! with { Print = new byte[Door.PrintLength] } }).ToString()));
+        Assert.True(luis.Use(code.ToString()));
+        await post.Until(() => luis.HasEntered && luis.People.Length == 2 && host.People.Length == 2);
+        Assert.True(host.People[1].ByWeb && luis.People[1].ByWeb);
+
+        post.Do(() => luis.Edit(new Splice(0, 0, "Por la web. "), joined: false));
+        await post.Until(() => host.Text.ToString() == luis.Text.ToString());
+        Assert.StartsWith("Por la web. a", host.Text.ToString(), StringComparison.Ordinal);
+
+        luis.OnlyWeb = false;
+        await post.Until(() => !host.People[1].ByWeb && !luis.People[1].ByWeb);
+        for (var i = 0; i < 40; i++)
+        {
+            post.Do(() => host.Edit(new Splice(host.Text.Length, 0, "z"), joined: false));
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        await post.Until(() => host.Text.ToString() == luis.Text.ToString() && luis.Text.ToString().EndsWith(new string('z', 40), StringComparison.Ordinal));
+        Assert.True(host.People[1].Connected);
+        Assert.False(stranger.HasEntered);
     }
 
     private const string Sample = "\\documentclass{article}\n\\begin{document}\n\\section{Uno}\nPrimer párrafo.\n\n\\section{Dos}\nSegundo párrafo.\n\\end{document}\n";

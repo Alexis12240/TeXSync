@@ -5,7 +5,8 @@ namespace TeXSync.Collaboration;
 /// <summary>Alguien que edita el documento.</summary>
 /// <param name="Id">0 es quien invitó; los demás, en el orden en que llegaron. También decide su color.</param>
 /// <param name="Connected">Si ahora mismo se sabe de esa persona.</param>
-internal sealed record Person(byte Id, string Name, bool Connected);
+/// <param name="ByWeb">Si llega por la web, porque su red no la deja llegar directo.</param>
+internal sealed record Person(byte Id, string Name, bool Connected, bool ByWeb = false);
 
 /// <summary>Dónde tiene alguien la flechita.</summary>
 internal enum Side : byte
@@ -104,7 +105,14 @@ internal sealed class Team : IAsyncDisposable
     /// <summary>Lo que hay que mandarle a otra persona para que llegue aquí: al invitar, el código; al entrar, la respuesta.</summary>
     public string Code { get; private set; } = string.Empty;
 
-    public async Task StartAsync() => Code = await _meeting.StartAsync().ConfigureAwait(true);
+    /// <summary>Si se puede llegar por la web desde fuera, porque el módem abrió un puerto.</summary>
+    public bool Reachable => _meeting.Reachable;
+
+    /// <summary>Solo para probar: como si la red de este equipo no dejara pasar nada directo.</summary>
+    internal bool OnlyWeb { get => _meeting.OnlyWeb; set => _meeting.OnlyWeb = value; }
+
+    /// <param name="door">Si quien invita deja entrar también por la web.</param>
+    public async Task StartAsync(bool door = false) => Code = await _meeting.StartAsync(door).ConfigureAwait(true);
 
     /// <summary>Usa el código que mandó otra persona: el de quien invita, para entrar, o el de quien no consigue entrar, para ayudarle.</summary>
     /// <returns>Falso si no es un código, o es del otro tipo.</returns>
@@ -181,7 +189,7 @@ internal sealed class Team : IAsyncDisposable
                 }
                 else
                 {
-                    People = [.. People.Select(p => p.Id == id ? p with { Connected = peer.Connected } : p)];
+                    People = [.. People.Select(p => p.Id == id ? p with { Connected = peer.Connected, ByWeb = peer.ByWeb } : p)];
                 }
 
                 TellPeople();
@@ -233,7 +241,7 @@ internal sealed class Team : IAsyncDisposable
                     var people = ImmutableArray.CreateBuilder<Person>();
                     for (int left = reader.ReadByte(); left > 0; left--)
                     {
-                        people.Add(new Person(reader.ReadByte(), Cut(reader.ReadString(), LongestName), reader.ReadBoolean()));
+                        people.Add(new Person(reader.ReadByte(), Cut(reader.ReadString(), LongestName), reader.ReadBoolean(), reader.ReadBoolean()));
                     }
 
                     People = people.ToImmutable();
@@ -262,7 +270,7 @@ internal sealed class Team : IAsyncDisposable
         }
 
         _guests[peer] = _next;
-        People = People.Add(new Person(_next++, name, true));
+        People = People.Add(new Person(_next++, name, true, peer.ByWeb));
         TellPeople();
         _meeting.Send(peer, [(byte)Message.Changes, .. Text.Missing(seen)]);
     }
@@ -333,6 +341,7 @@ internal sealed class Team : IAsyncDisposable
                     writer.Write(person.Id);
                     writer.Write(person.Name);
                     writer.Write(person.Connected);
+                    writer.Write(person.ByWeb);
                 }
             });
         }
