@@ -1486,6 +1486,13 @@ internal sealed partial class DocumentBuilder
     /// <summary>Lo que se abren las letras de un renglón de código; si son todas sueltas, lo mismo que en el anterior.</summary>
     private (double Pitch, double Width)? SpreadOf(Row row) => row.Words.Any(w => w.Letters.Count > 1) ? _spread = Row.Spread([row]) : _spread;
 
+    /// <summary>
+    /// Las palabras del renglón con sus fórmulas reunidas. En un título o en una nota se quedan como texto: la fórmula saldría con la
+    /// letra y el tamaño del párrafo, que no son los suyos.
+    /// </summary>
+    private IReadOnlyList<Word> Gathered(Row row, bool plain) =>
+        plain || _kind != DocumentKind.Article || Math.Abs(row.Size - _size) > _size * 0.03 ? row.Words : InlineFormulas.Gather(row);
+
     /// <param name="plain">Sin el tamaño, la negrita ni el color, que ya da el estilo.</param>
     /// <param name="back">El fondo del párrafo o de la celda: el de una letra que tenga otro es un resaltado.</param>
     private Written Inlines(IEnumerable<Row> rows, bool plain = false, string? back = null)
@@ -1508,7 +1515,7 @@ internal sealed partial class DocumentBuilder
                 }
             }
 
-            foreach (var word in row.Words)
+            foreach (var word in Gathered(row, plain))
             {
                 var space = previous is not null;
                 if (previous is not null && spread is { } open)

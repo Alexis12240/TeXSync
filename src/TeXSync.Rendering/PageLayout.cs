@@ -2711,6 +2711,9 @@ internal sealed partial class PageLayout
         {
             /// <summary>Si es un dibujo, lo que baja su línea y el alto de la letra en la que va, que es lo menos que mide la línea.</summary>
             public (double Drop, double Letter)? Drawing { get; init; }
+
+            /// <summary>Una fórmula entre el texto: su línea mide al menos lo que una de letras, aunque no haya ninguna.</summary>
+            public bool IsText { get; init; }
         }
 
         /// <summary>
@@ -2745,6 +2748,7 @@ internal sealed partial class PageLayout
             if (!equation.Display)
             {
                 AppendObject(0, size, box => new EquationPrimitive(formula, box, _size, 0, 0, inline), ascent);
+                _objects[^1] = _objects[^1] with { IsText = true };
                 return;
             }
 
@@ -3672,7 +3676,7 @@ internal sealed partial class PageLayout
                 {
                     if (item.Position == at)
                     {
-                        return new ObjectRun(item.Size, item.Ascent, defaults) { Drawing = item.Drawing };
+                        return new ObjectRun(item.Size, item.Ascent, defaults) { Drawing = item.Drawing, IsText = item.IsText };
                     }
 
                     if (item.Position > at)
@@ -3729,6 +3733,8 @@ internal sealed partial class PageLayout
             public bool IsTab { get; init; }
 
             public (double Drop, double Letter)? Drawing { get; init; }
+
+            public bool IsText { get; init; }
 
             public override Size Size => size;
 
@@ -3819,6 +3825,7 @@ internal sealed partial class PageLayout
                     case ObjectRun { Size.Height: > 0 } item when !item.IsTab || (FitsText && !written):
                         ascent = Math.Max(ascent, item.Baseline);
                         descent = Math.Max(descent, item.Drawing is { Drop: var drop } ? drop : item.Size.Height - item.Baseline);
+                        (ascent, descent) = item.IsText && !written ? (Math.Max(ascent, Mark.Above), Math.Max(descent, Mark.Below)) : (ascent, descent);
                         picture |= item.Drawing is not null;
                         (letter, spaces) = (Math.Max(letter, item.Drawing?.Letter ?? 0), item.Drawing is null ? spaces : before);
                         break;

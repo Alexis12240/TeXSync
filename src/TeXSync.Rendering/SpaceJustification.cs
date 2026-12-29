@@ -14,7 +14,8 @@ internal sealed class SpaceJustification(double width) : JustificationProperties
     {
         var spaces = new List<(ShapedTextRun Run, int Glyph)>();
         var position = 0;
-        var end = textLine.Length - textLine.TrailingWhitespaceLength;
+        var (trailing, blank) = Trailing(textLine);
+        var end = textLine.Length - trailing;
         foreach (var run in textLine.TextRuns)
         {
             if (run is ShapedTextRun { ShapedBuffer: var buffer } shaped)
@@ -38,7 +39,7 @@ internal sealed class SpaceJustification(double width) : JustificationProperties
             position += run.Length;
         }
 
-        var room = width - textLine.Width;
+        var room = width - (textLine.WidthIncludingTrailingWhitespace - blank);
         if (spaces.Count == 0 || room == 0 || !double.IsFinite(room))
         {
             return;
@@ -54,6 +55,35 @@ internal sealed class SpaceJustification(double width) : JustificationProperties
         {
             run.GlyphRun.GlyphInfos = run.ShapedBuffer;
         }
+    }
+
+    /// <summary>
+    /// Los espacios con los que acaba la línea y lo que miden. Avalonia cuenta también los de delante de una fórmula o de un dibujo que la
+    /// cierre, y la línea se pasaría del margen.
+    /// </summary>
+    private static (int Length, double Width) Trailing(TextLine line)
+    {
+        var (length, blank) = (0, 0.0);
+        foreach (var run in line.TextRuns.Reverse())
+        {
+            if (run is ShapedTextRun shaped)
+            {
+                if (!shaped.Text.Span.IsWhiteSpace())
+                {
+                    break;
+                }
+
+                blank += shaped.Size.Width;
+            }
+            else if (run is DrawableTextRun)
+            {
+                return (length, blank);
+            }
+
+            length += run.Length;
+        }
+
+        return (line.TrailingWhitespaceLength, line.WidthIncludingTrailingWhitespace - line.Width);
     }
 }
 

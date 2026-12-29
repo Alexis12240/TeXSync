@@ -623,9 +623,9 @@ internal sealed partial class FormulaReader
             {
                 latex.Append(atom.Text);
             }
-            else if (atom.Text is "⋅" or "·" && i + 2 < main.Count && main[i + 1].Text == atom.Text && main[i + 2].Text == atom.Text)
+            else if (atom.Text is "⋅" or "·" or "." && i + 2 < main.Count && main[i + 1].Text == atom.Text && main[i + 2].Text == atom.Text)
             {
-                latex.Append("\\cdots ");
+                latex.Append(atom.Text == "." ? "\\ldots " : "\\cdots ");
                 end = main[i += 2].Right;
             }
             else if (atom.IsBig)

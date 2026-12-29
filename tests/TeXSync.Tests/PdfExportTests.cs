@@ -43,6 +43,20 @@ public sealed partial class PdfExportTests
     }
 
     [Fact]
+    public async Task A_formula_in_a_paragraph_comes_back_from_a_pdf_with_its_spaces()
+    {
+        // Muchas fórmulas seguidas: alguna acaba un renglón y alguna lo empieza.
+        var document = Sample(1) with
+        {
+            Blocks = [new Paragraph(null, [.. Enumerable.Range(0, 60).SelectMany(i => new Inline[] { new TextRun(i % 3 == 0 ? "Aquí va " : "y sigue "), new Equation(i % 2 == 0 ? "n=13" : "x_{i}"), new TextRun(" ") }), new TextRun("y nada más.")]) { Alignment = ParagraphAlignment.Justify }],
+        };
+        var read = Formats.Pdf.PdfImport.Load(await Export(document)).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).ToList();
+        Assert.Equal(60, read.OfType<Equation>().Count(e => e.Latex is "n=13" or "x_{i}"));
+        var text = string.Concat(read.Select(i => i switch { TextRun run => run.Text, Equation => "$", _ => string.Empty }));
+        Assert.DoesNotContain(text.Split(' '), w => w.Contains('$', StringComparison.Ordinal) && w != "$");
+    }
+
+    [Fact]
     public async Task Plain_text_is_printed_as_outlines_not_as_an_image()
     {
         using var file = Pdfium.PdfFile.Open(await Export(Sample(3)), out _)!;

@@ -82,7 +82,8 @@ internal sealed partial class DocumentBuilder
     private (double Above, double Below) Natural(Row row, ParagraphStyle? title)
     {
         var (above, below) = (0.0, 0.0);
-        foreach (var letter in row.Words.SelectMany(w => w.Letters).Select(l => l.Glyph).DistinctBy(g => (g.Font, Math.Round(g.Size, 1), Math.Round(g.Baseline - row.Baseline))))
+        // Una fórmula mide lo que la letra del párrafo, no lo que la fuente de la que salió.
+        foreach (var letter in Gathered(row, title is not null).SelectMany(w => w.Letters).Where(l => l.Latex is null).Select(l => l.Glyph).DistinctBy(g => (g.Font, Math.Round(g.Size, 1), Math.Round(g.Baseline - row.Baseline))))
         {
             var format = FormatOf(letter, row, plain: title is not null);
             var (up, down) = _fonts.MetricsOf(format.Font ?? title?.FontFamily ?? _family, format.Bold || title?.Bold == true || (title is null && _font.Bold));

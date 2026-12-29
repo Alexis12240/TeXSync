@@ -165,6 +165,14 @@ internal sealed partial class DocumentBuilder
     /// <summary>Junta dos renglones: con un espacio o, si el primero acaba en una palabra partida, sin él y sin el guion.</summary>
     private (ImmutableArray<Inline> Text, bool IsDivided) Join(ImmutableArray<Inline> first, ImmutableArray<Inline> second)
     {
+        if (first is [.., Equation or TextRun] && second is [Equation or TextRun, ..] && (first[^1] is Equation || second[0] is Equation))
+        {
+            // Una fórmula no se parte en dos renglones: lo que hay entre ella y lo que sigue es un espacio.
+            return (first[^1] is TextRun before
+                ? [.. first.RemoveAt(first.Length - 1), before with { Text = before.Text + " " }, .. second]
+                : [.. first, .. second[0] is TextRun after ? second.SetItem(0, after with { Text = " " + after.Text }) : [new TextRun(" "), .. second]], false);
+        }
+
         if (first is not [.., TextRun last] || second is not [TextRun next, ..])
         {
             return (first.AddRange(second), false);

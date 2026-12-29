@@ -38,6 +38,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Dibujos, fotos recortadas y gráficas con rótulos girados | Figura: ese trozo de página como PDF, sin perder nitidez |
    | Imagen con texto al lado, como un logotipo o un código QR | Imagen anclada a ese texto, que la rodea; las demás van en su propio renglón |
    | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |
+   | Letra de las que solo se usan en fórmulas, dentro de un párrafo | Ecuación en el texto, con los signos, números, índices y funciones pegados a ella; si algo no se lee con seguridad, texto. Los paréntesis y la puntuación de alrededor son del texto |
    | Texto, raya o logotipo que se repite en el margen a la misma altura en al menos una cuarta parte de las páginas, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Renglón todo en letra de máquina, en un texto que no va en ella | Un párrafo por renglón de código, con sus huecos en espacios |
@@ -75,7 +76,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 ## Límites
 
-- Las fórmulas con un paréntesis, una llave o una flecha dibujados con trazos y no con letras quedan como figura: leídas, les faltaría esa parte. Las que van dentro de un párrafo quedan como texto.
+- Las fórmulas con un paréntesis, una llave o una flecha dibujados con trazos y no con letras quedan como figura: leídas, les faltaría esa parte. Las de un título o de una nota quedan como texto, porque saldrían con el tamaño del párrafo.
 - De un PDF de LaTeX se dice que lo es, por el programa que lo firma o por sus letras de fórmula, y cuántos dibujos hechos en él, como los de TikZ, quedan como imagen. No se vuelven a escribir en TikZ.
 - Las esquinas redondeadas de un recuadro quedan rectas: ni las tablas ni los párrafos de Word las tienen.
 - Los números de un código quedan dentro de su recuadro, aunque en el original vayan fuera.
