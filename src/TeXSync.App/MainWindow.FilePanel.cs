@@ -150,12 +150,11 @@ public sealed partial class MainWindow
         Curtain.Place(Home.Dome.Now);
         Curtain.IsVisible = true;
         Veil.IsVisible = !covered;
-        if (Home.Front.Bounds is { Width: >= 1, Height: >= 1 } area)
+        if (Home.Front.Bounds is { Width: >= 1, Height: >= 1 })
         {
-            var picture = new RenderTargetBitmap(PixelSize.FromSize(area.Size, RenderScaling), new Vector(96 * RenderScaling, 96 * RenderScaling));
             // Sin fondo detrás, las letras afinadas por subpíxel saldrían con el borde negro.
             TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Antialias);
-            picture.Render(Home.Front);
+            var picture = new Snapshot(Home.Front, RenderScaling);
             TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Unspecified);
             Ghost.Source = picture;
             Ghost.IsVisible = true;

@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using TeXSync.App;
 using TeXSync.Formats.Docx;
@@ -103,6 +105,43 @@ public sealed class SplitViewTests
         Assert.Equal(before.Center.X, after.Center.X, 1.0);
         Assert.Null(view.PlaceOf(page + 1));
         window.Close();
+    });
+
+    /// <summary>Con Windows a otra escala, la foto de lo que se va mide lo mismo que lo que se cerró y se ve entera.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    public void What_leaves_looks_as_it_did_at_any_scale(double scale) => Headless.Run(() =>
+    {
+        var half = new Avalonia.Controls.Border { Width = 100, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Red };
+        var pane = new Avalonia.Controls.Border { Width = 200, Height = 120, Background = Brushes.Blue, Child = half, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var main = new MainWindow { Width = Wide, Height = 800 };
+        var desk = new Panel { Children = { pane } };
+        var window = new Window { Width = 400, Height = 300, Content = desk };
+        main.Show();
+        main.SetRenderScaling(scale);
+        window.Show();
+        window.SetRenderScaling(scale);
+        Dispatcher.UIThread.RunJobs();
+        var before = Reds();
+        desk.Children.Add(main.Photo(pane)!);
+        desk.Children.Remove(pane);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(100 * scale, before, 1.0);
+        Assert.Equal(before, Reds());
+        window.Close();
+        main.Close();
+
+        // Los puntos rojos de un renglón: la mitad de lo que se fotografía.
+        int Reds()
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            using var pixels = frame.Lock();
+            var row = new int[pixels.Size.Width];
+            System.Runtime.InteropServices.Marshal.Copy(pixels.Address + (pixels.RowBytes * 20), row, 0, row.Length);
+            return row.Count(p => p == row[0]);
+        }
     });
 
     [Fact]

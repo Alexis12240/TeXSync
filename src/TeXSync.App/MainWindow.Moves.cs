@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using TeXSync.Rendering;
 
@@ -355,16 +354,14 @@ public sealed partial class MainWindow
     // ---- Las fotos de lo que se cierra ----
 
     /// <summary>Una foto de algo que se ve; <c>null</c> si no ocupa nada.</summary>
-    private Image? Photo(Control control)
+    internal Image? Photo(Control control)
     {
         if (control.Bounds is not { Width: >= 1, Height: >= 1 } area)
         {
             return null;
         }
 
-        var picture = new RenderTargetBitmap(PixelSize.FromSize(area.Size, RenderScaling), new Vector(96 * RenderScaling, 96 * RenderScaling));
-        picture.Render(control);
-        return new Image { Source = picture, Width = area.Width, Height = area.Height, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        return new Image { Source = new Snapshot(control, RenderScaling), Width = area.Width, Height = area.Height, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     }
 
     /// <summary>Pone la foto donde estaba lo que se cerró y la lleva hasta que no se ve.</summary>
@@ -410,7 +407,7 @@ public sealed partial class MainWindow
 
     private static void Drop(Image? photo)
     {
-        if (photo?.Source is RenderTargetBitmap picture)
+        if (photo?.Source is Snapshot picture)
         {
             (photo.Parent as Panel)?.Children.Remove(photo);
             photo.Source = null;
