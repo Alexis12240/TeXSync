@@ -590,7 +590,7 @@ internal sealed partial class LatexWriter
     /// <summary>Ecuación de bloque con sus números.</summary>
     private string Numbered(Equation equation)
     {
-        var latex = equation.Latex.Trim();
+        var latex = LatexText.TrimFormula(equation.Latex);
         UseMath(latex);
         var numbers = equation.Numbers;
         if (numbers.FirstOrDefault(n => n is { Automatic: true, Within: > 0 }) is { } within && _numbersHeadings && Source is null)

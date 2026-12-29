@@ -55,7 +55,7 @@ internal sealed partial class Formula
 
         try
         {
-            if (TryLayout(latex, display, out var error) is { } list)
+            if (TryLayout(Spaced(latex), display, out var error) is { } list)
             {
                 return new Formula(latex, list, null);
             }
@@ -97,6 +97,18 @@ internal sealed partial class Formula
             return new Formula(latex, null, exception.Message);
         }
     }
+
+    /// <summary>
+    /// Un <c>+</c> o un <c>\cdot</c> junto a un espacio escrito (<c>«\ »</c>) pierde en RaTeX el espacio que TeX le pone a cada lado:
+    /// un grupo vacío entre los dos se lo devuelve. El <c>+</c> y el <c>-</c> que siguen a otro signo son de un número y no lo llevan.
+    /// Al que acaba la fórmula, RaTeX le quita el blanco y no entiende la barra que queda: lleva otro grupo detrás.
+    /// </summary>
+    private static string Spaced(string latex) => latex.Contains("\\ ", StringComparison.Ordinal)
+        ? Operator.Replace(latex, m => (m.Groups["before"].Length > 0 ? m.Groups["before"].Value + "{}" : string.Empty) + m.Groups["sign"].Value + (m.Groups["after"].Length > 0 ? "{}" + m.Groups["after"].Value : string.Empty)) + (latex.EndsWith("\\ ", StringComparison.Ordinal) ? "{}" : string.Empty)
+        : latex;
+
+    [GeneratedRegex(@"(?<=(?<!\\[a-zA-Z]*)[\w)\]}']|\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|eta|theta|lambda|mu|rho|sigma|tau|phi|varphi|omega|Delta|Omega))(?<before>(?:\\ )*)(?<sign>[+\-]|\\(?:cdot|times|div|pm)(?![a-zA-Z]))(?<after>\\ )?")]
+    private static partial Regex Operator { get; }
 
     /// <summary>Lo que RaTeX dice que no conoce: una orden o un entorno.</summary>
     [GeneratedRegex(@"Undefined control sequence: \\(?<name>[a-zA-Z]+)|No such environment: (?<environment>[^\s]+)")]

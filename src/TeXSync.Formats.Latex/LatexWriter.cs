@@ -1049,7 +1049,7 @@ internal sealed partial class LatexWriter
 
     private string Formula(Equation equation, bool heading)
     {
-        var latex = equation.Latex.Trim();
+        var latex = LatexText.TrimFormula(equation.Latex);
         UseMath(latex);
         return equation.Display && !heading ? "\n\\[\n" + latex + "\n\\]\n" : "$" + latex + "$";
     }
