@@ -292,12 +292,10 @@ public sealed unsafe class PdfPage : IDisposable
                 // La f y otras asoman por encima del espacio que las sigue, y el hueco parece menor: vale el que PDFium deduce por su avance.
                 afterSpace |= isGuessed && glyphs.Count > 0 && char.IsLetter(glyphs[^1].Text[0]) && char.IsLetter(letter[0]) && box.Left - glyphs[^1].Right > size * 0.1;
                 var font = FontOf(text, i, fonts);
-                double left, right, bottom, top;
-                var ink = (font.IsExtension || (font.IsMath && Grows.Contains(letter[0], StringComparison.Ordinal))) && Native.FPDFText_GetCharBox(text, i, &left, &right, &bottom, &top) != 0
-                    ? FromUser(new Native.Rect { Left = (float)left, Bottom = (float)bottom, Right = (float)right, Top = (float)top }) : default;
+                var ink = InkOf(text, i, font, letter, size);
                 glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, font, color, afterSpace)
                 {
-                    Ink = ink.Height > (font.IsExtension || !Fences.Contains(letter[0], StringComparison.Ordinal) ? 0 : size * 1.3) ? (ink.Top, ink.Bottom) : null,
+                    Ink = ink is { } grown ? (grown.Top, grown.Bottom) : null,
                     Tag = tags.Count > 0 ? tags.GetValueOrDefault(Native.FPDFText_GetTextObject(text, i)) : null,
                 });
                 (afterSpace, isGuessed) = (false, false);
@@ -337,6 +335,53 @@ public sealed unsafe class PdfPage : IDisposable
 
     /// <summary>Los que también se escriben en su tamaño de siempre.</summary>
     private const string Fences = "()[]{}⟨⟩⌊⌋⌈⌉|‖∣∥";
+
+    /// <summary>Lo que pinta un signo que crece con la fórmula; <c>null</c> si no crece o tiene su tamaño de siempre.</summary>
+    private PdfBox? InkOf(nint text, int index, PdfFont font, string letter, double size)
+    {
+        double left, right, bottom, top;
+        if (!(font.IsExtension || (font.IsMath && Grows.Contains(letter[0], StringComparison.Ordinal))) || Native.FPDFText_GetCharBox(text, index, &left, &right, &bottom, &top) == 0)
+        {
+            return null;
+        }
+
+        var ink = FromUser(new Native.Rect { Left = (float)left, Bottom = (float)bottom, Right = (float)right, Top = (float)top });
+        return ink.Height > (font.IsExtension || !Fences.Contains(letter[0], StringComparison.Ordinal) ? 0 : size * 1.3) ? ink : null;
+    }
+
+    /// <summary>La letra con su línea base, su tamaño y, si es un signo grande de una fórmula, cuál es y hasta dónde llega.</summary>
+    internal PdfLetter Place(nint text, int index, PdfLetter letter)
+    {
+        Native.Matrix matrix;
+        double x, y;
+        if (letter.Box.Width <= 0 || Native.FPDFText_GetCharOrigin(text, index, &x, &y) == 0 || Native.FPDFText_GetMatrix(text, index, &matrix) == 0)
+        {
+            return letter;
+        }
+
+        // Todas las letras de un mismo objeto de texto tienen la misma fuente.
+        var owner = Native.FPDFText_GetTextObject(text, index);
+        if (_lastFont is not { } last || last.Owner != owner || index == 0 || owner == 0)
+        {
+            _lastFont = last = (owner, FontOf(text, index, _fonts));
+        }
+
+        var (dx, dy) = Turn(matrix.A, matrix.B);
+        var fontSize = Native.FPDFText_GetFontSize(text, index);
+        var size = fontSize * Math.Sqrt((matrix.C * matrix.C) + (matrix.D * matrix.D));
+        var shown = TeXSymbols.Of(last.Font, Native.FPDFText_GetUnicode(text, index), letter.Box.Width / Math.Max(1, size)) ?? letter.Text;
+        return letter with
+        {
+            Text = shown,
+            Baseline = Point(x, y).Y,
+            Size = size,
+            IsTurned = dx <= 0 || Math.Abs(dy) > dx * 0.1,
+            Ink = shown.Length > 0 ? InkOf(text, index, last.Font, shown, size) : null,
+        };
+    }
+
+    private readonly Dictionary<(string, int), PdfFont> _fonts = [];
+    private (nint Owner, PdfFont Font)? _lastFont;
 
     private static PdfFont FontOf(nint text, int index, Dictionary<(string, int), PdfFont> known)
     {

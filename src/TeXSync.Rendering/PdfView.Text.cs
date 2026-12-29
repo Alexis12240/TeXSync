@@ -13,9 +13,10 @@ namespace TeXSync.Rendering;
 public sealed partial class PdfView
 {
     private readonly Dictionary<int, ImmutableArray<PdfLetter>> _letters = [];
+    private readonly Dictionary<int, PdfReading> _readings = [];
     private readonly DispatcherTimer _searchTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
 
-    /// <summary>Donde empezó la selección y donde está ahora: la página y el hueco entre dos de sus letras.</summary>
+    /// <summary>Donde empezó la selección y donde está ahora: la página y el puesto de la letra que sigue, en el orden en que se lee.</summary>
     private (int Page, int At)? _anchor;
     private (int Page, int At)? _caret;
 
@@ -29,6 +30,25 @@ public sealed partial class PdfView
     public event Action? SearchChanged;
 
     private ImmutableArray<PdfLetter> LettersOf(int page) => _letters.TryGetValue(page, out var known) ? known : _letters[page] = _file.Letters(page);
+
+    private PdfReading ReadingOf(int page) => _readings.TryGetValue(page, out var known) ? known : _readings[page] = new PdfReading(LettersOf(page), _sizes[page].Width, _sizes[page].Height);
+
+    /// <summary>Olvida las letras de una página, o las de todas, porque cambiaron.</summary>
+    private void ForgetText(int? page = null)
+    {
+        if (page is { } one)
+        {
+            _letters.Remove(one);
+            _readings.Remove(one);
+            return;
+        }
+
+        _letters.Clear();
+        _readings.Clear();
+    }
+
+    /// <summary>Si es una palabra en algún idioma. Con ella se sabe si el guion al final de un renglón parte una palabra o es suyo.</summary>
+    public Func<string, bool>? KnowsWord { get; set; }
 
     // ---- Selección ----
 
@@ -48,15 +68,16 @@ public sealed partial class PdfView
 
         for (var page = selection.First.Page; page <= selection.Last.Page; page++)
         {
-            yield return (page, page == selection.First.Page ? selection.First.At : 0, page == selection.Last.Page ? selection.Last.At : LettersOf(page).Length);
+            yield return (page, page == selection.First.Page ? selection.First.At : 0, page == selection.Last.Page ? selection.Last.At : ReadingOf(page).Count);
         }
     }
 
-    public string SelectedText => string.Join('\n', SelectedParts().Select(p => string.Concat(LettersOf(p.Page)[p.First..p.End].Select(l => l.Text)))).ReplaceLineEndings().Trim();
+    /// <summary>El texto seleccionado, con sus párrafos enteros: sin los renglones de la página ni las palabras que parten.</summary>
+    public string SelectedText => PdfReading.TextOf([.. SelectedParts().Select(p => (ReadingOf(p.Page), p.First, p.End))], KnowsWord).ReplaceLineEndings();
 
     public void SelectPage()
     {
-        (_anchor, _caret) = ((_shown - 1, 0), (_shown - 1, LettersOf(_shown - 1).Length));
+        (_anchor, _caret) = ((_shown - 1, 0), (_shown - 1, ReadingOf(_shown - 1).Count));
         ShowSelection();
     }
 
@@ -66,76 +87,16 @@ public sealed partial class PdfView
         SelectionChanged?.Invoke();
     }
 
-    /// <summary>El hueco entre letras más cercano a un punto.</summary>
-    private int PlaceAt(int page, double x, double y)
-    {
-        var letters = LettersOf(page);
-        var (best, distance) = (0, double.MaxValue);
-        for (var i = 0; i < letters.Length; i++)
-        {
-            var box = letters[i].Box;
-            if (box.Width <= 0 || letters[i].Text.Length == 0)
-            {
-                continue;
-            }
-
-            var down = Math.Max(0, Math.Max(box.Top - y, y - box.Bottom));
-            var across = Math.Max(0, Math.Max(box.Left - x, x - box.Right));
-            if ((down * 8) + across < distance)
-            {
-                distance = (down * 8) + across;
-                best = x > (box.Left + box.Right) / 2 ? i + 1 : i;
-            }
-        }
-
-        return best;
-    }
-
-    private bool IsOverText(int page, double x, double y) => LettersOf(page).Any(l => l.Box.Width > 0 && l.Text.Length > 0 && l.Box.Contains(x, y));
+    private bool IsOverText(int page, double x, double y) => ReadingOf(page).IsOver(x, y);
 
     private void SelectWord(int page, double x, double y)
     {
-        var letters = LettersOf(page);
-        var at = Math.Clamp(PlaceAt(page, x, y), 0, Math.Max(0, letters.Length - 1));
-        bool IsWord(int i) => i >= 0 && i < letters.Length && letters[i].Text is { Length: > 0 } text && (char.IsLetterOrDigit(text[0]) || char.IsSurrogate(text[0]) || text[0] == '_');
-        at = IsWord(at) ? at : at - 1;
-        if (!IsWord(at))
+        var reading = ReadingOf(page);
+        if (reading.WordAt(reading.PlaceAt(x, y)) is var (first, end) && first < end)
         {
-            return;
+            (_anchor, _caret) = ((page, first), (page, end));
+            ShowSelection();
         }
-
-        var (first, end) = (at, at + 1);
-        while (IsWord(first - 1))
-        {
-            first--;
-        }
-
-        while (IsWord(end))
-        {
-            end++;
-        }
-
-        (_anchor, _caret) = ((page, first), (page, end));
-        ShowSelection();
-    }
-
-    /// <summary>Un rectángulo por renglón de unas letras seguidas.</summary>
-    private List<PdfBox> Rows(int page, int first, int end)
-    {
-        var rows = new List<PdfBox>();
-        foreach (var letter in LettersOf(page)[first..end].Where(l => l.Box.Width > 0 && l.Text is { Length: > 0 } and not "\n"))
-        {
-            if (rows.Count > 0 && rows[^1] is var row && Math.Abs(((row.Top + row.Bottom) / 2) - ((letter.Box.Top + letter.Box.Bottom) / 2)) < Math.Max(row.Height, letter.Box.Height) * 0.6 && letter.Box.Left > row.Left - 1)
-            {
-                rows[^1] = row.Union(letter.Box);
-            }
-            else
-            {
-                rows.Add(letter.Box);
-            }
-        }
-
-        return rows;
     }
 
     private void RenderText(DrawingContext context, int page)
@@ -144,19 +105,96 @@ public sealed partial class PdfView
         {
             if (_matches[i].Page == page && _matches[i].Last < LettersOf(page).Length)
             {
-                foreach (var row in Rows(page, _matches[i].First, _matches[i].Last + 1))
+                foreach (var box in MatchBoxes(_matches[i]))
                 {
-                    context.FillRectangle(i == CurrentMatch ? CurrentMatchBrush : MatchBrush, OnSheets(page, row));
+                    context.FillRectangle(i == CurrentMatch ? CurrentMatchBrush : MatchBrush, OnSheets(page, box));
                 }
             }
         }
 
-        foreach (var part in SelectedParts().Where(p => p.Page == page))
+        foreach (var part in SelectedParts().Where(p => p.Page == page && p.First < p.End))
         {
-            foreach (var row in Rows(page, part.First, part.End))
+            context.DrawGeometry(SelectionBrush, null, OutlineOf([.. ReadingOf(page).Boxes(part.First, part.End, filled: true).Select(b => OnSheets(page, b))]));
+        }
+    }
+
+    private IEnumerable<PdfBox> MatchBoxes((int Page, int First, int Last, string, string, string) match) =>
+        ReadingOf(match.Page).PlacesOf(match.First, match.Last).SelectMany(p => ReadingOf(match.Page).Boxes(p.First, p.End));
+
+    /// <summary>
+    /// Una sola figura con unos rectángulos que van de arriba abajo: los que se tocan comparten contorno, y donde dos se pisan no se ve más
+    /// oscuro, porque se pinta una vez.
+    /// </summary>
+    private static StreamGeometry OutlineOf(List<Rect> rows)
+    {
+        const double round = 3;
+        var outline = new StreamGeometry();
+        using var context = outline.Open();
+        context.SetFillRule(FillRule.NonZero);
+        for (var first = 0; first < rows.Count;)
+        {
+            var end = first + 1;
+            while (end < rows.Count && Math.Abs(rows[end].Top - rows[end - 1].Bottom) < 0.01 && rows[end].Left < rows[end - 1].Right - (round * 2) && rows[end].Right > rows[end - 1].Left + (round * 2))
             {
-                context.FillRectangle(SelectionBrush, OnSheets(page, row));
+                end++;
             }
+
+            // Baja por la derecha y sube por la izquierda. Dos bordes casi iguales son el mismo: el de más afuera.
+            var stack = rows[first..end];
+            for (var i = 1; i < stack.Count; i++)
+            {
+                var (above, below, near) = (stack[i - 1], stack[i], stack[i].Height * 0.3);
+                var (left, right) = (Math.Abs(above.Left - below.Left) < near ? Math.Min(above.Left, below.Left) : double.NaN, Math.Abs(above.Right - below.Right) < near ? Math.Max(above.Right, below.Right) : double.NaN);
+                (stack[i - 1], stack[i]) = (Fit(above, left, right), Fit(below, left, right));
+            }
+
+            var corners = new List<Point>();
+            foreach (var row in stack)
+            {
+                corners.AddRange([row.TopRight, row.BottomRight]);
+            }
+
+            foreach (var row in stack.AsEnumerable().Reverse())
+            {
+                corners.AddRange([row.BottomLeft, row.TopLeft]);
+            }
+
+            Draw(corners);
+            first = end;
+        }
+
+        return outline;
+
+        static Rect Fit(Rect row, double left, double right) => new(new Point(double.IsNaN(left) ? row.Left : left, row.Top), new Point(double.IsNaN(right) ? row.Right : right, row.Bottom));
+
+        void Draw(List<Point> corners)
+        {
+            // Sin los que no doblan.
+            corners = [.. corners.Where((c, i) => corners[(i + 1) % corners.Count] != c)];
+            corners = [.. corners.Where((c, i) => corners[(i + corners.Count - 1) % corners.Count] is var before && corners[(i + 1) % corners.Count] is var after && !((before.X == c.X && c.X == after.X) || (before.Y == c.Y && c.Y == after.Y)))];
+            for (var i = 0; i < corners.Count; i++)
+            {
+                var (before, corner, after) = (corners[(i + corners.Count - 1) % corners.Count], corners[i], corners[(i + 1) % corners.Count]);
+                var (enter, leave) = (Toward(corner, before), Toward(corner, after));
+                if (i == 0)
+                {
+                    context.BeginFigure(enter, isFilled: true);
+                }
+                else
+                {
+                    context.LineTo(enter);
+                }
+
+                context.QuadraticBezierTo(corner, leave);
+            }
+
+            context.EndFigure(isClosed: true);
+        }
+
+        static Point Toward(Point corner, Point other)
+        {
+            var length = Point.Distance(corner, other);
+            return corner + ((other - corner) * (Math.Min(round, length / 2) / length));
         }
     }
 
@@ -241,7 +279,7 @@ public sealed partial class PdfView
 
         CurrentMatch = index;
         var match = _matches[index];
-        if (Rows(match.Page, match.First, match.Last + 1) is [var row, ..])
+        if (MatchBoxes(match).FirstOrDefault() is { Width: > 0 } row)
         {
             Reveal(match.Page, row);
         }

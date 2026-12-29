@@ -144,8 +144,12 @@ public sealed partial class MainWindow
     // ---- Abrir y cerrar ----
 
     /// <summary>Lee un PDF; las excepciones son las de no poder leerlo.</summary>
-    private static PdfView ReadPdf(byte[] bytes, bool readOnly = false) =>
-        PdfView.Open(bytes, out var locked, readOnly) ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.") { Source = "TeXSync" };
+    private static PdfView ReadPdf(byte[] bytes, bool readOnly = false)
+    {
+        var pdf = PdfView.Open(bytes, out var locked, readOnly) ?? throw new InvalidDataException(locked ? "El PDF está protegido con contraseña." : "El PDF está dañado o no es un PDF.") { Source = "TeXSync" };
+        pdf.KnowsWord = Spelling.Knows;
+        return pdf;
+    }
 
     /// <summary>Enseña un PDF en esta ventana.</summary>
     internal void ShowPdf(PdfView pdf, string? path, string name)
