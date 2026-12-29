@@ -768,27 +768,10 @@ internal sealed record ImagePrimitive(Lazy<Bitmap?>? Picture, Rect Box, Image So
             return;
         }
 
-        // El recorte elige la parte de la imagen original; un recorte negativo deja ese lado en blanco.
-        var (w, h) = (Bitmap.Size.Width, Bitmap.Size.Height);
-        var visible = new Rect(w * crop.Left, h * crop.Top, w * (1 - crop.Left - crop.Right), h * (1 - crop.Top - crop.Bottom));
-        if (visible.Width <= 0 || visible.Height <= 0)
+        if (Pictures.Cut(Bitmap, crop, Box) is var (source, target))
         {
-            return;
+            DarkPaper.DrawPhoto(context, Bitmap, source, target);
         }
-
-        var source = visible.Intersect(new Rect(Bitmap.Size));
-        if (source.Width <= 0 || source.Height <= 0)
-        {
-            return;
-        }
-
-        var (sx, sy) = (Box.Width / visible.Width, Box.Height / visible.Height);
-        var target = new Rect(
-            Box.X + ((source.X - visible.X) * sx),
-            Box.Y + ((source.Y - visible.Y) * sy),
-            source.Width * sx,
-            source.Height * sy);
-        DarkPaper.DrawPhoto(context, Bitmap, source, target);
     }
 }
 

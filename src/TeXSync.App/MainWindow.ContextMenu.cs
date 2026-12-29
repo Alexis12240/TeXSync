@@ -272,10 +272,14 @@ public sealed partial class MainWindow
             menu.Command("\ue3c9", "Editar el texto...", () => _ = Pages.EditDiagramTextAsync(), !lines.IsEmpty);
         }
 
-        if (Pages.CanCrop)
+        if (Pages.CanFrame)
         {
             menu.Rule();
-            menu.Command("\ue3be", "Recortar", ToggleCrop);
+            if (Pages.CanCrop)
+            {
+                menu.Command("\ue3be", "Recortar", ToggleCrop);
+            }
+
             if (Pages.IsCropped)
             {
                 menu.Command("\ue3f4", "Mostrar entera", Pages.ClearCrop);

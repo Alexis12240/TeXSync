@@ -45,8 +45,14 @@ internal sealed partial class DocumentEditor
 
     private (CropView Start, int Page, CropSide Side, Point From, CropView Now)? _cropDrag;
 
-    /// <summary>¿Hay una sola imagen elegida, que se puede recortar?</summary>
-    public bool CanCrop => !ReadOnly && SelectedDrawings.Count == 1 && CurrentDrawing?.IsPicture() == true;
+    /// <summary>¿Hay una sola imagen elegida?</summary>
+    public bool CanFrame => !ReadOnly && SelectedDrawings.Count == 1 && CurrentDrawing?.IsPicture() == true;
+
+    /// <summary>
+    /// ¿Se puede recortar? Un dibujo hecho con código de LaTeX, no: en el <c>.tex</c> quedaría una foto en lugar de su código. Si ya
+    /// venía recortado, se puede mostrar entero.
+    /// </summary>
+    public bool CanCrop => CanFrame && Document.Resources.Find(CurrentDrawing is Image image ? image.ResourceId : ((PreservedInline)CurrentDrawing!).Shape!.Picture!)?.Drawing is null;
 
     /// <summary>¿Se está recortando la imagen elegida? Acaba al elegir otra cosa, con <see cref="EndCrop"/> o con un clic fuera.</summary>
     public bool IsCropping { get; private set; }
@@ -80,7 +86,7 @@ internal sealed partial class DocumentEditor
     /// <summary>Vuelve a mostrar entera la imagen elegida, sin cambiar su escala.</summary>
     public void ClearCrop()
     {
-        if (CanCrop && IsCropped && SelectedImage is { } selected && Placed(selected) is (_, { } placed) && ViewOf(placed) is { } view)
+        if (CanFrame && IsCropped && SelectedImage is { } selected && Placed(selected) is (_, { } placed) && ViewOf(placed) is { } view)
         {
             Keep(view, view with { Kept = view.Full });
         }

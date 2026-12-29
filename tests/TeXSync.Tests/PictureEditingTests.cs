@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia;
 using TeXSync.App;
 using TeXSync.Formats.Docx;
+using TeXSync.Formats.Html;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Pptx;
 using TeXSync.Model;
@@ -122,6 +123,46 @@ public sealed class PictureEditingTests
         Assert.Null(Picture(editor.Document).Crop);
         Assert.Equal((200, 100), (Math.Round(Drawn(editor).Box.Width), Math.Round(Drawn(editor).Box.Height)));
         Assert.True(editor.EndCrop());
+    });
+
+    /// <summary>HTML no sabe recortar: sin esto, otro programa pegaría la imagen entera y aplastada.</summary>
+    [Fact]
+    public void Another_program_gets_the_picture_already_cropped() => Headless.Run(() =>
+    {
+        var editor = WithPhoto();
+        editor.StartCrop();
+        Pull(editor, new Point(Drawn(editor).Box.Left, Drawn(editor).Box.Center.Y), 50, 0);
+        var html = HtmlClipboard.Write(editor.SelectedClipping()!, windowsHeader: false, Pictures.ToPng, null, Pictures.ToPng);
+        var png = Convert.FromBase64String(html.Split("base64,")[1].Split('"')[0]);
+        using var pasted = Pictures.Decode(png)!;
+        Assert.Equal(new PixelSize(150, 100), pasted.PixelSize);
+        Assert.Contains("<img width=\"150\" height=\"100\"", html, StringComparison.Ordinal);
+    });
+
+    /// <summary>Recortado, en LaTeX quedaría una foto en lugar de su código.</summary>
+    [Fact]
+    public void A_drawing_made_with_latex_code_is_not_cropped_but_can_be_shown_whole() => Headless.Run(() =>
+    {
+        var plain = WithPhoto().Document;
+        var (resources, id) = plain.Resources.Add(new Resource("image/png", Photo) { Drawing = new LatexDrawing("\\begin{tikzpicture}\\draw (0,0) circle (1);\\end{tikzpicture}", ["\\usepackage{tikz}"], 150, 75) }, "png");
+        DocumentEditor Chosen(ImageCrop? crop)
+        {
+            var picture = Picture(plain) with { ResourceId = id, Crop = crop };
+            var editor = new DocumentEditor(plain with { Resources = resources, Blocks = [new Paragraph(null, [picture])] });
+            editor.Press(0, Drawn(editor).Box.Center, extend: false);
+            editor.Release();
+            return editor;
+        }
+
+        var drawing = Chosen(null);
+        drawing.StartCrop();
+        Assert.False(drawing.CanCrop);
+        Assert.False(drawing.IsCropping);
+        Assert.True(drawing.CanFrame);
+
+        var cropped = Chosen(new ImageCrop(0, 0, 0.5, 0));
+        cropped.ClearCrop();
+        Assert.Contains("\\draw (0,0) circle (1);", LatexFile.Export(cropped.Document).Tex, StringComparison.Ordinal);
     });
 
     [Fact]

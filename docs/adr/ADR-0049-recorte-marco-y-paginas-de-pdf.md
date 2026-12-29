@@ -21,3 +21,5 @@ El recorte de una imagen ya se leía, se veía y se guardaba, pero no había con
 - Una página cifrada con contraseña no se inserta: se pide una copia sin ella.
 - Dos páginas puestas lado a lado en una diapositiva salen una bajo otra en LaTeX, como el resto de sus objetos, y pueden no caber.
 - No se lee `\includepdf`: se conserva como código.
+- Un dibujo hecho con código de LaTeX no se recorta, porque en el `.tex` quedaría una foto en lugar de su código. Si ya venía recortado, «Mostrar entera» se lo quita. Sí puede llevar marco.
+- HTML no sabe recortar: al copiar para otro programa, la imagen va ya recortada.

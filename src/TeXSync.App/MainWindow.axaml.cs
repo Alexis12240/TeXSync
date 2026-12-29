@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
         BuildDrawings();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
-        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write);
+        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write, Pictures.ToPng);
         Pages.ReadHtml = html => HtmlClipboard.Read(html, OfficeMath.Read) is { } clipping ? clipping with { WithComments = clipping.WithComments && !CommentsAside } : null;
         Pages.ReadRtf = RtfClipboard.Read;
         Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng, OfficeMath.Write);

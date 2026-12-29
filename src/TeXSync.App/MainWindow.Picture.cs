@@ -152,7 +152,8 @@ public sealed partial class MainWindow
             Ribbon.SelectedIndex = 0;
         }
 
-        PictureGroup.IsVisible = PictureSeparator.IsVisible = Pages.CanCrop;
+        PictureGroup.IsVisible = PictureSeparator.IsVisible = Pages.CanFrame;
+        CropButton.IsEnabled = Pages.CanCrop;
         CropButton.IsChecked = Pages.IsCropping;
         ClearCropButton.IsEnabled = Pages.IsCropped;
         BringForwardButton.IsEnabled = SendBackwardButton.IsEnabled = Pages.CurrentPlacement is not null;

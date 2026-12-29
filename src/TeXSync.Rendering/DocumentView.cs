@@ -323,7 +323,10 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Ajuste del texto de la imagen o forma seleccionada; <c>null</c> la pone en línea con el texto.</summary>
     public void WrapDrawing(Model.TextWrap? wrap) => _editor?.WrapDrawing(wrap);
 
-    /// <summary>¿Hay una imagen elegida que se puede recortar?</summary>
+    /// <summary>¿Hay una sola imagen elegida, que puede llevar marco?</summary>
+    public bool CanFrame => _editor?.CanFrame ?? false;
+
+    /// <summary>¿Se puede recortar la imagen elegida? Un dibujo hecho con código de LaTeX, no.</summary>
     public bool CanCrop => _editor?.CanCrop ?? false;
 
     /// <summary>¿Se están arrastrando los bordes de una imagen para recortarla?</summary>
@@ -786,7 +789,7 @@ public sealed partial class DocumentView : UserControl
             item.Set(RtfFormat, System.Text.Encoding.ASCII.GetBytes(rtf(clipping)));
         }
 
-        if (_editor.SelectedPicture is { } picture && Pictures.Decode(picture.Bytes.ToArray(), picture.Page) is { } bitmap)
+        if (_editor.SelectedPicture is { } picture && (_editor.CurrentDrawing is Model.Image { Crop: { } crop } ? Pictures.Cropped(picture, crop) : Pictures.Decode(picture.Bytes.ToArray(), picture.Page)) is { } bitmap)
         {
             item.Set(DataFormat.Bitmap, bitmap);
         }
