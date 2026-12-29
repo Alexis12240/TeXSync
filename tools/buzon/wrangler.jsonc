@@ -8,6 +8,8 @@
   "send_metrics": false,
   // El repositorio donde salen los issues. La llave no va aquí: se pone con «wrangler secret put LLAVE_GITHUB».
   "vars": { "REPOSITORIO": "Alexis12240/TeXSync-fallos" },
+  // Los lunes mira si la llave está por vencer.
+  "triggers": { "crons": ["0 15 * * 1"] },
   "durable_objects": { "bindings": [{ "name": "BUZON", "class_name": "Buzon" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Buzon"] }]
 }

@@ -6,6 +6,8 @@ const NEW_PER_DAY = 40; // Issues nuevos.
 const ALL_PER_DAY = 500; // Con los repetidos, que solo cambian un número.
 const PER_SENDER = 20; // De una misma dirección de Internet al día. Solo está en la memoria; no se guarda.
 
+const WARN_DAYS = 30; // Con esta antelación se avisa de que la llave de GitHub vence.
+
 const FORMATS = ['Word', 'PowerPoint', 'LaTeX', 'PDF', 'ninguno'];
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(-[a-z]{1,20}\.\d{1,5})?$/;
 const SYSTEM = /^(Windows \d{1,3}\.\d{1,3}\.\d{1,6}|Linux|macOS) (X64|Arm64|X86|Arm)$/;
@@ -68,8 +70,9 @@ export class Buzon {
   }
 
   async fetch(request) {
-    const [sender, report] = [request.headers.get('x-de') ?? '', await request.json()];
-    const done = this.#turn.then(() => this.#take(report, sender));
+    const checks = new URL(request.url).pathname === '/llave';
+    const [sender, report] = [request.headers.get('x-de') ?? '', checks ? null : await request.json()];
+    const done = this.#turn.then(() => (checks ? this.#checkKey() : this.#take(report, sender)));
     this.#turn = done.catch(() => {});
     try {
       return new Response(null, { status: await done });
@@ -100,6 +103,19 @@ export class Buzon {
     return 202;
   }
 
+  /** Un issue, una sola vez por llave, cuando le queda poco: al vencer dejarían de llegar reportes sin que nadie lo notara. */
+  async #checkKey() {
+    await this.#github('GET', '/issues?per_page=1');
+    const left = (Date.parse(this.expires) - Date.now()) / 86_400_000;
+    if (left <= WARN_DAYS && (await this.storage.get('avisado')) !== this.expires) {
+      const steps = 'Los reportes dejarán de llegar ese día. En GitHub, Settings, Developer settings, Fine-grained tokens, abre la llave y pulsa «Regenerate token». Luego, en Cloudflare, ponla como nuevo valor del secreto LLAVE_GITHUB del buzón. No la pegues aquí.';
+      await this.#github('POST', '/issues', { title: `La llave del buzón vence el ${this.expires}`, body: steps, labels: ['buzón'] });
+      await this.storage.put('avisado', this.expires);
+    }
+
+    return 204;
+  }
+
   async #create(report) {
     const seen = add({ times: 0, closed: 0, versions: {}, systems: {}, formats: {}, newest: report.version }, report);
     const issue = await this.#github('POST', '/issues', { title: title(report), body: body(report, seen), labels: [report.text ? 'mensaje' : 'fallo'] });
@@ -119,9 +135,10 @@ export class Buzon {
     const answer = await fetch(`${this.env.GITHUB_API ?? 'https://api.github.com'}/repos/${this.env.REPOSITORIO}${path}`, {
       method,
       headers: { authorization: `Bearer ${this.env.LLAVE_GITHUB}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'TeXSync-buzon', 'content-type': 'application/json' },
-      body: JSON.stringify(content),
+      body: content && JSON.stringify(content),
     });
     if (!answer.ok) throw new Error(`GitHub contestó ${answer.status} a ${method} ${path}`);
+    this.expires = answer.headers.get('github-authentication-token-expiration')?.slice(0, 10); // Sin él, la llave no vence.
     return answer.json();
   }
 }
@@ -152,5 +169,10 @@ export default {
     if (!report) return new Response(null, { status: 400 });
     const box = env.BUZON.get(env.BUZON.idFromName('uno'));
     return box.fetch('https://buzon/', { method: 'POST', headers: { 'x-de': request.headers.get('cf-connecting-ip') ?? '' }, body: JSON.stringify(report) });
+  },
+
+  /** Cada semana, por si no llega ningún reporte. */
+  async scheduled(_event, env) {
+    await env.BUZON.get(env.BUZON.idFromName('uno')).fetch('https://buzon/llave');
   },
 };
