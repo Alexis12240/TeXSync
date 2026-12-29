@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Animation.Easings;
@@ -12,6 +14,26 @@ namespace TeXSync.App;
 internal static class Motion
 {
     private const uint GetClientAreaAnimation = 0x1042;
+
+    // Los tiempos de toda la interfaz, en milisegundos: lo mismo dura siempre lo mismo, y cuanto más se mueve, más tarda.
+
+    /// <summary>Lo que se va, que ya no interesa, y lo que cambia sin salir de su sitio.</summary>
+    public const double Brief = 130;
+
+    /// <summary>Un menú o algo igual de pequeño que aparece.</summary>
+    public const double Menu = 180;
+
+    /// <summary>Un panel, la cinta o la hoja, que cambian de sitio.</summary>
+    public const double Panel = 260;
+
+    /// <summary>Un cuadro o una pantalla entera.</summary>
+    public const double Screen = 300;
+
+    /// <summary>De dónde llega algo pequeño, en píxeles.</summary>
+    public const double Near = 8;
+
+    /// <summary>De dónde llega algo grande.</summary>
+    public const double Far = 24;
 
     public static bool Enabled => !OperatingSystem.IsWindows() || !SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) || enabled != 0;
 
@@ -41,6 +63,135 @@ internal static class Motion
 
     /// <summary>Algo se va, deshaciéndose hacia arriba. Quien llama lo oculta al terminar.</summary>
     public static Task LeaveAsync(Control? control, double y, double milliseconds) => FadeAsync(control, default, new Vector3D(0, y, 0), 1, 0, milliseconds, 0);
+
+    /// <summary>Se va deshaciéndose y se oculta solo. Desde el primer momento no recibe clics, y si vuelve a entrar antes de acabar, se queda.</summary>
+    public static async void Vanish(Control control)
+    {
+        control.IsHitTestVisible = false;
+        Vanishing.Add(control);
+        await LeaveAsync(control, 0, Brief);
+        if (Vanishing.Remove(control))
+        {
+            control.IsVisible = false;
+            control.IsHitTestVisible = true;
+        }
+    }
+
+    /// <summary>Lo que se está yendo con <see cref="Vanish"/>.</summary>
+    private static readonly HashSet<Control> Vanishing = [];
+
+    /// <summary>
+    /// Algo que ya está en su sitio nuevo se ve ir hasta él desde el de antes. La maquetación se hace una sola vez y aquí solo se mueve
+    /// su imagen. Si aún se movía, sigue desde donde se veía.
+    /// </summary>
+    /// <param name="from">Dónde se veía su esquina, contado desde donde está ahora.</param>
+    /// <param name="scale">Cuánto más grande se veía.</param>
+    public static Task CarryAsync(Control control, Vector from, double scale, double milliseconds)
+    {
+        var now = Now(control) ?? Pose.Rest;
+        return MoveAsync(control, new Pose(now.Place + (new Vector3D(from.X, from.Y, 0) * now.Scale), now.Scale * scale, now.Opacity), Pose.Rest, milliseconds);
+    }
+
+    /// <summary>Algo que no está donde le toca se va de un sitio a otro, deshaciéndose o no.</summary>
+    /// <param name="scale">El tamaño con el que acaba.</param>
+    public static Task SlideAsync(Control control, Vector from, Vector to, double milliseconds, bool fades = false, double scale = 1) =>
+        MoveAsync(control, new Pose(new Vector3D(from.X, from.Y, 0), 1, 1), new Pose(new Vector3D(to.X, to.Y, 0), scale, fades ? 0 : 1), milliseconds);
+
+    private static async Task MoveAsync(Control control, Pose from, Pose to, double milliseconds)
+    {
+        if (!Enabled || TopLevel.GetTopLevel(control) is not { IsVisible: true } || ElementComposition.GetElementVisual(control) is not { } visual)
+        {
+            return;
+        }
+
+        var turn = Turns[control] = Turns.GetValueOrDefault(control) + 1;
+        Hold(control);
+        Courses[control] = new Course(from, to, milliseconds);
+        Play(visual, from, from, 1); // Quieto donde se veía hasta que esté dibujado: si no, se saltaría lo que tarde.
+        await DrawnAsync(visual.Compositor);
+        if (Turns.GetValueOrDefault(control) == turn)
+        {
+            Courses[control] = new Course(from, to, milliseconds) { Began = Stopwatch.GetTimestamp() };
+            FrameLog.Watch($"se coloca {control.Name ?? control.GetType().Name}", milliseconds);
+            Play(visual, from, to, milliseconds);
+        }
+
+        await EndAsync(control, turn, milliseconds);
+    }
+
+    /// <summary>Dónde y cómo se ve algo que se mueve, respecto a su sitio.</summary>
+    private readonly record struct Pose(Vector3D Place, double Scale, double Opacity)
+    {
+        public static readonly Pose Rest = new(default, 1, 1);
+    }
+
+    /// <summary>Un movimiento, para saber por dónde va cuando otro lo releva.</summary>
+    private sealed record Course(Pose From, Pose To, double Length)
+    {
+        /// <summary>Cuándo empezó; 0 si aún espera a dibujarse.</summary>
+        public long Began { get; init; }
+
+        public Pose Now
+        {
+            get
+            {
+                var part = Began == 0 ? 0 : Settle.Ease(Math.Clamp(Stopwatch.GetElapsedTime(Began).TotalMilliseconds / Length, 0, 1));
+                return new(From.Place + ((To.Place - From.Place) * part), From.Scale + ((To.Scale - From.Scale) * part), From.Opacity + ((To.Opacity - From.Opacity) * part));
+            }
+        }
+    }
+
+    /// <summary>El movimiento en curso de cada cosa.</summary>
+    private static readonly Dictionary<Control, Course> Courses = [];
+
+    private static Pose? Now(Control control) => Courses.GetValueOrDefault(control)?.Now;
+
+    /// <summary>Cuánto se ha apartado de su sitio algo que se mueve, y lo que se ve de ello; <c>null</c> si está quieto.</summary>
+    public static (Vector Place, double Opacity)? Drift(Control control) => Now(control) is { } pose ? (new Vector(pose.Place.X, pose.Place.Y), pose.Opacity) : null;
+
+    private static void Play(CompositionVisual visual, Pose from, Pose to, double milliseconds, double delay = 0)
+    {
+        var length = TimeSpan.FromMilliseconds(milliseconds);
+        var opacity = visual.Compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, (float)from.Opacity, Settle);
+        opacity.InsertKeyFrame(1, (float)to.Opacity, Settle);
+        var place = visual.Compositor.CreateVector3DKeyFrameAnimation();
+        place.InsertKeyFrame(0, from.Place, Settle);
+        place.InsertKeyFrame(1, to.Place, Settle);
+        Start("Opacity", opacity);
+        Start("Translation", place);
+        if (from.Scale != 1 || to.Scale != 1)
+        {
+            var scale = visual.Compositor.CreateVector3DKeyFrameAnimation();
+            scale.InsertKeyFrame(0, new Vector3D(from.Scale, from.Scale, 1), Settle);
+            scale.InsertKeyFrame(1, new Vector3D(to.Scale, to.Scale, 1), Settle);
+            Start("Scale", scale);
+        }
+
+        void Start(string name, KeyFrameAnimation animation)
+        {
+            animation.Duration = length;
+            animation.DelayTime = TimeSpan.FromMilliseconds(delay);
+            animation.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+            visual.StartAnimation(name, animation);
+        }
+    }
+
+    /// <summary>Espera a que acabe y suelta lo que se guardó para moverlo.</summary>
+    private static async Task EndAsync(Control control, int turn, double milliseconds)
+    {
+        await Task.Delay(TimeSpan.FromMilliseconds(milliseconds));
+        if (Turns.GetValueOrDefault(control) == turn)
+        {
+            Courses.Remove(control);
+        }
+
+        Release(control);
+        if (!Held.ContainsKey(control))
+        {
+            Turns.Remove(control);
+        }
+    }
 
     /// <summary>
     /// Oculta unas cosas y dibuja su imagen por adelantado, de una en una para no detener lo que se está moviendo. Después entran con
@@ -184,22 +335,39 @@ internal static class Motion
 
     private static async Task FadeAsync(Control? control, Vector3D from, Vector3D to, float start, float end, double milliseconds, double delay, bool live = false)
     {
-        if (control is null || !Enabled || TopLevel.GetTopLevel(control) is not { IsVisible: true })
+        if (control is not null && end > start && Vanishing.Remove(control))
+        {
+            control.IsHitTestVisible = true;
+        }
+
+        if (control is null || ElementComposition.GetElementVisual(control) is not { } visual)
         {
             return;
         }
 
-        if (ElementComposition.GetElementVisual(control) is not { } visual)
+        if (!Enabled || TopLevel.GetTopLevel(control) is not { IsVisible: true })
         {
+            if (end > start && Gone.Remove(control))
+            {
+                Play(visual, Pose.Rest, Pose.Rest, 1); // Se fue deshaciéndose y vuelve sin animación.
+            }
+
             return;
         }
 
         var turn = Turns[control] = Turns.GetValueOrDefault(control) + 1;
         Hold(control, live);
-        if (!Ready.Remove(control))
+        var first = new Pose(from, 1, start);
+        var last = new Pose(to, 1, end);
+        if (Now(control) is { } now)
+        {
+            first = now; // A medio camino: se da la vuelta desde donde se ve.
+        }
+        else if (!Ready.Remove(control))
         {
             // La animación corre en el hilo de composición, con su propio reloj: maquetar no le quita cuadros, pero lo que tarde en
             // dibujarse la primera vez se lo saltaría. Así que primero se dibuja, casi transparente, y luego empieza.
+            Courses[control] = new Course(first, last, milliseconds);
             Stay(visual, Math.Max(start, Unseen));
             await DrawnAsync(visual.Compositor);
         }
@@ -208,31 +376,26 @@ internal static class Motion
             Release(control); // La imagen que guardaba PrepareAsync: ya la guarda esta animación.
         }
 
-        var length = TimeSpan.FromMilliseconds(milliseconds);
-        if (Turns[control] == turn)
+        if (Turns.GetValueOrDefault(control) == turn)
         {
-            var opacity = visual.Compositor.CreateScalarKeyFrameAnimation();
-            opacity.Duration = length;
-            opacity.InsertKeyFrame(0, start, Settle);
-            opacity.InsertKeyFrame(1, end, Settle);
-            var place = visual.Compositor.CreateVector3DKeyFrameAnimation();
-            place.Duration = length;
-            place.InsertKeyFrame(0, from, Settle);
-            place.InsertKeyFrame(1, to, Settle);
-            opacity.DelayTime = place.DelayTime = TimeSpan.FromMilliseconds(delay);
-            opacity.DelayBehavior = place.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+            Courses[control] = new Course(first, last, milliseconds) { Began = Stopwatch.GetTimestamp() + (long)(delay * Stopwatch.Frequency / 1000) };
             FrameLog.Watch($"{(end > start ? "entra" : "se va")} {control.Name ?? control.GetType().Name}", milliseconds + delay);
-            visual.StartAnimation("Opacity", opacity);
-            visual.StartAnimation("Translation", place);
+            Play(visual, first, last, milliseconds, delay);
+            if (end > start)
+            {
+                Gone.Remove(control);
+            }
+            else
+            {
+                Gone.AddOrUpdate(control, control);
+            }
         }
 
-        await Task.Delay(length + TimeSpan.FromMilliseconds(delay));
-        Release(control);
-        if (!Held.ContainsKey(control))
-        {
-            Turns.Remove(control);
-        }
+        await EndAsync(control, turn, milliseconds + delay);
     }
+
+    /// <summary>Lo que se deshizo y no ha vuelto: si aparece sin animación, hay que volver a verlo entero.</summary>
+    private static readonly ConditionalWeakTable<Control, object> Gone = [];
 
     /// <summary>Cuál es la última animación de cada cosa: una que esperaba a dibujarse no releva a la que llegó después.</summary>
     private static readonly Dictionary<Control, int> Turns = [];

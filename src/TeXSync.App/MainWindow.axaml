@@ -879,6 +879,10 @@
       <Setter Property="Height" Value="46" />
       <Setter Property="Padding" Value="4,5" />
     </Style>
+    <!-- Tapa la hoja al entrar por encima; si es su propia hoja la que se mueve, deja ver detrás su foto. -->
+    <Style Selector="DockPanel#SidePane:not(.clear)">
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+    </Style>
     <Style Selector="TabControl#Ribbon.closed Border.panel">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -1066,7 +1070,7 @@
       </StackPanel>
     </Grid>
 
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,1">
+    <Border ZIndex="4" DockPanel.Dock="Bottom" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12,1">
       <DockPanel>
         <StackPanel x:Name="ZoomControls" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
           <Button x:Name="ZoomOutButton" Classes="zoom" Content="−" ToolTip.Tip="Alejar" />
@@ -2562,7 +2566,7 @@
     </LayoutTransformControl>
 
     <!-- En el borde derecho, a la altura del documento: cada panel sale junto a su botón. -->
-    <StackPanel x:Name="Rail" DockPanel.Dock="Right" Width="64" Spacing="4" Margin="0,6,0,0" Background="{DynamicResource CanvasBrush}">
+    <StackPanel x:Name="Rail" ZIndex="3" DockPanel.Dock="Right" Width="64" Spacing="4" Margin="0,6,0,0" Background="{DynamicResource CanvasBrush}">
       <Button x:Name="FilesButton" Classes="rail" ToolTip.Tip="Archivos e imágenes del documento (Alt+1)" ToolTip.Placement="Left" AutomationProperties.Name="Archivos">
         <StackPanel Spacing="3">
           <TextBlock Classes="icon" FontSize="22" Text="&#xe2c7;" HorizontalAlignment="Center" />
@@ -2584,7 +2588,7 @@
     </StackPanel>
 
     <!-- Panel de navegación: el índice del documento y lo encontrado, como el de Word. Se busca en la barra que flota. -->
-    <Border x:Name="NavigationPane" DockPanel.Dock="Right" Width="300" IsVisible="False" TextElement.Foreground="{DynamicResource InkBrush}"
+    <Border x:Name="NavigationPane" ZIndex="2" DockPanel.Dock="Right" Width="300" IsVisible="False" TextElement.Foreground="{DynamicResource InkBrush}"
             Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0">
       <DockPanel x:Name="NavigationBody">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="16,12,8,8">
@@ -2608,14 +2612,14 @@
     </Border>
 
     <!-- El gestor de archivos. -->
-    <Border x:Name="FilesBar" DockPanel.Dock="Right" Width="280" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0"
+    <Border x:Name="FilesBar" ZIndex="2" DockPanel.Dock="Right" Width="280" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0"
             TextElement.Foreground="{DynamicResource InkBrush}" />
 
     <!-- Comentarios o historial. -->
-    <Border x:Name="SideBar" DockPanel.Dock="Right" Width="320" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
+    <Border x:Name="SideBar" ZIndex="2" DockPanel.Dock="Right" Width="320" IsVisible="False" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0"
             TextElement.Foreground="{DynamicResource InkBrush}" />
 
-    <Border x:Name="Banner" DockPanel.Dock="Top" IsVisible="False" Background="{DynamicResource PickBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="14,7,8,7" TextElement.Foreground="{DynamicResource InkBrush}">
+    <Border x:Name="Banner" ZIndex="2" DockPanel.Dock="Top" IsVisible="False" Background="{DynamicResource PickBrush}" CornerRadius="10" Margin="10,8,10,0" Padding="14,7,8,7" TextElement.Foreground="{DynamicResource InkBrush}">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
         <TextBlock x:Name="BannerIcon" Classes="icon" FontSize="20" Foreground="{DynamicResource BlueBrush}" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"><Run x:Name="BannerStrong" FontWeight="SemiBold" /><Run x:Name="BannerText" /></TextBlock>
@@ -2623,10 +2627,10 @@
       </Grid>
     </Border>
 
-    <app:SlideStrip x:Name="Strip" DockPanel.Dock="Left" Width="186" IsVisible="False" />
+    <app:SlideStrip x:Name="Strip" ZIndex="2" DockPanel.Dock="Left" Width="186" IsVisible="False" />
 
     <!-- Un lado para escribir y otro para lo que se elija; el código los coloca. Encima, la versión del historial que se mira. -->
-    <Panel>
+    <Panel x:Name="Stage">
     <Grid x:Name="Desk" Background="{DynamicResource CanvasBrush}">
       <DockPanel x:Name="WritePane">
         <!-- Las notas del orador, bajo la diapositiva y con su ancho. El alto es fijo para que la diapositiva no cambie al escribir. -->

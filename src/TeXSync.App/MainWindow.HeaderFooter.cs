@@ -78,7 +78,7 @@ public sealed partial class MainWindow
     {
         var editing = Pages.InHeaderFooter;
         var entered = editing && !HeaderFooterTab.IsVisible;
-        HeaderFooterTab.IsVisible = editing;
+        ShowTab(HeaderFooterTab, editing);
         if (entered)
         {
             Ribbon.SelectedItem = HeaderFooterTab;

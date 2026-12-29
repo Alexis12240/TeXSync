@@ -289,6 +289,7 @@ public sealed partial class MainWindow
         if (Views.Mode == ViewMode.Split)
         {
             ArrangeViews();
+            _ = Motion.EnterAsync(SideHost, Motion.Near, 0, Motion.Menu);
         }
         else
         {

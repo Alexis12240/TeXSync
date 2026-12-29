@@ -166,7 +166,7 @@ public sealed partial class MainWindow
         if (opening)
         {
             FindIsland.IsVisible = true;
-            _ = Motion.EnterAsync(FindIsland, 0, -26, 260);
+            _ = Motion.EnterAsync(FindIsland, 0, -Motion.Far, Motion.Panel);
         }
 
         if ((_pdf is { } pdf ? pdf.SelectedText : SearchesCode ? _code.Selected : Pages.SelectedText()) is { Length: > 0 and < 256 } selected && !selected.Contains('\n', StringComparison.Ordinal))
@@ -202,7 +202,7 @@ public sealed partial class MainWindow
                 return false; // Se cambió de idea a medio camino.
             }
 
-            spent = Math.Min(1, spent + (elapsed / 180));
+            spent = Math.Min(1, spent + (elapsed / Motion.Menu));
             Reach(1 - Math.Pow(1 - spent, 3));
             return spent < 1;
         });
@@ -235,7 +235,7 @@ public sealed partial class MainWindow
             FocusText();
         }
 
-        await Motion.LeaveAsync(FindIsland, -18, 140);
+        await Motion.LeaveAsync(FindIsland, -Motion.Near, Motion.Brief);
         if (!_searching)
         {
             FindIsland.IsVisible = false;

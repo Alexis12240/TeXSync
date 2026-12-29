@@ -74,7 +74,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void OpenNavigation()
+    private void OpenNavigation() => Rearrange(() =>
     {
         if (SideContent is not null)
         {
@@ -85,10 +85,9 @@ public sealed partial class MainWindow
         IndexRailButton.Classes.Set("on", true);
         ShowFiles();
         ReadIndex();
-        _ = Motion.EnterAsync(NavigationBody, 24, 0, 220);
-    }
+    });
 
-    private void CloseNavigation()
+    private void CloseNavigation() => Rearrange(() =>
     {
         if (NavigationPane.IsVisible)
         {
@@ -97,7 +96,7 @@ public sealed partial class MainWindow
             _indexTimer.Stop();
             ShowFiles();
         }
-    }
+    });
 
     /// <summary>Lee los títulos de lo que está abierto.</summary>
     private void ReadIndex()

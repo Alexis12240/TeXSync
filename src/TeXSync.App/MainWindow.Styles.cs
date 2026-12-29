@@ -72,7 +72,7 @@ public sealed partial class MainWindow
     /// <summary>Todos los estilos en una rejilla, bajo la flecha.</summary>
     private void OpenStyleGallery()
     {
-        var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        var flyout = new SoftFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         var grid = new WrapPanel { MaxWidth = 6 * (StyleCardWidth + 1), ItemSpacing = 4, LineSpacing = 4 };
         foreach (var style in _galleryStyles)
         {
