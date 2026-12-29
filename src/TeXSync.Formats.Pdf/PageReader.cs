@@ -12,6 +12,9 @@ internal readonly record struct Letter(PdfGlyph Glyph, string? Link, string? Bac
     /// <summary>La fórmula que hay en su sitio, si es una y no una letra (<see cref="DeclaredFormulas"/>).</summary>
     public string? Latex { get; init; }
 
+    /// <summary>Lo que mide la fórmula en Word, y lo que mide hasta su primer signo, por donde Word la puede partir, en letras de su tamaño.</summary>
+    public (double Whole, double Start)? InWord { get; init; }
+
     /// <summary>Lleva una raya encima, como la de una media: «x̄».</summary>
     public bool IsOverlined { get; init; }
 }
@@ -577,7 +580,15 @@ internal static partial class PageReader
 
             var pictures = items.Count(i => i.Kind != PdfObjectKind.Path);
             var curves = items.Count(i => i.Curved);
-            curves += items.Count(i => i.Box is { Width: < 4, Height: < 4 }) / 20; // Una curva hecha de trazos muy cortos.
+
+            // Una curva hecha de trazos muy cortos. Word dibuja cada cruce de las rayas de una tabla con un cuadrado aparte: esos no cuentan.
+            var specks = items.FindAll(i => i.Box is { Width: < 4, Height: < 4 });
+            if (specks.Count >= 20)
+            {
+                var sides = items.FindAll(i => i.IsBox && i.Box is { Width: >= 4, Height: < 4 } or { Width: < 4, Height: >= 4 });
+                curves += specks.Count(i => !(i.IsBox && i.Fill is not null && sides.Exists(o => o.Box.Touches(i.Box, 0.2)))) / 20;
+            }
+
             if (box.Width < 12 || box.Height < 12 || (pictures == 0 && (curves < 3 || box.Width < 40 || box.Height < 40)))
             {
                 continue;
