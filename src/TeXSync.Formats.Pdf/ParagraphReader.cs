@@ -631,7 +631,18 @@ internal sealed partial class ParagraphReader(double pitch, PageContent page, De
         var bars = page.Bars.Where(b => b.Left > left - 2 && b.Right < right + 2 && b.Top > box.Top && b.Bottom < box.Bottom).ToList();
         var own = frames.FindAll(f => f.Touches(box));
         bars.RemoveAll(b => own.Exists(f => Math.Abs(b.Top - f.Top) < 1 || Math.Abs(b.Bottom - f.Bottom) < 1));
-        if (FormulaReader.Read(glyphs, bars, own) is not { } latex)
+        // Los paréntesis dibujados caen a los lados de las letras.
+        var size = glyphs.Max(g => g.Size);
+        var around = box with { Left = box.Left - (size * 1.5), Right = box.Right + (size * 1.5) };
+        if (page.Strokes.Any(s => around.Contains((s.Left + s.Right) / 2, (s.Top + s.Bottom) / 2)) || words.Exists(w => w.Right > column.Right - 3 && PageReader.EquationNumber.IsMatch(w.Text)))
+        {
+            return null; // Algo que no es una letra, o un número en cada renglón.
+        }
+
+        // Las rayas de arriba abajo son las de un valor absoluto o un determinante.
+        var uprights = page.Rules.Where(r => r.IsDown && around.Contains((r.Box.Left + r.Box.Right) / 2, (r.Box.Top + r.Box.Bottom) / 2) && !own.Exists(f => f.Touches(r.Box)))
+            .Select(r => glyphs[0] with { Text = "|", Left = r.Box.Left, Right = r.Box.Right, Baseline = ((r.Box.Top + r.Box.Bottom) / 2) + (size * 0.25), Size = size, Ink = (r.Box.Top, r.Box.Bottom) });
+        if (FormulaReader.Read([.. glyphs, .. uprights], bars, own) is not { } latex)
         {
             return null;
         }

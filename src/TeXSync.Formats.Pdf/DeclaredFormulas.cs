@@ -27,6 +27,19 @@ internal static partial class DeclaredFormulas
                 continue;
             }
 
+            // Word mete el número dentro, al otro lado del renglón y sin etiqueta.
+            var last = own.FindLastIndex(g => g.Text == "(");
+            if (last > 0 && own[last].Left - own[last - 1].Right > own[last].Size * 2 && PageReader.EquationNumber.IsMatch(string.Concat(own.Skip(last).Select(g => g.Text))))
+            {
+                // Sus paréntesis son de los que crecen, algo más altos que sus cifras, y su punto deja un hueco: aquí es una palabra.
+                for (var i = last; i < own.Count; i++)
+                {
+                    glyphs[glyphs.IndexOf(own[i])] = own[i] with { Baseline = own[last + 1].Baseline, Left = i > last ? own[i - 1].Right : own[i].Left, Tag = null, AfterSpace = i == last };
+                }
+
+                own.RemoveRange(last, own.Count - last);
+            }
+
             // La que sigue en otro renglón tiene texto en medio: ahí no cabe entera.
             var box = BoxOf(own);
             if (glyphs.Exists(g => g.Tag != tag && !own.Contains(g) && box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3))))

@@ -22,6 +22,9 @@ public readonly record struct PdfBox(double Left, double Top, double Right, doub
 /// <param name="Name">Nombre en el archivo, sin el prefijo de subconjunto (<c>ABCDEF+</c>).</param>
 public sealed record PdfFont(string Name, bool Bold, bool Italic, bool Monospaced, bool Serif)
 {
+    /// <summary>Una letra hecha para fórmulas, como las de OpenType, la de OpenOffice y las de KaTeX.</summary>
+    public bool IsMath { get; } = Name.Contains("Math", StringComparison.OrdinalIgnoreCase) || Name.Contains("Symbol", StringComparison.OrdinalIgnoreCase) || Name.StartsWith("KaTeX", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>La de los símbolos grandes de TeX: paréntesis, llaves, sumatorios e integrales.</summary>
     public bool IsExtension { get; } = Name.StartsWith("CMEX", StringComparison.OrdinalIgnoreCase) || Name.Contains("MathExtension", StringComparison.OrdinalIgnoreCase);
 }
@@ -290,11 +293,11 @@ public sealed unsafe class PdfPage : IDisposable
                 afterSpace |= isGuessed && glyphs.Count > 0 && char.IsLetter(glyphs[^1].Text[0]) && char.IsLetter(letter[0]) && box.Left - glyphs[^1].Right > size * 0.1;
                 var font = FontOf(text, i, fonts);
                 double left, right, bottom, top;
-                var ink = font.IsExtension && Native.FPDFText_GetCharBox(text, i, &left, &right, &bottom, &top) != 0
+                var ink = (font.IsExtension || (font.IsMath && Grows.Contains(letter[0], StringComparison.Ordinal))) && Native.FPDFText_GetCharBox(text, i, &left, &right, &bottom, &top) != 0
                     ? FromUser(new Native.Rect { Left = (float)left, Bottom = (float)bottom, Right = (float)right, Top = (float)top }) : default;
                 glyphs.Add(new PdfGlyph(letter, box.Left, box.Right, Point(x, y).Y, size, font, color, afterSpace)
                 {
-                    Ink = ink.Height > 0 ? (ink.Top, ink.Bottom) : null,
+                    Ink = ink.Height > (font.IsExtension || !Fences.Contains(letter[0], StringComparison.Ordinal) ? 0 : size * 1.3) ? (ink.Top, ink.Bottom) : null,
                     Tag = tags.Count > 0 ? tags.GetValueOrDefault(Native.FPDFText_GetTextObject(text, i)) : null,
                 });
                 (afterSpace, isGuessed) = (false, false);
@@ -328,6 +331,12 @@ public sealed unsafe class PdfPage : IDisposable
 
         return found;
     }
+
+    /// <summary>Los signos que crecen con la fórmula: de ellos hace falta saber de dónde a dónde llegan.</summary>
+    private const string Grows = Fences + "√∑∏∐∫∮∬∭⋃⋂⋁⋀⨁⨂⎛⎜⎝⎞⎟⎠⎡⎢⎣⎤⎥⎦⎧⎨⎩⎫⎬⎭⎪";
+
+    /// <summary>Los que también se escriben en su tamaño de siempre.</summary>
+    private const string Fences = "()[]{}⟨⟩⌊⌋⌈⌉|‖∣∥";
 
     private static PdfFont FontOf(nint text, int index, Dictionary<(string, int), PdfFont> known)
     {

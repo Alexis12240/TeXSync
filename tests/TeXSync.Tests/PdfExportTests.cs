@@ -27,6 +27,21 @@ public sealed partial class PdfExportTests
         return output.ToArray();
     }
 
+    /// <summary>Una fórmula que se guarda en PDF y se vuelve a abrir es la misma, o su imagen: nunca otra.</summary>
+    [Fact]
+    public async Task Formulas_come_back_from_a_pdf()
+    {
+        string[] formulas =
+        [
+            @"x=\frac{-b\pm \sqrt{b^{2}-4ac}}{2a}", @"\sum_{i=1}^{n} (x_{i}-\bar{x})^{2}=\left(\frac{a}{b}\right)^{2}",
+            @"\begin{aligned} a & =b+c \\ d & =e-f \end{aligned}", @"\begin{bmatrix} a & b \\ c & d \end{bmatrix}=\int _{0}^{\infty}e^{-x^{2}}dx",
+        ];
+        var drawn = @"A=\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}"; // Sus paréntesis son un dibujo, no letras.
+        var document = Sample(1) with { Blocks = [.. formulas.Append(drawn).SelectMany(f => new Block[] { new Paragraph(null, [new TextRun("Un renglón de texto entre dos fórmulas.")]), new Paragraph(null, [new Equation(f, Display: true)]) })] };
+        var read = Formats.Pdf.PdfImport.Load(await Export(document)).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines).OfType<Equation>().Select(e => e.Latex).ToList();
+        Assert.Equal(formulas, read);
+    }
+
     [Fact]
     public async Task Plain_text_is_printed_as_outlines_not_as_an_image()
     {

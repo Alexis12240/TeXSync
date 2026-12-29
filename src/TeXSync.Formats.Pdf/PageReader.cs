@@ -200,6 +200,9 @@ internal sealed record PageContent(double Width, double Height, List<Row> Rows, 
     /// <summary>Dónde hay letras que no se sabe cuáles son.</summary>
     public IReadOnlyList<PdfBox> Unread { get; init; } = [];
 
+    /// <summary>Los trazos pequeños que no son rayas ni rectángulos: en una fórmula, una flecha o una llave que no se sabe leer.</summary>
+    public IReadOnlyList<PdfBox> Strokes { get; init; } = [];
+
     /// <summary>
     /// El texto del documento no va en letra de máquina: lo que sí va en ella es código, donde cada renglón es suyo y los huecos
     /// son espacios, no columnas.
@@ -238,6 +241,7 @@ internal static partial class PageReader
         var bands = PanelFinder.Stack([.. shapes.Where(o => o.Fill is not null && !frames.Contains(o)).Select(o => (o.Box, o.Fill!))]);
         var labels = Labels(bands, glyphs);
         var rules = shapes.Where(o => (o.Fill ?? o.Stroke) is not (null or "FFFFFF")).Select(o => new Rule(o.Box, (o.Fill ?? o.Stroke)!, o.Fill is null ? o.LineWidth : 0)).ToList();
+        List<PdfBox> strokes = [.. shapes.Where(o => o.Curved && !o.IsBox && o.Box.Width < 60 && o.Box.Height < 60).Select(o => o.Box)];
         var formulas = DeclaredFormulas.Collapse(glyphs, rules);
         AddBullets(glyphs, shapes);
         var words = Words(Padded(glyphs.Where(g => !figures.Exists(f => f.Box.Contains((g.Left + g.Right) / 2, g.Baseline - (g.Size * 0.3)))), labels)
@@ -258,7 +262,7 @@ internal static partial class PageReader
             [
                 .. rows.Concat(figures.Select(f => new Row(f.Box, new FigurePiece(f)))).Concat(tables.Select(t => new Row(t.Box, t.Table)))
                     .Concat(TableFinder.Join(rules.Where(r => IsLoose(r.Box))).Where(r => r.Box.Width > 60).Select(r => new Row(r.Box, new RulePiece(r)))).OrderBy(r => r.Top),
-            ], IsPicture: false) { Fills = fills, Panels = panels, Rules = rules, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2).Select(r => r.Box)], Unread = page.Unread };
+            ], IsPicture: false) { Fills = fills, Panels = panels, Rules = rules, Bars = [.. rules.Where(r => r.Box.Height < TableFinder.Thin && r.Box.Width > r.Box.Height * 2 && !strokes.Contains(r.Box)).Select(r => r.Box)], Strokes = strokes, Unread = page.Unread };
 
         static bool IsOver(PdfBox rule, PdfGlyph glyph) => rule.Height < TableFinder.Thin && char.IsLetter(glyph.Text[0]) && glyph.Baseline - rule.Bottom is var up && up > glyph.Size * 0.4 && up < glyph.Size * 0.8
             && Math.Abs(rule.Left - glyph.Left) < glyph.Size * 0.25 && Math.Abs(rule.Right - glyph.Right) < glyph.Size * 0.25;

@@ -16,7 +16,7 @@ internal static class SymbolJoiner
         var joined = new List<PdfGlyph>(glyphs.Count);
         foreach (var glyph in glyphs)
         {
-            if (Stacks(glyph) && joined.FindLastIndex(g => Stacks(g) && Math.Abs(g.Left - glyph.Left) < 0.5 && Touch(g.Ink!.Value, glyph.Ink!.Value)) is >= 0 and var at)
+            if (Stacks(glyph) && joined.FindLastIndex(g => Stacks(g) && IsBar(g) == IsBar(glyph) && Math.Abs(g.Left - glyph.Left) < 0.5 && Touch(g.Ink!.Value, glyph.Ink!.Value)) is >= 0 and var at)
             {
                 var (other, own) = (joined[at], glyph.Ink!.Value);
                 joined[at] = other with { Text = other.Text == "⎪" ? glyph.Text : other.Text, Ink = (Math.Min(other.Ink!.Value.Top, own.Top), Math.Max(other.Ink.Value.Bottom, own.Bottom)) };
@@ -35,7 +35,9 @@ internal static class SymbolJoiner
             ? g with { Text = Whole(g.Text), Baseline = ((ink.Top + ink.Bottom) / 2) + (g.Size * 0.25) } : g);
     }
 
-    private static bool Stacks(PdfGlyph glyph) => glyph.Ink is not null && glyph.Text.Length == 1 && Pieces.Contains(glyph.Text[0]);
+    private static bool Stacks(PdfGlyph glyph) => glyph.Ink is not null && glyph.Text.Length == 1 && (Pieces.Contains(glyph.Text[0]) || IsBar(glyph)); // Las rayas de un determinante también van a trozos.
+
+    private static bool IsBar(PdfGlyph glyph) => glyph.Text is "|" or "‖";
 
     private static bool Touch((double Top, double Bottom) one, (double Top, double Bottom) other) => one.Top < other.Bottom + 1 && other.Top < one.Bottom + 1;
 
