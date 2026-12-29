@@ -316,5 +316,5 @@ public sealed class FaultReportTests
     }
 
     [CollectionDefinition(Alone, DisableParallelization = true)]
-    public sealed class AloneCollection;
+    public sealed class AloneInTurn;
 }
