@@ -262,6 +262,27 @@ public sealed class PictureEditingTests
         Assert.Equal("Antes después", editor.Document.Blocks.Single().PlainText);
     });
 
+    /// <summary>La copia lleva el PDF dentro, y no por eso se dibuja como una figura de LaTeX, que no tiene fondo.</summary>
+    [Fact]
+    public void An_inserted_page_is_a_white_sheet() => Headless.Run(() =>
+    {
+        var editor = new DocumentEditor(DocxFile.New(PageSetup.Default, "es-ES"));
+        Assert.True(editor.InsertPages([(Pdf("Uno"), null)], Sheet));
+        var page = editor.Document.Resources.Find(Picture(editor.Document).ResourceId)!;
+        Assert.NotNull(PagePdf.Of(page));
+        using var drawn = Pictures.Decode(page.Bytes.ToArray())!;
+        var corner = new byte[4];
+        unsafe
+        {
+            fixed (byte* first = corner)
+            {
+                drawn.CopyPixels(new PixelRect(5, 5, 1, 1), (nint)first, 4, 4);
+            }
+        }
+
+        Assert.Equal([255, 255, 255, 255], corner);
+    });
+
     [Fact]
     public void Pages_of_a_pdf_go_side_by_side_on_a_slide() => Headless.Run(() =>
     {

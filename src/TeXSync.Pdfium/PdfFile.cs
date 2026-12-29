@@ -21,7 +21,9 @@ public sealed unsafe class PdfFile : IDisposable
 
     private PdfFile(MemoryHandle bytes, nint document) => (_bytes, _document) = (bytes, document);
 
-    public static bool IsPdf(ReadOnlySpan<byte> bytes) => bytes[..Math.Min(bytes.Length, 1024)].IndexOf("%PDF-"u8) >= 0;
+    /// <summary>¿Es un PDF? Su marca puede ir tras otros datos, pero un PNG que lleva dentro una página sigue siendo una imagen.</summary>
+    public static bool IsPdf(ReadOnlySpan<byte> bytes) =>
+        !bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']) && bytes[..Math.Min(bytes.Length, 1024)].IndexOf("%PDF-"u8) >= 0;
 
     /// <summary>Abre un PDF; <c>null</c> si está dañado o pide contraseña (<paramref name="locked"/>).</summary>
     public static PdfFile? Open(ReadOnlyMemory<byte> bytes, out bool locked)
