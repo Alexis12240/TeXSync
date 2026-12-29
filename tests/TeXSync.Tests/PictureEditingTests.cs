@@ -113,7 +113,9 @@ public sealed class PictureEditingTests
         editor.StartCrop();
         Pull(editor, at.TopLeft, 40, 20);
         var kept = Drawn(editor).Box;
-        Assert.Equal((at.X + 40, at.Y + 20), (Math.Round(kept.X, 1), Math.Round(kept.Y, 1))); // Lo que queda no se mueve.
+        // Lo que queda no se mueve. Dónde cae la línea depende de las letras instaladas.
+        Assert.Equal(at.X + 40, kept.X, 0.1);
+        Assert.Equal(at.Y + 20, kept.Y, 0.1);
 
         Pull(editor, kept.Center, 10, -500);
         Same(new ImageCrop(0.15, 0.2, 0.05, 0), Picture(editor.Document).Crop);
