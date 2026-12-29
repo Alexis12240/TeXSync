@@ -2,56 +2,33 @@
 
 Normas para personas y agentes de IA que trabajen en este repositorio.
 
-## 1. Visión
+## 1. Visión y restricciones de stack
 
-TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPoint (`.pptx`) y PDF sobre un mismo documento, en ambos sentidos. Stack: **C# .NET 10** e interfaz **Avalonia** (Skia). Sin HTML, sin WebView y sin servicios de pago. [ADR-0019](docs/adr/ADR-0019-stack-dotnet-avalonia.md)
+TeXSync es un editor nativo, libre y autoalojado: LaTeX, Word (`.docx`), PowerPoint (`.pptx`) y PDF sobre un mismo documento, en ambos sentidos. Stack: **C# .NET 10** e interfaz **Avalonia** (Skia). **Sin HTML, sin WebView y sin servicios de pago.** ([ADR-0019](docs/adr/ADR-0019-stack-dotnet-avalonia.md))
 
-## 2. Módulos y dependencias permitidas
+## 2. Fronteras de arquitectura
 
-| Módulo | Puede depender de | Responsabilidad |
-| --- | --- | --- |
-| `TeXSync.Model` | nada (solo la BCL) | Modelo documental inmutable: la única fuente de verdad. |
-| `TeXSync.Formats.*` | `Model` | Traducir un formato de archivo al modelo y de vuelta. |
-| `TeXSync.Formats.OpenXml` | `Model`, `DocumentFormat.OpenXml` | Lo común a los formatos de Office: paquete y relaciones, unidades, DrawingML, gráficos y ecuaciones OMML ↔ LaTeX. No es un formato y no depende de ninguno. [ADR-0025](docs/adr/ADR-0025-formatos-office-y-latex.md) |
-| `TeXSync.Formats.Docx` | `Model`, `Formats.OpenXml`, `DocumentFormat.OpenXml` | Word. El SDK solo interpreta fragmentos sueltos, nunca el DOM del documento. [ADR-0020](docs/adr/ADR-0020-traductor-docx-hibrido.md) |
-| `TeXSync.Formats.Pdf` | `Model`, `Pdfium` | Abrir un PDF como documento editable: deduce párrafos, títulos, listas, tablas y figuras. Solo lee; exportar es de `Rendering`. [ADR-0034](docs/adr/ADR-0034-abrir-pdf.md) |
-| `TeXSync.Formats.Pptx` | `Model`, `Formats.OpenXml`, `DocumentFormat.OpenXml` | PowerPoint: abrir, editar y guardar `.pptx` sin cambiar lo no editado, y crear presentaciones. Misma estrategia que Word. [ADR-0025](docs/adr/ADR-0025-formatos-office-y-latex.md) |
-| `TeXSync.Formats.Bibliography` | `Model` | Fuentes bibliográficas: RIS (Zotero, Mendeley, EndNote, Scopus) y CSL-JSON (Crossref, por DOI) como obras del modelo. BibTeX va en `Formats.Latex`. [ADR-0031](docs/adr/ADR-0031-gestor-de-referencias.md) |
-| `TeXSync.Formats.Html` | `Model` | HTML del portapapeles: pegar con formato desde Word o la web y copiar hacia ellos. Analizador propio, sin DOM ni motor web. |
-| `TeXSync.Formats.Latex` | `Model` | LaTeX (`.tex`): abrir y guardar sin cambiar lo no editado, y exportar cualquier documento del modelo. Lector propio por rangos: no ejecuta TeX, y lo que no entiende lo conserva. [Estudio](docs/estudio-open-xml-sdk.md) |
-| `TeXSync.Formats.Rtf` | `Model` | RTF del portapapeles: pegar con formato desde los programas que no dan HTML (WordPad, Outlook...) y copiar hacia ellos. Analizador propio de una pasada. |
-| `TeXSync.Spelling` | nada (solo la BCL) | Ortografía: lector propio de diccionarios Hunspell (los de LibreOffice, incluidos en el ensamblado) y sugerencias. No conoce el modelo: la vista le pasa texto. |
-| `TeXSync.Pdfium` | PDFium | Única entrada a PDFium: abrir un PDF, dibujar una página, leer sus letras y trazos y sacar un trozo. Un solo cerrojo, porque PDFium no admite varios hilos. No conoce el modelo. [ADR-0034](docs/adr/ADR-0034-abrir-pdf.md) |
-| `TeXSync.Rendering` | `Model`, `Pdfium`, Avalonia, RaTeX | Paginar y dibujar el documento (páginas, estilos, tablas, imágenes, ecuaciones) y exportarlo a PDF con el lienzo PDF de Skia ([ADR-0030](docs/adr/ADR-0030-exportar-a-pdf-e-imprimir.md)). RaTeX solo dibuja fórmulas ([ADR-0024](docs/adr/ADR-0024-ecuaciones-latex-y-ratex.md)) y PDFium, figuras en PDF ([ADR-0028](docs/adr/ADR-0028-figuras-en-pdf-con-pdfium.md)). Las EPS las dibuja un intérprete propio de PostScript ([ADR-0032](docs/adr/ADR-0032-eps-con-interprete-propio.md)). |
-| `TeXSync.App` | `Model`, `Formats.*`, `Rendering`, `Spelling` | Interfaz Avalonia. |
-| `tools/*`, `tests/*` | cualquiera | Desarrollo y verificación. |
+1. `TeXSync.Model` solo depende de la BCL (no conoce XML, LaTeX, OOXML, UI ni red). Los formatos guardan su instantánea original en `Document.Source`, un objeto opaco para el resto.
+2. Un formato (`TeXSync.Formats.*`) no depende de otro formato; las traducciones pasan siempre por el modelo. `TeXSync.Formats.OpenXml` agrupa lo común a Office y no depende de ningún formato.
+3. `TeXSync.Rendering` no conoce ningún formato: dibuja solo a partir del modelo.
+4. `TeXSync.App` no guarda una copia mutable paralela del documento ni lee o escribe archivos de Office directamente.
+5. `tests/TeXSync.Tests/ArchitectureTests.cs` comprueba estas fronteras automáticamente. Si añades un módulo, añade su regla allí.
 
-Reglas:
-
-1. `TeXSync.Model` no conoce XML, LaTeX, OOXML, UI ni red. Los formatos guardan su instantánea original en `Document.Source`, un objeto opaco para el resto.
-2. Un formato no depende de otro formato. Las traducciones entre formatos pasan siempre por el modelo.
-3. El renderizado no conoce ningún formato: dibuja solo a partir del modelo.
-4. La UI no guarda una copia mutable paralela del documento ni lee o escribe archivos de Office directamente.
-5. `tests/TeXSync.Tests/ArchitectureTests.cs` comprueba estas fronteras. Si añades un módulo, añade su regla allí.
+Invariantes por módulo que no son obvios en el código:
+- **`TeXSync.Pdfium`:** única entrada a PDFium, protegida con **un solo cerrojo** (PDFium no admite concurrencia).
+- **`TeXSync.Formats.Docx` / `Pptx`:** el OpenXML SDK solo interpreta fragmentos sueltos, nunca el DOM completo del documento.
+- **`TeXSync.Formats.Latex`:** lector propio por rangos; nunca ejecuta TeX y conserva intacto lo que no entiende.
+- **Visibilidad y memoria:** `internal` por defecto; leer en streaming y referenciar el texto original por rangos sin cargar DOM completos de documentos grandes.
 
 ## 3. Fidelidad: no perder nada
 
 - Todo nodo importado lleva un `Origin` con la huella de su contenido modelado. Si la huella no cambió, el formato escribe el fragmento original **byte a byte**.
-- Lo que el modelo aún no sabe editar se representa como `PreservedBlock` o `PreservedInline`: se ve y se conserva, nunca se descarta.
-- Cada avance de compatibilidad debe medirse con `tools/TeXSync.Fidelity`. Un cambio no puede bajar el número de documentos sin pérdidas ni añadir errores de esquema.
+- Lo que el modelo aún no sabe editar se representa como `PreservedBlock` o `PreservedInline`: se muestra y se conserva, nunca se descarta.
+- Cada avance de compatibilidad debe medirse con `tools/TeXSync.Fidelity`: un cambio no puede bajar el número de documentos sin pérdidas ni añadir errores de esquema.
 
-## 4. Propiedades de ingeniería
+## 4. Verificación antes de cada PR
 
-1. **Fuente única de verdad:** el estado del documento vive en `TeXSync.Model`.
-2. **Una sola ruta por responsabilidad:** sin implementaciones paralelas ni capas de compatibilidad sin llamantes.
-3. **Módulos profundos:** interfaz pública mínima; `internal` por defecto.
-4. **Eliminar antes que acumular:** al reemplazar algo, se migran los llamantes y se borra lo viejo en el mismo cambio.
-5. **Prueba de eliminación:** antes de crear una capa, pregunta si al quitarla la complejidad desaparece o se reparte entre los llamantes. Solo se conservan las que encapsulan complejidad real.
-6. **Ligereza:** sin DOM completo de documentos grandes; leer en streaming y referenciar el texto original por rangos.
-
-## 5. Verificación
-
-Antes de cada PR, desde la raíz:
+Desde la raíz del repositorio:
 
 ```text
 dotnet build -c Release
@@ -60,6 +37,4 @@ dotnet run --project tools/TeXSync.Fidelity -c Release -- check corpus/
 dotnet run --project tools/TeXSync.Render -c Release -- edit corpus/
 ```
 
-La última es la pasada de robustez: abre, edita como en la app, guarda y reabre cada documento sin excepciones.
-
-La compilación trata los avisos como errores. Las decisiones que cambian fronteras, formatos de almacenamiento o el stack se registran en `docs/adr/`.
+La última es la pasada de robustez: abre, edita como en la app, guarda y reabre cada documento sin excepciones. Las decisiones que cambian fronteras, formatos de almacenamiento o el stack se registran en `docs/adr/`.
