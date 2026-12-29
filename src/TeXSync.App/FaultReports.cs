@@ -44,11 +44,11 @@ internal static class FaultReports
 
     public static bool AreSetUp => Mailbox is not null;
 
-    /// <summary>Hay un fallo que contar y nadie ha dicho aún si se cuentan.</summary>
+    /// <summary>Hay un fallo por el que aún no se ha preguntado, y nadie ha dicho si se cuentan.</summary>
     public static bool MustAsk => AreSetUp && Settings.Reports == ReportChoice.Ask && Next is not null;
 
-    /// <summary>El fallo que espera respuesta, el más nuevo.</summary>
-    public static FaultReport? Next => All.LastOrDefault(k => !k.Sent && !k.Report.IsWritten)?.Report;
+    /// <summary>El fallo por el que preguntar, el más nuevo.</summary>
+    public static FaultReport? Next => All.LastOrDefault(k => !k.Sent && !k.Asked && !k.Report.IsWritten)?.Report;
 
     public static FaultReport? LastSent => All.LastOrDefault(k => k.Sent)?.Report;
 
@@ -66,8 +66,9 @@ internal static class FaultReports
     }
 
     /// <summary>Anota un fallo y, si se dijo que sí, lo manda.</summary>
+    /// <param name="quiet">Sale si ya se dijo que sí, pero no es motivo para preguntar.</param>
     /// <returns>Verdadero si se manda.</returns>
-    public static bool Add(Exception fault, string format, bool closed)
+    public static bool Add(Exception fault, string format, bool closed, bool quiet = false)
     {
         if (!AreSetUp || Settings.Reports == ReportChoice.Never)
         {
@@ -84,7 +85,7 @@ internal static class FaultReports
                 return false;
             }
 
-            Keep(new(report, today, false));
+            Keep(new(report, today, Sent: false, Asked: quiet || _kept.Any(k => k.Asked && k.Report.Id == report.Id)));
         }
 
         if (Settings.Reports != ReportChoice.Always)
@@ -106,11 +107,21 @@ internal static class FaultReports
         lock (Turn)
         {
             _kept ??= Read();
-            Keep(new(written, DateOnly.FromDateTime(DateTime.UtcNow), false));
+            Keep(new(written, DateOnly.FromDateTime(DateTime.UtcNow), Sent: false, Asked: false));
         }
 
         await SendAsync().ConfigureAwait(false);
         return All.All(k => !ReferenceEquals(k.Report, written)) || All.Any(k => ReferenceEquals(k.Report, written) && k.Sent);
+    }
+
+    /// <summary>«Ahora no»: por los fallos que hay no se vuelve a preguntar. Esperan, por si se dice que sí en Configuración.</summary>
+    public static void Postpone()
+    {
+        lock (Turn)
+        {
+            _kept = [.. (_kept ?? Read()).Select(k => k with { Asked = true })];
+            Write();
+        }
     }
 
     /// <summary>La respuesta de la persona: sale lo que esperaba o se borra.</summary>
@@ -230,7 +241,8 @@ internal static class FaultReports
 }
 
 /// <param name="Day">El día en que pasó. Se queda en este equipo.</param>
-internal sealed record KeptReport(FaultReport Report, DateOnly Day, bool Sent);
+/// <param name="Asked">Por este fallo no se pregunta, o no se pregunta más.</param>
+internal sealed record KeptReport(FaultReport Report, DateOnly Day, bool Sent, bool Asked);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, IgnoreReadOnlyProperties = true)]
 [JsonSerializable(typeof(FaultReport))]

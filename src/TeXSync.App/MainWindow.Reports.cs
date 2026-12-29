@@ -16,7 +16,7 @@ public sealed partial class MainWindow
         _ => "Word",
     };
 
-    /// <summary>Pregunta si los fallos se cuentan, enseñando el que hay. Cerrar sin contestar es dejarlo para otra vez.</summary>
+    /// <summary>Pregunta si los fallos se cuentan, enseñando el que hay. Cerrar sin contestar es «Ahora no»: solo se pregunta de nuevo por un fallo distinto.</summary>
     internal async Task AskAboutReportsAsync()
     {
         if (!FaultReports.MustAsk || OwnedWindows.Count > 0 || FaultReports.Next is not { } report)
@@ -38,6 +38,10 @@ public sealed partial class MainWindow
         if (answer is { } choice)
         {
             FaultReports.Answer(choice);
+        }
+        else
+        {
+            FaultReports.Postpone();
         }
     }
 

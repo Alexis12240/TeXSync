@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
 using Avalonia.Controls;
@@ -86,6 +87,50 @@ public sealed class FaultReportTests
         Assert.Single(box.Received); // Se está cerrando: espera al siguiente arranque.
         await FaultReports.SendAsync();
         Assert.Equal(2, box.Received.Count);
+    });
+
+    [Fact]
+    public void Not_now_asks_again_only_for_another_fault_and_yes_still_sends_all() => WithMailbox(async box =>
+    {
+        FaultReports.Add(Fail(), "Word", closed: true);
+        Assert.True(FaultReports.MustAsk);
+        FaultReports.Postpone();
+
+        FaultReports.Forget(); // Como al volver a abrir TeXSync.
+        Assert.False(FaultReports.MustAsk);
+        FaultReports.Add(Fail(), "PDF", closed: false);
+        Assert.False(FaultReports.MustAsk);
+        FaultReports.Add(FailOtherwise(), "Word", closed: false);
+        Assert.True(FaultReports.MustAsk);
+
+        FaultReports.Answer(ReportChoice.Always);
+        await FaultReports.SendAsync();
+        Assert.Equal(2, box.Received.Count);
+    });
+
+    [Fact]
+    public void A_damaged_file_that_is_rejected_does_not_open_the_question() => WithMailbox(_ =>
+    {
+        var file = Path.Combine(FaultReports.Folder, "dañado.docx");
+        File.WriteAllBytes(file, Packages.Save(DocxFile.New(PageSetup.Default, "es-ES") with { Blocks = [new Paragraph(null, [new TextRun("Hola.")])] }));
+        using (var package = ZipFile.Open(file, ZipArchiveMode.Update))
+        {
+            package.GetEntry("word/document.xml")!.Delete();
+            using var part = new StreamWriter(package.CreateEntry("word/document.xml").Open());
+            part.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p>");
+        }
+
+        Headless.Run(() =>
+        {
+            var window = new MainWindow();
+            Assert.Null(window.OpenFile(file));
+
+            Assert.False(FaultReports.MustAsk);
+            Assert.Contains("dañado", window.FindControl<TextBlock>("Status")!.Text, StringComparison.Ordinal);
+            window.CloseWithoutAsking();
+        });
+        Assert.Contains("Exception", File.ReadAllText(Path.Combine(FaultReports.Folder, "reportes.json")), StringComparison.Ordinal); // Con el sí, saldría.
+        return Task.CompletedTask;
     });
 
     [Fact]
