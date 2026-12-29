@@ -89,8 +89,26 @@ internal sealed partial record FaultReport(string Id, string Version, string Sys
         return text.Length <= MaxText ? text : text[..(char.IsHighSurrogate(text[MaxText - 1]) ? MaxText - 1 : MaxText)];
     }
 
-    /// <summary>Una ruta sigue hasta su extensión, porque los nombres llevan espacios; sin extensión, hasta el primer espacio.</summary>
-    [GeneratedRegex("""(?:file:/+|(?<!\w)[A-Za-z]:[\\/]|\\\\|(?<!\S)~?/(?=[^\s/]+/))(?:[^\r\n"<>|*?]*\.\w{1,5}(?!\w)|\S*)""", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Los nombres llevan espacios, así que no se sabe dónde acaba una ruta y empieza lo que sigue. Acaba en sus comillas, o en la primera
+    /// extensión de documento si lo que queda del renglón no puede ser parte de ella: ni otra carpeta ni otra extensión. Si no
+    /// se puede saber, se quita el renglón hasta el final: mejor perder unas palabras que dejar medio nombre.
+    /// </summary>
+    [GeneratedRegex(
+        """
+        (?: file:/+ | (?<!\w)[A-Za-z]:[\\/] | \\\\ | (?<!\S)~?/(?=[^\s/]+/) )
+        (?:
+            (?<=«(?:file:/+|[A-Za-z]:[\\/]|\\\\|~?/)) [^\r\n»]* (?=»)
+          | (?<=“(?:file:/+|[A-Za-z]:[\\/]|\\\\|~?/)) [^\r\n”]* (?=”)
+          | [^\r\n"<>|*?]*?
+            \.(?:docx?|docm|dotx|dotm|pptx?|pptm|potx|potm|xlsx?|csv|tex|bib|cls|sty|pdf|tsync|txt|rtf|odt|md|html?|png|jpe?g|gif|svg|eps|tiff?|emf|wmf|bmp|webp|zip|log)
+            (?![\w\-]) (?!\.\w)
+            (?= (?: (?! \\ | /(?<!\d/(?=\d))(?<!\by/(?=o\b)) | [\w)\]]\.\p{L} ) [^\r\n"<>|*?] )*
+                (?: [\r\n"<>|*?] | \z | (?<!\w)[A-Za-z]:[\\/] | (?<=\s)\\\\ ) )
+          | [^\r\n"<>|*?]*
+        )
+        """,
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Paths();
 
     [GeneratedRegex(@"[^\s@<>()""']+@[^\s@<>()""']+\.\w+", RegexOptions.CultureInvariant)]
