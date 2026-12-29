@@ -298,6 +298,48 @@ public sealed class WindowShellTests
         window.Close();
     });
 
+    /// <summary>
+    /// El menú del clic derecho sale sin nada elegido: Espacio o Intro cortaban la imagen. Con las flechas o con la tecla de
+    /// menú sí se elige.
+    /// </summary>
+    [Fact]
+    public void A_right_click_menu_opens_with_nothing_chosen() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        var pages = window.Pages;
+        Assert.True(pages.InsertImage("<svg xmlns='http://www.w3.org/2000/svg' width='200' height='150'><rect width='200' height='150' fill='red'/></svg>"u8.ToArray(), "foto.svg"));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        pages.Editor!.Press(0, pages.Editor.Pages[0].Items.OfType<ImagePrimitive>().First().Box.Center, extend: false);
+        pages.Editor.Release();
+        var (document, point) = (pages.Document, pages.TranslatePoint(pages.SelectedRectangle()!.Value.Center, window)!.Value);
+        string? Focused() => window.FocusManager?.GetFocusedElement() is Button button ? Avalonia.Automation.AutomationProperties.GetName(button) : null;
+        void Key(PhysicalKey key)
+        {
+            window.KeyPressQwerty(key, RawInputModifiers.None);
+            window.KeyReleaseQwerty(key, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        window.MouseDown(point, Avalonia.Input.MouseButton.Right);
+        window.MouseUp(point, Avalonia.Input.MouseButton.Right);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(pages.ContextFlyout!.IsOpen);
+        Key(PhysicalKey.Space);
+        Key(PhysicalKey.Enter);
+        Assert.True(ReferenceEquals(document, pages.Document));
+        Assert.True(pages.ContextFlyout.IsOpen);
+        Key(PhysicalKey.ArrowDown);
+        Assert.Equal("Cortar (Ctrl+X)", Focused());
+        Key(PhysicalKey.Escape);
+        Assert.True(pages.IsKeyboardFocusWithin);
+        ((SoftFlyout)pages.ContextFlyout).HideNow();
+
+        Key(PhysicalKey.ContextMenu);
+        Assert.Equal("Cortar (Ctrl+X)", Focused());
+        window.Close();
+    });
+
     /// <summary>El vínculo sale de la clase elegida: un correo no necesita que se escriba «mailto:».</summary>
     [Fact]
     public void The_link_dialog_builds_its_target_from_the_chosen_kind() => Headless.Run(() =>
