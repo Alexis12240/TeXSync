@@ -1,6 +1,6 @@
 # ADR-0048: Reportes de fallos anónimos
 
-- **Estado:** aceptada (2026-12-28). El buzón aún no está puesto en marcha: `FaultReports.Mailbox` es `null` y, mientras lo sea, no se guarda, no se pregunta ni se manda nada.
+- **Estado:** aceptada (2026-12-28). El buzón está en `https://texsync-buzon.texsync.workers.dev` y los issues van a un repositorio privado.
 - **Contexto:** un fallo inesperado ya no cierra TeXSync y queda en `errores.txt`, pero solo en ese equipo. Quien hace TeXSync no se entera.
 
 ## Decisión

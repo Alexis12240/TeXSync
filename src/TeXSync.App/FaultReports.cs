@@ -34,8 +34,8 @@ internal static class FaultReports
 
     private static List<KeptReport>? _kept;
 
-    /// <summary>El buzón. Mientras no haya uno, no se guarda, no se pregunta ni se manda nada.</summary>
-    internal static Uri? Mailbox { get; set; }
+    /// <summary>El buzón. Sin él, como en las pruebas, no se guarda, no se pregunta ni se manda nada.</summary>
+    internal static Uri? Mailbox { get; set; } = new("https://texsync-buzon.texsync.workers.dev/");
 
     internal static string Folder { get; set; } = UserFolder.Local;
 
