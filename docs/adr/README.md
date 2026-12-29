@@ -31,7 +31,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0044](ADR-0044-latex-con-el-aspecto-de-su-pdf.md) | Vigente | Un `.tex` con la letra, los espacios, las tablas y el encabezado de su PDF. |
 | [0046](ADR-0046-plantillas-como-archivos.md) | Vigente | Las plantillas son archivos de su formato con marcas; propias, miniaturas y propiedades del archivo entre formatos. |
 | [0047](ADR-0047-presentaciones-con-su-diseno-en-latex.md) | Vigente | De PowerPoint a LaTeX y de vuelta con fondos, colores y cada objeto en su sitio. |
-| [0048](ADR-0048-editar-en-equipo.md) | Propuesta | Varias personas en un documento de LaTeX, conectadas directo o por la web, sin bibliotecas nuevas. |
+| [0050](ADR-0050-editar-en-equipo.md) | Propuesta | Varias personas en un documento de LaTeX, conectadas directo o por la web, sin bibliotecas nuevas. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |
