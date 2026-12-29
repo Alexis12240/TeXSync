@@ -6,8 +6,8 @@ using Avalonia.Media.Imaging;
 namespace TeXSync.App;
 
 /// <summary>
-/// Una foto de algo que se ve, con los píxeles de la pantalla. Avalonia mide la imagen en puntos pero la recorta en píxeles: puesta
-/// sin más, con Windows al 125 o al 150 % se ve solo una parte y ampliada.
+/// Una foto de algo que se ve, con los píxeles de la pantalla. La escala de Windows se la da quien dibuja, y no la densidad de la imagen:
+/// con una distinta de 96, Avalonia agranda dos veces lo que va dentro de algo con sombra, y al ponerla recorta en píxeles lo que mide en puntos.
 /// </summary>
 internal sealed class Snapshot : IImage, IDisposable
 {
@@ -20,8 +20,13 @@ internal sealed class Snapshot : IImage, IDisposable
     {
         _scale = scale;
         Size = control.Bounds.Size;
-        _picture = new RenderTargetBitmap(PixelSize.FromSize(Size, scale), new Vector(96 * scale, 96 * scale));
-        _picture.Render(control);
+        _picture = new RenderTargetBitmap(PixelSize.FromSize(Size, scale));
+        var whole = new RelativeRect(new Rect(Size), RelativeUnit.Absolute);
+        using var context = _picture.CreateDrawingContext();
+        using (context.PushTransform(Matrix.CreateScale(scale, scale)))
+        {
+            context.FillRectangle(new VisualBrush(control) { Stretch = Stretch.None, TileMode = TileMode.None, SourceRect = whole, DestinationRect = whole }, new Rect(Size));
+        }
     }
 
     public Size Size { get; }

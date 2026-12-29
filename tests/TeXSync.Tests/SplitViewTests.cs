@@ -114,8 +114,9 @@ public sealed class SplitViewTests
     [InlineData(1.5)]
     public void What_leaves_looks_as_it_did_at_any_scale(double scale) => Headless.Run(() =>
     {
-        var half = new Avalonia.Controls.Border { Width = 100, HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Red };
-        var pane = new Avalonia.Controls.Border { Width = 200, Height = 120, Background = Brushes.Blue, Child = half, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var half = new Avalonia.Controls.Border { Width = 100, Margin = new Thickness(40, 20), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Red };
+        var sheet = new Avalonia.Controls.Border { BoxShadow = BoxShadows.Parse("0 2 8 0 #40000000"), Child = half }; // Como las hojas y las tarjetas del inicio.
+        var pane = new Avalonia.Controls.Border { Width = 200, Height = 120, Background = Brushes.Blue, Child = sheet, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         var main = new MainWindow { Width = Wide, Height = 800 };
         var desk = new Panel { Children = { pane } };
         var window = new Window { Width = 400, Height = 300, Content = desk };
@@ -128,19 +129,20 @@ public sealed class SplitViewTests
         desk.Children.Add(main.Photo(pane)!);
         desk.Children.Remove(pane);
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(100 * scale, before, 1.0);
+        Assert.Equal(((int)(40 * scale), (int)(140 * scale) - 1), before);
         Assert.Equal(before, Reds());
         window.Close();
         main.Close();
 
-        // Los puntos rojos de un renglón: la mitad de lo que se fotografía.
-        int Reds()
+        // De dónde a dónde va lo rojo, en un renglón por la mitad.
+        (int First, int Last) Reds()
         {
             using var frame = window.CaptureRenderedFrame()!;
             using var pixels = frame.Lock();
             var row = new int[pixels.Size.Width];
-            System.Runtime.InteropServices.Marshal.Copy(pixels.Address + (pixels.RowBytes * 20), row, 0, row.Length);
-            return row.Count(p => p == row[0]);
+            System.Runtime.InteropServices.Marshal.Copy(pixels.Address + (pixels.RowBytes * (int)(60 * scale)), row, 0, row.Length);
+            var red = row[(int)(90 * scale)];
+            return (Array.IndexOf(row, red), Array.LastIndexOf(row, red));
         }
     });
 
