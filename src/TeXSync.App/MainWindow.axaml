@@ -1601,6 +1601,12 @@
                     <TextBlock Classes="label" Text="Imagen" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="PdfPagesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="PDF: pone páginas de otro documento en el cursor, con un marco y de dónde salen">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe415;" />
+                    <TextBlock Classes="label" Text="PDF" />
+                  </StackPanel>
+                </Button>
                 <Button x:Name="ShapesButton" Classes="ribbon large" IsEnabled="False" ToolTip.Tip="Formas: una forma flotante en el cursor, para moverla, cambiarle el tamaño y escribir en ella">
                   <StackPanel>
                     <app:RibbonIcon Classes="bigIcon" Text="&#xe602;" />
@@ -2277,6 +2283,31 @@
               </StackPanel>
             </DockPanel>
             <Rectangle x:Name="ShapePaintSeparator" Classes="separator" IsVisible="False" />
+            <DockPanel x:Name="PictureGroup" Classes="group" IsVisible="False">
+              <TextBlock Classes="groupName" Text="Imagen" />
+              <StackPanel Orientation="Horizontal">
+                <ToggleButton x:Name="CropButton" Classes="ribbon large" ToolTip.Tip="Recortar: arrastra los bordes de la imagen; Esc o Entrar para acabar">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3be;" />
+                    <TextBlock Classes="label" Text="Recortar" />
+                  </StackPanel>
+                </ToggleButton>
+                <Button x:Name="ClearCropButton" Classes="ribbon large" ToolTip.Tip="Mostrar entera: quita el recorte; lo recortado sigue guardado en la imagen">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3f4;" />
+                    <TextBlock Classes="label" Text="Mostrar&#x0a;entera" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="FrameButton" Classes="ribbon large" ToolTip.Tip="Marco: una línea alrededor de la imagen o la sombra de una hoja">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe3d9;" />
+                    <TextBlock Classes="label" Text="Marco" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </DockPanel>
+            <Rectangle x:Name="PictureSeparator" Classes="separator" IsVisible="False" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Organizar" />
               <StackPanel Orientation="Horizontal">

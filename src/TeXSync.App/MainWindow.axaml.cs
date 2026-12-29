@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
             FocusText();
         };
         ImageButton.Click += OnInsertImage;
+        PdfPagesButton.Click += (_, _) => PickPdfPages();
         BuildShapeControls();
         EquationButton.Flyout = Gallery(menu =>
         {
@@ -601,7 +602,7 @@ public sealed partial class MainWindow : Window
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = NoteFormatButton.IsEnabled = CaptionListButton.IsEnabled = MarkIndexButton.IsEnabled = IndexButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
-        ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;
+        ImageButton.IsEnabled = PdfPagesButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;

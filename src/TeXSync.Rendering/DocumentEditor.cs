@@ -110,6 +110,8 @@ internal sealed partial class DocumentEditor
         get;
         private set
         {
+            // Al elegir otra cosa se deja de recortar.
+            IsCropping &= value is not null && value == field;
             field = value;
             _alsoSelected.Clear();
         }
@@ -798,7 +800,7 @@ internal sealed partial class DocumentEditor
     public void PaintShapes(Func<Shape, Shape> change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (SelectedImage is not { } selected)
+        if (SelectedImage is null)
         {
             if (CurrentPaint is not null)
             {
@@ -808,13 +810,25 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        ChangeSelected(d => d is PreservedInline { Shape: { } shape } drawing && change(shape) is var changed && !Equals(changed, shape) ? drawing with { Shape = changed } : d);
+    }
+
+    /// <summary>Cambia los dibujos elegidos en un paso del historial; siguen elegidos.</summary>
+    private void ChangeSelected(Func<Inline, Inline> change)
+    {
+        if (SelectedImage is not { } selected)
+        {
+            return;
+        }
+
         var document = Document;
         foreach (var one in SelectedDrawings)
         {
             var paragraph = document.ParagraphAt(one.Paragraph);
-            if (paragraph.Inlines[one.Inline] is PreservedInline { Shape: { } shape } drawing && change(shape) is var changed && !Equals(changed, shape))
+            var drawing = paragraph.Inlines[one.Inline];
+            if (change(drawing) is var changed && !Equals(changed, drawing))
             {
-                document = document.ReplaceAt(one.Paragraph, paragraph.ReplaceInline(one.Inline, drawing with { Shape = changed }));
+                document = document.ReplaceAt(one.Paragraph, paragraph.ReplaceInline(one.Inline, changed));
             }
         }
 
@@ -1202,6 +1216,11 @@ internal sealed partial class DocumentEditor
     public ImageHandle? Press(int page, Point point, bool extend, int clicks = 1)
     {
         _unit = null;
+        if (PressCrop(page, point))
+        {
+            return null;
+        }
+
         if (!extend && PressEdge(page, point))
         {
             return null;
@@ -1389,6 +1408,11 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        if (DragCrop(page, point))
+        {
+            return;
+        }
+
         if (_textDrag is { } text)
         {
             var moved = point - text.Start;
@@ -1446,6 +1470,11 @@ internal sealed partial class DocumentEditor
     /// <param name="copy">Con Ctrl, el texto arrastrado se copia en vez de moverse.</param>
     public void Release(bool copy = false)
     {
+        if (ReleaseCrop())
+        {
+            return;
+        }
+
         if (_textDrag is { } text)
         {
             _textDrag = null;
@@ -2318,14 +2347,14 @@ internal sealed partial class DocumentEditor
             }
         }
 
-        // Dentro de una forma con texto se escribe en ella: no se selecciona.
-        if (TextShapeAt(page, point) is not null)
+        // Dentro de una forma con texto se escribe en ella: no se selecciona, salvo que la tape una imagen.
+        var items = ItemsOf(page);
+        if (TextShapeAt(page, point) is { } text && !items.SkipWhile(i => !ReferenceEquals(i, text)).OfType<IDrawn>().Any(i => ViewOf(i) is not null && i != (IDrawn)text && i.Box.Contains(Unturned(i, point))))
         {
             return (null, ImageHandle.Body);
         }
 
         // La de más arriba; una que va detrás del texto solo se toma donde no hay texto encima, como en Word.
-        var items = ItemsOf(page);
         var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
         // Una línea apenas tiene alto o ancho: se toma también un poco alrededor.
         var hit = items.OfType<IDrawn>().LastOrDefault(i => i.Box.Inflate(2).Contains(Unturned(i, point)) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));

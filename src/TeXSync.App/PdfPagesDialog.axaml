@@ -1,0 +1,34 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:app="using:TeXSync.App"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.PdfPagesDialog"
+        Classes="dialog"
+        Title="Insertar páginas de un PDF" Width="860" Height="600" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid Margin="20" ColumnDefinitions="164,*,264" RowDefinitions="*,Auto" ColumnSpacing="18" RowSpacing="16">
+    <ListBox x:Name="PageList" SelectionMode="Multiple,Toggle" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+    <Border Grid.Column="1" Classes="shown">
+      <Grid RowDefinitions="*,Auto" RowSpacing="10">
+        <Panel x:Name="SampleHost">
+          <Border x:Name="Sample" HorizontalAlignment="Center" VerticalAlignment="Center" Background="White">
+            <Image x:Name="SamplePicture" Stretch="Fill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+          </Border>
+        </Panel>
+        <TextBlock x:Name="SampleCaption" Grid.Row="1" FontSize="12" FontStyle="Italic" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+      </Grid>
+    </Border>
+    <StackPanel Grid.Column="2" Spacing="10">
+      <TextBlock Classes="heading" Text="Páginas" />
+      <TextBox x:Name="RangeBox" />
+      <TextBlock x:Name="RangeDetail" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SubBrush}" />
+      <TextBlock Classes="heading" Text="Marco" Margin="0,6,0,0" />
+      <app:TilePicker x:Name="FrameBox" Columns="3" />
+      <CheckBox x:Name="CaptionBox" Content="Decir de dónde sale" IsChecked="True" Margin="0,6,0,0" />
+      <TextBox x:Name="SourceBox" TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
+      <Button x:Name="OkButton" Classes="primary" Content="Insertar" IsDefault="True" MinWidth="96" />
+    </StackPanel>
+  </Grid>
+</Window>

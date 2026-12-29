@@ -53,15 +53,50 @@ public static class Png
         Chunk("IEND"u8, []);
         return png.ToArray();
 
-        void Chunk(ReadOnlySpan<byte> name, ReadOnlySpan<byte> data)
+        void Chunk(ReadOnlySpan<byte> name, ReadOnlySpan<byte> data) => png.Write(Block(name, data));
+    }
+
+    /// <summary>Tras la firma y el bloque <c>IHDR</c>.</summary>
+    private const int HeaderEnd = 33;
+
+    private static bool IsPng(ReadOnlySpan<byte> bytes) => bytes.Length > HeaderEnd && bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']);
+
+    /// <summary>Un PNG con un bloque más, detrás de su cabecera; lo que no es un PNG queda igual.</summary>
+    internal static byte[] With(byte[] png, ReadOnlySpan<byte> name, ReadOnlySpan<byte> data) =>
+        IsPng(png) ? [.. png.AsSpan(0, HeaderEnd), .. Block(name, data), .. png.AsSpan(HeaderEnd)] : png;
+
+    /// <summary>Los datos del primer bloque con ese nombre que empiezan así; vacío si no hay ninguno.</summary>
+    internal static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> png, ReadOnlySpan<byte> name, ReadOnlySpan<byte> start)
+    {
+        for (var at = 8; IsPng(png) && at + 12 <= png.Length;)
         {
-            var chunk = new byte[data.Length + 12];
-            BinaryPrimitives.WriteInt32BigEndian(chunk, data.Length);
-            name.CopyTo(chunk.AsSpan(4));
-            data.CopyTo(chunk.AsSpan(8));
-            BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(data.Length + 8), Crc(chunk.AsSpan(4, data.Length + 4)));
-            png.Write(chunk);
+            var length = BinaryPrimitives.ReadInt32BigEndian(png[at..]);
+            var own = png.Slice(at + 4, 4);
+            if (length < 0 || length > png.Length - at - 12 || own.SequenceEqual("IEND"u8))
+            {
+                break;
+            }
+
+            var data = png.Slice(at + 8, length);
+            if (own.SequenceEqual(name) && data.StartsWith(start))
+            {
+                return data;
+            }
+
+            at += length + 12;
         }
+
+        return [];
+    }
+
+    private static byte[] Block(ReadOnlySpan<byte> name, ReadOnlySpan<byte> data)
+    {
+        var block = new byte[data.Length + 12];
+        BinaryPrimitives.WriteInt32BigEndian(block, data.Length);
+        name.CopyTo(block.AsSpan(4));
+        data.CopyTo(block.AsSpan(8));
+        BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(data.Length + 8), Crc(block.AsSpan(4, data.Length + 4)));
+        return block;
     }
 
     private static readonly uint[] Table = [.. Enumerable.Range(0, 256).Select(n =>
@@ -76,7 +111,7 @@ public static class Png
     })];
 
     /// <summary>La suma de comprobación de los bloques de un PNG.</summary>
-    internal static uint Crc(ReadOnlySpan<byte> bytes)
+    private static uint Crc(ReadOnlySpan<byte> bytes)
     {
         var crc = uint.MaxValue;
         foreach (var b in bytes)

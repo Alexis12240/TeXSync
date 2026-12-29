@@ -425,6 +425,20 @@ internal static class Sketches
         }
     });
 
+    /// <summary>Una página con su marco.</summary>
+    public static Control Frame(PictureFrame frame) => new Sketch(58, 66, (_, c) =>
+    {
+        var box = new Rect(8.5, 5.5, 41, 53);
+        if (frame.HasShadow)
+        {
+            c.DrawRectangle(Brushes.White, null, box, 0, 0, new BoxShadows(new BoxShadow { OffsetX = 2, OffsetY = 2, Blur = 6, Color = Color.FromArgb(0x80, 0, 0, 0) }));
+        }
+
+        c.DrawRectangle(Brushes.White, frame.Line is { } line ? new Pen(new SolidColorBrush(Color.Parse("#" + line)), Math.Max(frame.Width, 1)) : null, box);
+        Bar(c, box.X + 6, box.Y + 8, 18, Strong);
+        Text(c, new Rect(box.X + 6, box.Y + 15, 29, 32), 5);
+    });
+
     /// <summary>Dos formas dentro de un mismo marco, o cada una con el suyo.</summary>
     public static Control Group(bool joined) => new Sketch(58, 46, (_, c) =>
     {

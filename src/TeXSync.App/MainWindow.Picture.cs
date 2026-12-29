@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using TeXSync.Formats.Docx;
 using TeXSync.Model;
 using TeXSync.Rendering;
@@ -30,6 +31,9 @@ public sealed partial class MainWindow
             Detail = o.Use,
             Chosen = Pages.CurrentDrawing is not null && Pages.CurrentPlacement?.Wrap == o.Wrap,
         })));
+        CropButton.Click += (_, _) => ToggleCrop();
+        ClearCropButton.Click += (_, _) => Act(Pages.ClearCrop);
+        FrameButton.Flyout = Gallery(menu => FillFrames(menu, 3));
         EditChartButton.Click += (_, _) => Act(() => _ = Pages.EditChartAsync());
         EditDiagramButton.Click += (_, _) => Act(() => _ = Pages.EditDiagramTextAsync());
         ChartButton.Flyout = Gallery(menu =>
@@ -74,6 +78,58 @@ public sealed partial class MainWindow
         ]));
     }
 
+    private void ToggleCrop()
+    {
+        Pages.ToggleCrop();
+        if (Pages.IsCropping)
+        {
+            Status.Text = "Arrastra los bordes para recortar, o la imagen para moverla por debajo. Esc o Entrar para acabar.";
+        }
+    }
+
+    private void FillFrames(Gallery menu, int columns)
+    {
+        var current = Pages.CurrentFrame;
+        menu.Tiles(columns, PictureFrame.All.Select(f => new Choice(f.Name, Sketches.Frame(f), () => Pages.SetFrame(f)) { Chosen = f == current }));
+    }
+
+    /// <summary>Insertar › PDF: elige un archivo y, de él, las páginas.</summary>
+    private async void PickPdfPages()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Insertar páginas de un PDF", FileTypeFilter = [DocumentFile.PdfFiles] });
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        await using var stream = await files[0].OpenReadAsync();
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        await InsertPdfPages(buffer.ToArray(), files[0].Name);
+    }
+
+    /// <summary>Pregunta qué páginas de un PDF van en el documento, con qué marco y con qué leyenda, y las pone en el cursor.</summary>
+    internal async Task InsertPdfPages(byte[] pdf, string name)
+    {
+        using var sheets = PdfSheets.Open(pdf, out var locked);
+        if (sheets is null)
+        {
+            Status.Text = locked ? $"{name} pide una contraseña: guarda una copia sin ella para insertarlo." : $"No se pudo leer {name}.";
+            return;
+        }
+
+        if (await new PdfPagesDialog(sheets, name).ShowDialog<PdfPagesChoice?>(this) is not { } choice)
+        {
+            return;
+        }
+
+        var pages = choice.Pages.Select(p => (Pdf: sheets.Extract(p), Caption: choice.CaptionOf(p, sheets.Count))).ToList();
+        if (pages.Exists(p => p.Pdf is null) || !Pages.InsertPages([.. pages.Select(p => (p.Pdf!, p.Caption))], choice.Frame))
+        {
+            Status.Text = $"No se pudo leer alguna página de {name}.";
+        }
+    }
+
     /// <summary>
     /// Muestra la pestaña con una imagen o forma seleccionada, con el nombre que le da Word; el orden solo se
     /// puede cambiar si flota.
@@ -84,7 +140,7 @@ public sealed partial class MainWindow
         ShowTab(PictureTab, drawing is not null);
         var chart = Pages.CurrentChart is not null;
         var diagram = Pages.CurrentDiagramText is not null;
-        PictureTab.Header = drawing is TeXSync.Model.Image ? "Formato de imagen" : chart ? "Formato de gráfico" : diagram ? "Formato de SmartArt" : "Formato de forma";
+        PictureTab.Header = drawing?.IsPicture() == true ? "Formato de imagen" : chart ? "Formato de gráfico" : diagram ? "Formato de SmartArt" : "Formato de forma";
         ChartDataGroup.IsVisible = ChartDataSeparator.IsVisible = chart || diagram;
         ShapePaintGroup.IsVisible = ShapePaintSeparator.IsVisible = Pages.CurrentPaint is not null;
         ShapeFillButton.IsEnabled = Pages.CurrentPaint is { } paint && ShapePaint.CanFill(paint);
@@ -96,6 +152,9 @@ public sealed partial class MainWindow
             Ribbon.SelectedIndex = 0;
         }
 
+        PictureGroup.IsVisible = PictureSeparator.IsVisible = Pages.CanCrop;
+        CropButton.IsChecked = Pages.IsCropping;
+        ClearCropButton.IsEnabled = Pages.IsCropped;
         BringForwardButton.IsEnabled = SendBackwardButton.IsEnabled = Pages.CurrentPlacement is not null;
         GroupButton.IsEnabled = Pages.CanGroup || Pages.CanUngroup;
     }

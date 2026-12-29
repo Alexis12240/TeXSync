@@ -377,6 +377,12 @@ public sealed partial class MainWindow
         {
             // Lo que no trae su formato en el nombre, como el trozo de un PDF, entra como una imagen corriente.
             var (bytes, name) = (entry.Load?.Invoke(), entry.Name);
+            if (bytes is not null && entry.ContentType == "application/pdf" && Path.HasExtension(name))
+            {
+                _ = InsertPdfPages(bytes, name); // Un PDF entero: se eligen sus páginas.
+                return;
+            }
+
             if (bytes is not null && !Path.HasExtension(name))
             {
                 (bytes, name) = (entry.ContentType is "image/png" ? bytes : Pictures.ToPng(new Resource(entry.ContentType, bytes)), name + ".png");

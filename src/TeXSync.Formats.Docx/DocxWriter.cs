@@ -824,7 +824,7 @@ internal sealed partial class DocxWriter
             throw new NotSupportedException("Cambiar la imagen de origen aún no se admite; solo su tamaño y posición.");
         }
 
-        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(image));
+        WriteDrawing(origin, fragment, drawing, Drawings.Extent.Of(before), Drawings.Extent.Of(image), xml => Shapes.Reframe(xml, fragment.Scope!, before, image));
     }
 
     private void WriteDrawing(Origin origin, Fragment fragment, Range drawing, Drawings.Extent before, Drawings.Extent after, Func<string, string>? text = null)

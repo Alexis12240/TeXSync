@@ -95,7 +95,7 @@ internal sealed partial class LatexSourceWriter
         var tex = new StringBuilder();
         if (_source.IsFragment)
         {
-            if (_writer.MissingPackages(string.Empty) is { Count: > 0 } needed)
+            if (_writer.MissingPackages(string.Empty).Concat(_writer.OwnCommands(string.Empty, body)).ToList() is { Count: > 0 } needed)
             {
                 _writer.Warn("el archivo principal necesita: " + string.Join(' ', needed));
             }
@@ -120,6 +120,11 @@ internal sealed partial class LatexSourceWriter
             foreach (var package in _writer.MissingPackages(preamble))
             {
                 preamble = EndLine(preamble) + package + _line;
+            }
+
+            foreach (var own in _writer.OwnCommands(preamble, body))
+            {
+                preamble = EndLine(preamble) + New(own) + _line;
             }
 
             tex.Append(preamble).Append(BeginDocument).Append(opening);
@@ -965,8 +970,8 @@ internal sealed partial class LatexSourceWriter
             case Equation equation when own.Formula is { } formula && equation.Display == ((Equation)own.Node).Display:
                 _writer.UseMath(equation.Latex);
                 return _s[own.Start..formula.Start.Value] + New(Formula(equation.Latex, own)) + _s[formula.End.Value..own.End];
-            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && image.Crop == before.Crop && _source.Images.ContainsKey(image.ResourceId):
-                return Resize(_s[own.Start..own.End], image);
+            case Image image when own.Node is Image { Floating: null } before && before.ResourceId == image.ResourceId && image.Floating is null && _source.Images.ContainsKey(image.ResourceId):
+                return Picture(_s[own.Start..own.End], before, image, New(_writer.InlineText(image, target.Style, target.Heading, target.Available)));
             default:
                 return New(_writer.InlineText(inline, target.Style, target.Heading, target.Available));
         }
@@ -1057,16 +1062,44 @@ internal sealed partial class LatexSourceWriter
     [GeneratedRegex(@"\\(?:label|tag\*?)\s*\{[^{}]*\}|\\(?:nonumber|notag)(?![a-zA-Z])")]
     private static partial Regex FormulaTag();
 
-    /// <summary><c>\includegraphics</c> con otro tamaño; las demás opciones (giro, recorte) y la ruta no cambian.</summary>
-    private static string Resize(string command, Image image)
+    /// <summary>
+    /// Una imagen con otro tamaño, recorte o marco: toma de <paramref name="written"/>, como la escribiría TeXSync, solo lo que cambió.
+    /// Las demás opciones (el giro, la página) y la ruta quedan como estaban.
+    /// </summary>
+    private static string Picture(string original, Image before, Image image, string written)
     {
-        var at = LatexLexer.Command(command, 0, command.Length, out var next).Length + 1;
-        var arguments = LatexLexer.Arguments(command, ref next, command.Length, "*om");
-        var options = LatexReader.SplitOptions(arguments[1] is { } range ? command[range] : string.Empty)
-            .Where(o => o.Key is not ("width" or "height" or "totalheight" or "scale" or "keepaspectratio"))
-            .Select(o => o.Value.Length == 0 ? o.Key : o.Key + "=" + (o.Value.Contains(',', StringComparison.Ordinal) ? "{" + o.Value + "}" : o.Value))
-            .Prepend("height=" + LatexWriter.Number(image.Height.Points) + "bp").Prepend("width=" + LatexWriter.Number(image.Width.Points) + "bp");
-        return command[..at] + (arguments[0] is null ? string.Empty : "*") + "[" + string.Join(',', options) + "]{" + (arguments[2] is { } path ? command[path] : string.Empty) + "}";
+        const string Order = "\\includegraphics";
+        var (old, now) = (Parts(original), Parts(written));
+        if (old is null || now is null)
+        {
+            return written;
+        }
+
+        string[] changed =
+        [
+            .. before.Crop != image.Crop ? ["trim", "clip", "viewport"] : Array.Empty<string>(),
+            // Al recortar cambia la proporción: con una sola medida, LaTeX pondría otra altura.
+            .. before.Crop != image.Crop || before.Width != image.Width || before.Height != image.Height ? ["width", "height", "totalheight", "scale", "keepaspectratio"] : Array.Empty<string>(),
+        ];
+        var options = now.Value.Options.Where(o => changed.Contains(o.Key)).Concat(old.Value.Options.Where(o => !changed.Contains(o.Key)))
+            .Select(o => o.Value.Length == 0 ? o.Key : o.Key + "=" + (o.Value.Contains(',', StringComparison.Ordinal) ? "{" + o.Value + "}" : o.Value)).ToList();
+
+        // El marco va por fuera: si no cambió, queda el que estaba escrito.
+        var frame = PictureFrame.Of(before) == PictureFrame.Of(image) ? old.Value : now.Value;
+        return frame.Open + Order + (old.Value.Star ? "*" : string.Empty) + (options.Count == 0 ? string.Empty : "[" + string.Join(',', options) + "]") + "{" + old.Value.Path + "}" + frame.Close;
+
+        static (string Open, bool Star, List<(string Key, string Value)> Options, string Path, string Close)? Parts(string text)
+        {
+            var at = text.IndexOf(Order, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return null;
+            }
+
+            var next = at + Order.Length;
+            var arguments = LatexLexer.Arguments(text, ref next, text.Length, "*om");
+            return (text[..at], arguments[0] is not null, LatexReader.SplitOptions(arguments[1] is { } range ? text[range] : string.Empty), arguments[2] is { } path ? text[path] : string.Empty, text[next..]);
+        }
     }
 
     // ---------------------------------------------------------------- Tablas

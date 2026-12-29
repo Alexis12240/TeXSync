@@ -932,7 +932,7 @@ internal sealed partial class LatexWriter
                     break;
                 case Image image:
                     Flush();
-                    var picture = Picture(image.ResourceId, image.Width, image.Height, image.Crop, available);
+                    var picture = Framed(Picture(image.ResourceId, image.Width, image.Height, image.Crop, available), image);
                     tex.Append(picture.Length > 0 && !heading ? Placed(picture, PictureNode(picture, 0, 0), image.Width, image.Height, image.Floating, available) : picture);
                     break;
                 case PreservedInline { Shape: { } shape }:
@@ -1085,7 +1085,8 @@ internal sealed partial class LatexWriter
             : "width=" + Number(width.Points) + "bp,height=" + Number(height.Points) + "bp";
         if (crop is { } cut)
         {
-            if (_document.Resources.Find(resourceId) is { } image && LatexFigures.PixelSize(image.Bytes.Span) is { } pixels)
+            // Se mide lo que se escribe: el PDF, no su copia en píxeles.
+            if (_document.Resources.Find(resourceId) is { } image && (image.Drawing is null ? PagePdf.Of(image) : null) is var pdf && LatexFigures.PixelSize((pdf ?? image).Bytes.Span, (pdf ?? image).Page) is { } pixels)
             {
                 string Side(double part, double length) => Number(part * length * 72 / pixels.Dpi);
                 size = $"trim={Side(cut.Left, pixels.Width)} {Side(cut.Bottom, pixels.Height)} {Side(cut.Right, pixels.Width)} {Side(cut.Top, pixels.Height)},clip," + size;
@@ -1103,6 +1104,22 @@ internal sealed partial class LatexWriter
         }
 
         return "\\includegraphics[" + size + "]{" + path + "}";
+    }
+
+    /// <summary>Orden que pone una línea alrededor de una imagen: su color (como en HTML), su grosor y la imagen.</summary>
+    internal const string FrameCommand = "ConMarco";
+
+    /// <summary>La imagen con la línea de su marco. La sombra no pasa a LaTeX.</summary>
+    private string Framed(string picture, Image image)
+    {
+        if (picture.Length == 0 || image.Frame is not { Line: { } line } frame || !IsColor(line))
+        {
+            return picture;
+        }
+
+        Use("xcolor");
+        Define("\\newcommand{\\" + FrameCommand + "}[3]{{\\definecolor{marco}{HTML}{#1}\\setlength{\\fboxsep}{0pt}\\setlength{\\fboxrule}{#2}\\fcolorbox{marco}{white}{#3}}}");
+        return "\\" + FrameCommand + "{" + line.ToUpperInvariant() + "}{" + Number(Math.Max(frame.LineWidth, 0.25)) + "bp}{" + picture + "}";
     }
 
     /// <summary>Añade una figura a la exportación con el siguiente número libre.</summary>
@@ -1136,7 +1153,7 @@ internal sealed partial class LatexWriter
         string? path = null;
         if (_document.Resources.Find(resourceId) is { } found)
         {
-            var resource = found.Vector is { ContentType: "application/pdf" or "application/postscript" } vector ? vector : found; // El dibujo, mejor que su copia.
+            var resource = found.Vector is { ContentType: "application/postscript" } vector ? vector : PagePdf.Of(found) ?? found; // El dibujo, mejor que su copia.
             var extension = resource.ContentType.ToLowerInvariant() switch
             {
                 "image/png" => "png",

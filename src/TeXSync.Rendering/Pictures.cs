@@ -17,6 +17,14 @@ public static class Pictures
         return file is null ? [] : [.. Enumerable.Range(1, file.PageCount).Select(page => file.Extract(page))];
     }
 
+    /// <summary>Ancho y alto de la primera página de un PDF, en puntos; <c>null</c> si no se puede abrir.</summary>
+    public static Size? PageSize(byte[] pdf)
+    {
+        using var file = PdfFile.Open(pdf, out _);
+        using var page = file?.Page(1);
+        return page is { Width: > 0, Height: > 0 } ? new Size(page.Width, page.Height) : null;
+    }
+
     /// <summary>Lado mayor con que se dibuja un metarchivo o un SVG: nítido al ampliar e imprimir, sin gastar memoria de más.</summary>
     internal const int Side = 2000;
 
@@ -28,6 +36,11 @@ public static class Pictures
     {
         ArgumentNullException.ThrowIfNull(resource);
         using var bitmap = Decode(resource.Bytes.ToArray(), resource.Page);
+        return ToPng(bitmap);
+    }
+
+    private static byte[]? ToPng(Bitmap? bitmap)
+    {
         if (bitmap is null)
         {
             return null;
@@ -66,9 +79,34 @@ public static class Pictures
     /// Un SVG o un PDF, como su copia en PNG con el dibujo al lado: así lo ven también los programas que no lo entienden. Las
     /// demás imágenes, y un dibujo que no se sabe leer, quedan como están.
     /// </summary>
-    internal static Resource WithPixels(Resource resource) =>
-        IsDrawing(resource) && ToPng(resource) is { } png
-            ? new Resource("image/png", resource.Drawing?.Embed(png) ?? png) { Drawing = resource.Drawing }.WithVector(resource) : resource;
+    /// <param name="onPaper">Un PDF, sobre blanco: es una hoja y no una figura, y se lee también en una diapositiva oscura.</param>
+    internal static Resource WithPixels(Resource resource, bool onPaper = false) =>
+        IsDrawing(resource) && ToPng(resource, onPaper) is { } png
+            ? new Resource("image/png", resource.Drawing?.Embed(png) ?? WithPage(png, resource)) { Drawing = resource.Drawing }.WithVector(resource) : resource;
+
+    private static byte[]? ToPng(Resource resource, bool onPaper)
+    {
+        if (!onPaper || resource.ContentType != "application/pdf")
+        {
+            return ToPng(resource);
+        }
+
+        using var sheet = PdfPicture.Draw(resource.Bytes.ToArray(), resource.Page, onPaper: true);
+        return ToPng(sheet);
+    }
+
+    /// <summary>La copia en PNG de una página de un PDF, con la página dentro: de Word o PowerPoint vuelve a LaTeX como PDF.</summary>
+    private static byte[] WithPage(byte[] png, Resource resource)
+    {
+        if (resource.ContentType != "application/pdf")
+        {
+            return png;
+        }
+
+        using var file = PdfFile.Open(resource.Bytes, out _);
+        var page = file is null ? null : file.PageCount == 1 ? resource.Bytes.ToArray() : file.Extract(resource.Page);
+        return page is null ? png : PagePdf.Embed(png, page);
+    }
 
     private static bool IsDrawing(Resource resource) => resource.ContentType is "image/svg+xml" or "application/pdf" or "application/postscript";
 
