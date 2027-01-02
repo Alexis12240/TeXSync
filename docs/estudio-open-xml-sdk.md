@@ -83,7 +83,7 @@ Hoy `Formats.Docx` contiene piezas que no son de Word sino de OOXML en general: 
 
 Siguen valiendo las reglas: un formato no depende de otro formato (`Formats.OpenXml` no es un formato y no conoce a ninguno), las traducciones pasan por el modelo y `Rendering` no conoce formatos. `ArchitectureTests` añade una regla por módulo y otra que prohíbe a `Formats.OpenXml` referenciar cualquier `TeXSync.Formats.*`.
 
-**Prueba de eliminación (AGENTS.md § 4.5).** Si se quita `Formats.OpenXml`, su código se duplica en Docx y Pptx (unas 1.700 líneas solo de OMML ↔ LaTeX y símbolos) o se rompe la regla 2. Encapsula complejidad real, así que se conserva. Se crea cuando lo necesite el segundo formato OOXML (Pptx), no antes, moviendo el código sin cambiar su comportamiento y con el banco de fidelidad igual.
+**Prueba de eliminación** (si al quitar una capa su complejidad se reparte entre quienes la usan, se conserva). Si se quita `Formats.OpenXml`, su código se duplica en Docx y Pptx (unas 1.700 líneas solo de OMML ↔ LaTeX y símbolos) o se rompe la regla 2. Encapsula complejidad real, así que se conserva. Se crea cuando lo necesite el segundo formato OOXML (Pptx), no antes, moviendo el código sin cambiar su comportamiento y con el banco de fidelidad igual.
 
 Alternativa descartada: llevar OMML ↔ LaTeX al modelo. El modelo no puede conocer XML (regla 1).
 
@@ -114,7 +114,7 @@ public sealed record CellStyle(string? NumberFormat, RunFormat Font, ParagraphAl
 - **Disperso por filas.** Un `Origin` por fila, con rango sobre `sheetN.xml`. Una fila sin cambios se copia byte a byte, igual que un párrafo de Word.
 - **Fórmulas.** El modelo guarda el texto de la fórmula y el último valor calculado. Ni el SDK ni TeXSync calculan. Si se edita una celda de la que dependen fórmulas, al guardar se marca `calcPr fullCalcOnLoad="1"` en `workbook.xml` y Excel o LibreOffice recalculan al abrir. Mientras tanto se muestra el valor en caché, marcado como desactualizado. Calcular en la app sería una fase aparte y opcional (§ 7).
 - **Cadenas compartidas.** Al guardar nunca se renumeran: las cadenas nuevas se añaden al final de `sharedStrings.xml`, así las filas sin editar siguen siendo idénticas.
-- **Hojas grandes.** Las celdas se leen en streaming. Si hiciera falta, las filas fuera de la vista pueden quedar como rangos sin materializar (AGENTS.md § 4.6), pero no en la primera versión.
+- **Hojas grandes.** Las celdas se leen en streaming. Si hiciera falta, las filas fuera de la vista pueden quedar como rangos sin materializar (AGENTS.md § 2), pero no en la primera versión.
 - **No editable al principio** (`PreservedBlock` a nivel de hoja o de parte, conservado byte a byte): gráficos, tablas dinámicas, formato condicional, validación de datos, segmentaciones y macros (`.xlsm` se abre en solo lectura o se guarda con la parte VBA intacta).
 
 ### 5.2 Diapositivas
@@ -170,7 +170,7 @@ LaTeX es un lenguaje de macros Turing completo, así que **no se puede interpret
 3. **Lo demás se conserva.** Un comando o entorno desconocido pasa a `PreservedInline` o `PreservedBlock` con su texto LaTeX exacto. Se ve en la página como bloque de código y se guarda sin tocar. Las macros que define el autor (`\newcommand`) no se expanden: se conservan, y si una se usa dentro de una ecuación, se pasan a RaTeX las definiciones del preámbulo (KaTeX admite `\newcommand`; falta comprobar que RaTeX también).
 4. **El preámbulo es una instantánea opaca** en `Document.Source`. Si una edición necesita un paquete nuevo (se insertó una tabla con celdas combinadas y falta `multirow`), el escritor añade solo ese `\usepackage`.
 
-Ya hay piezas reutilizables: `LatexToOmml.cs` contiene un analizador de LaTeX matemático (comandos, grupos, `\left`/`\right` y entornos de matriz). Su tokenizador puede servir de base para el lector de `.tex`, pero el código no puede compartirse directamente (`Formats.Latex` no depende de `Formats.OpenXml`). Si en la práctica aparece un núcleo común (tokenizar LaTeX), la opción coherente con AGENTS.md es un pequeño módulo `TeXSync.Latex.Syntax` sin dependencias que usen ambos. Se decide cuando exista ese segundo llamante (§ 4.5).
+Ya hay piezas reutilizables: `LatexToOmml.cs` contiene un analizador de LaTeX matemático (comandos, grupos, `\left`/`\right` y entornos de matriz). Su tokenizador puede servir de base para el lector de `.tex`, pero el código no puede compartirse directamente (`Formats.Latex` no depende de `Formats.OpenXml`). Si en la práctica aparece un núcleo común (tokenizar LaTeX), la opción coherente con AGENTS.md es un pequeño módulo `TeXSync.Latex.Syntax` sin dependencias que usen ambos. Se decide cuando exista ese segundo llamante.
 
 ### 6.4 Ida y vuelta
 
