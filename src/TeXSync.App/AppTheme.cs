@@ -176,7 +176,7 @@ internal sealed record AppTheme(
         foreach (var (key, color) in new[]
         {
             ("CanvasBrush", Canvas), ("CardBrush", Card), ("SoftBrush", Soft), ("InkBrush", Ink), ("SubBrush", Sub), ("LineBrush", Line), ("PickBrush", pick), ("PickOverBrush", Mix(pick, blue, 0.16)), ("BlueBrush", blue),
-            ("BrandBrush", Accent.Brand),
+            ("BrandBrush", Accent.Brand), ("BrandOverBrush", Mix(Accent.Brand, Colors.White, 0.12)),
             ("WordBrush", strong ? Color.Parse("#BDD2FF") : Color.Parse(dark ? "#9BB8FF" : "#1E40AF")),
             ("LatexBrush", strong ? Color.Parse("#86E3D7") : deep ? Color.Parse("#0A5A54") : Color.Parse(dark ? "#5FD0C3" : "#0F766E")),
             ("SlidesBrush", strong ? Color.Parse("#FFC09C") : deep ? Color.Parse("#93330A") : Color.Parse(dark ? "#FFAB7D" : "#B8420E")),
@@ -195,13 +195,24 @@ internal sealed record AppTheme(
             ("TextControlBorderBrush", Mix(Card, Sub, 0.6)), ("TextControlBorderBrushPointerOver", Sub),
             ("TextControlPlaceholderForeground", Sub), ("TextControlPlaceholderForegroundPointerOver", Sub), ("TextControlPlaceholderForegroundFocused", Sub),
 
+            // Las listas desplegables, como las cajas de texto.
+            ("ComboBoxBackground", Card), ("ComboBoxBackgroundPointerOver", Card), ("ComboBoxBackgroundPressed", Soft), ("ComboBoxForeground", Ink),
+            ("ComboBoxBorderBrush", Mix(Card, Sub, 0.6)), ("ComboBoxBorderBrushPointerOver", Sub), ("ComboBoxBorderBrushPressed", Sub),
+            ("ComboBoxDropDownBackground", Card), ("ComboBoxDropDownBorderBrush", Line),
+            ("ComboBoxItemBackgroundPointerOver", Soft), ("ComboBoxItemBackgroundPressed", Soft), ("ComboBoxItemBackgroundSelected", pick), ("ComboBoxItemBackgroundSelectedPointerOver", pick), ("ComboBoxItemBackgroundSelectedPressed", pick),
+            ("ComboBoxItemForeground", Ink), ("ComboBoxItemForegroundPointerOver", Ink), ("ComboBoxItemForegroundPressed", Ink), ("ComboBoxItemForegroundSelected", Ink), ("ComboBoxItemForegroundSelectedPointerOver", Ink), ("ComboBoxItemForegroundSelectedPressed", Ink),
+
+            // Un campo que ahora no se puede usar se queda en la superficie, sin el gris opaco de Fluent.
+            ("TextControlBackgroundDisabled", Soft), ("ComboBoxBackgroundDisabled", Soft), ("RepeatButtonBackgroundDisabled", Soft),
+            ("TextControlBorderBrushDisabled", Line), ("ComboBoxBorderBrushDisabled", Line), ("RepeatButtonBorderBrushDisabled", Line),
+
             // Lo seleccionado en el código deja leer sus colores.
             ("CodeSelectionBrush", Color.FromArgb(0x48, blue.R, blue.G, blue.B)),
             ("ScrollThumbBrush", Mix(Canvas, Sub, 0.62)),
 
             // Lo que ahora no se puede usar se ve apagado, pero se lee.
             ("ButtonForegroundDisabled", off), ("ToggleButtonForegroundDisabled", off), ("ToggleButtonForegroundCheckedDisabled", off), ("ComboBoxForegroundDisabled", off),
-            ("MenuFlyoutItemForegroundDisabled", off), ("TextControlForegroundDisabled", off), ("CheckBoxForegroundUncheckedDisabled", off), ("CheckBoxForegroundCheckedDisabled", off),
+            ("MenuFlyoutItemForegroundDisabled", off), ("TextControlForegroundDisabled", off), ("RepeatButtonForegroundDisabled", off), ("CheckBoxForegroundUncheckedDisabled", off), ("CheckBoxForegroundCheckedDisabled", off),
 
             // El marco del foco con el teclado, en todos los controles.
             ("SystemControlFocusVisualPrimaryBrush", blue),

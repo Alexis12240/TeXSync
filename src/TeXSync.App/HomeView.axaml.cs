@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -287,7 +288,19 @@ public sealed partial class HomeView : UserControl
         var column = Math.Min(width - 56, 1080);
         Sheets.Width = Math.Max(column, 832);
         Card.IsVisible = column >= 800 && _picked is not null;
-        Actions.Margin = new Avalonia.Thickness(0, 0, Math.Max(0, 138 - ((width - column) / 2)), 0);
+        var taken = Math.Max(0, 138 - ((width - column) / 2));
+        Actions.Margin = new Avalonia.Thickness(0, 0, taken, 0);
+
+        // Lo que cede es el nombre del documento al que se vuelve: su icono y sus márgenes ocupan lo demás.
+        const double Around = 60;
+        var others = Wanted(Mark) + 40 + Wanted(BrowseButton) + Wanted(SettingsButton) + (2 * Actions.Spacing);
+        ReturnText.MaxWidth = Math.Clamp(column - taken - others - Around, 0, 220);
+
+        static double Wanted(Control control)
+        {
+            control.Measure(Size.Infinity);
+            return control.DesiredSize.Width;
+        }
     }
 
     private void FillCode()

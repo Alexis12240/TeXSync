@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 
 namespace TeXSync.App;
 
@@ -27,7 +29,9 @@ public sealed partial class MainWindow
             TitleBar.Classes.Set("snug", e.NewSize.Width < SnugWidth);
             TitleBar.Classes.Set("narrow", e.NewSize.Width < NarrowWidth);
             TitleBar.Classes.Set("tight", e.NewSize.Width < TightWidth);
+            FitName();
         };
+        Views.SizeChanged += (_, _) => FitName();
         SaveStateButton.Flyout = new LiveFlyout { Fill = SaveCard, Placement = PlacementMode.BottomEdgeAlignedLeft };
         ExportButton.Click += (_, _) => OpenFilePanel(export: true);
 
@@ -43,6 +47,19 @@ public sealed partial class MainWindow
                 AutomationProperties.SetName(MaximizeButton, maximized ? "Restaurar" : "Maximizar");
             }
         };
+    }
+
+    /// <summary>Si el nombre no cabe entero junto a «Guardado», cede ese texto: el icono y su ayuda ya lo dicen.</summary>
+    private void FitName()
+    {
+        // Los márgenes del nombre, y el icono del estado con los suyos.
+        const double around = 24;
+        const double icon = 42;
+        var room = (TitleBar.Bounds.Width - Views.Width - Views.Margin.Left - Views.Margin.Right) / 2;
+        var used = NameRow.Bounds.X + ((Control)NameRow.Parent!).Margin.Left;
+        TitleBar.Classes.Set("crowded", TitleBar.Bounds.Width > 0 && Letters(DocumentTitleName.Text, 14) + Letters(DocumentTitleExtension.Text, 14) + Letters(SaveStateText.Text, 13) + around + icon > room - used);
+
+        double Letters(string? text, double size) => new TextLayout(text ?? string.Empty, new Typeface(FontFamily, FontStyle.Normal, size == 14 ? FontWeight.SemiBold : FontWeight.Normal), size, null).Width;
     }
 
     /// <summary>El documento es exactamente lo que hay en su archivo. Uno nuevo o recién sacado de un PDF aún no tiene archivo.</summary>
@@ -66,6 +83,7 @@ public sealed partial class MainWindow
         SaveStateText.Text = state;
         AutomationProperties.SetName(SaveStateButton, state);
         ToolTip.SetTip(SaveStateButton, tip);
+        FitName();
 
         var format = DocumentFile.FormatOf(_name, Pages.Document);
         Ribbon.Classes.Set("latex", format == DocumentFile.Latex);

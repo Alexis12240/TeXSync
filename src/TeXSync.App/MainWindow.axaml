@@ -283,21 +283,21 @@
     </Style>
     <Style Selector="Button.export">
       <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="#16307F" />
+      <Setter Property="Foreground" Value="{DynamicResource BrandBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Padding" Value="14,0" />
       <Setter Property="Margin" Value="4,0,8,0" />
     </Style>
     <Style Selector="Button.export:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.export:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#DCE6FF" />
-      <Setter Property="Foreground" Value="#16307F" />
+      <Setter Property="Background" Value="#E6FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource BrandBrush}" />
     </Style>
     <Style Selector="Button.export:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="White" />
-      <Setter Property="Foreground" Value="#16307F" />
+      <Setter Property="Foreground" Value="{DynamicResource BrandBrush}" />
     </Style>
     <!-- Con la ventana angosta quedan los iconos; el texto sigue en la ayuda y para los lectores de pantalla. -->
-    <Style Selector="Grid#TitleBar.narrow :is(Control).wide, Grid#TitleBar.snug :is(Control).roomy, Grid#TitleBar.tight Button#InviteButton">
+    <Style Selector="Grid#TitleBar.narrow :is(Control).wide, Grid#TitleBar.snug :is(Control).roomy, Grid#TitleBar.tight Button#InviteButton, Grid#TitleBar.crowded TextBlock#SaveStateText">
       <Setter Property="IsVisible" Value="False" />
     </Style>
 
@@ -1038,7 +1038,7 @@
         <Button x:Name="RedoButton" Grid.Column="2" Classes="bar" ToolTip.Tip="Rehacer (Ctrl+Y)" AutomationProperties.Name="Rehacer">
           <TextBlock Classes="icon" Text="&#xe15a;" />
         </Button>
-        <DockPanel Grid.Column="3" Margin="8,0,0,0" HorizontalAlignment="Left">
+        <DockPanel x:Name="NameRow" Grid.Column="3" Margin="8,0,0,0" HorizontalAlignment="Left">
           <Button x:Name="SaveStateButton" DockPanel.Dock="Right" Classes="bar" Margin="4,0,0,0">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <TextBlock x:Name="SaveStateIcon" Classes="icon" FontSize="18" />
@@ -2436,7 +2436,7 @@
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Estilos de tabla" />
               <StackPanel Orientation="Horizontal">
-                <WrapPanel x:Name="TableDesignGallery" Orientation="Horizontal" MaxWidth="440" VerticalAlignment="Center" />
+                <WrapPanel x:Name="TableDesignGallery" Orientation="Horizontal" MaxWidth="500" VerticalAlignment="Center" />
                 <Button x:Name="ShadingButton" Classes="ribbon large" ToolTip.Tip="Sombreado: color de fondo de las celdas seleccionadas">
                   <StackPanel>
                     <app:RibbonIcon Classes="bigIcon" Text="&#xe23a;" />

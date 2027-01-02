@@ -362,6 +362,7 @@ public sealed partial class MainWindow
         SplitViewButton.IsChecked = mode == ViewMode.Split;
         PreviewViewButton.IsChecked = mode == ViewMode.Preview;
         StackSidesButton.IsChecked = _stacked;
+        PlaceIsland();
 
         // En la vista previa se ven las páginas de este documento como quedan, aunque al lado se consulte otra cosa.
         var side = mode == ViewMode.Preview ? SideKind.Page : _sideKind;
