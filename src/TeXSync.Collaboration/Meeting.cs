@@ -34,6 +34,7 @@ internal sealed class Meeting : IAsyncDisposable
     private List<IPEndPoint> _places = [];
     private Router? _router;
     private Task _work = Task.CompletedTask;
+    private Task<string>? _starting;
 
     /// <param name="open">Deja entrar a quien tenga el código, como hace quien invita.</param>
     public Meeting(bool open)
@@ -52,6 +53,9 @@ internal sealed class Meeting : IAsyncDisposable
     /// <summary>Solo para probar: como si la red no dejara pasar nada directo.</summary>
     internal bool OnlyWeb { get; set; }
 
+    /// <summary>Si deja entrar a quien llegue ahora con el código; quien ya estaba vuelve siempre.</summary>
+    public bool Admits { get; set; } = true;
+
     /// <summary>Si el módem abrió un puerto, así que se llega a la puerta web desde internet.</summary>
     public bool Reachable => _router is not null;
 
@@ -66,7 +70,9 @@ internal sealed class Meeting : IAsyncDisposable
 
     /// <summary>Empieza a escuchar y averigua el código para que otro llegue aquí.</summary>
     /// <param name="door">Si además abre una puerta web, para quien está en una red que solo deja navegar.</param>
-    public async Task<string> StartAsync(bool door)
+    public Task<string> StartAsync(bool door) => _starting = BeginAsync(door);
+
+    private async Task<string> BeginAsync(bool door)
     {
         _work = Task.WhenAll(Task.Run(ListenAsync), Task.Run(WorkAsync));
         if (door && _open)
@@ -144,6 +150,29 @@ internal sealed class Meeting : IAsyncDisposable
         }
     }
 
+    /// <summary>Se despide de alguien y no le vuelve a hacer caso.</summary>
+    public void Dismiss(Peer peer, Farewell why)
+    {
+        lock (_gate)
+        {
+            if (peer.Left)
+            {
+                return;
+            }
+
+            if (peer.Place is { } place)
+            {
+                Post(peer, Kind.Bye, [(byte)why], place);
+            }
+
+            (peer.Left, peer.Why, peer.Connected) = (true, why, false);
+            peer.Place?.Web?.CloseSoon();
+            _news.Enqueue(() => Changed?.Invoke(peer));
+        }
+
+        _wake.Release();
+    }
+
     public async ValueTask DisposeAsync()
     {
         lock (_gate)
@@ -153,21 +182,29 @@ internal sealed class Meeting : IAsyncDisposable
                 return;
             }
 
-            foreach (var peer in _peers)
-            {
-                if (peer.Connected)
-                {
-                    Post(peer, Kind.Bye, [], peer.Place!);
-                }
-            }
-
+            SayGoodbye();
             _closing.Cancel();
         }
 
-        // Lo último que se dijo sale antes de cerrar la puerta.
-        if (_peers.Exists(p => p.ByWeb))
+        // Lo que se estaba abriendo se termina de abrir para poder cerrarlo.
+        if (_starting is { } starting)
         {
-            await Task.Delay(100).ConfigureAwait(false);
+            await starting.ConfigureAwait(false);
+        }
+
+        // Una despedida perdida dejaría a los demás esperando: se repite, y así también sale antes de cerrar la puerta.
+        for (var again = 0; again < 2 && _peers.Exists(p => p.Connected); again++)
+        {
+            await Task.Delay(50).ConfigureAwait(false);
+            lock (_gate)
+            {
+                SayGoodbye();
+            }
+        }
+
+        if (_peers.Exists(p => p is { Connected: true, ByWeb: true }))
+        {
+            await Task.Delay(50).ConfigureAwait(false);
         }
 
         _door?.Dispose();
@@ -191,6 +228,14 @@ internal sealed class Meeting : IAsyncDisposable
 
         _closing.Dispose();
         _wake.Dispose();
+    }
+
+    private void SayGoodbye()
+    {
+        foreach (var peer in _peers.Where(p => p.Connected))
+        {
+            Post(peer, Kind.Bye, [(byte)Farewell.Closed], peer.Place!);
+        }
     }
 
     private static Socket Open()
@@ -381,32 +426,59 @@ internal sealed class Meeting : IAsyncDisposable
                 }
             }
 
-            if (peer is null && key.Length > 0 && _open && _peers.Count(p => !p.Left) < Peer.Most)
+            if (peer is null && key.Length > 0 && _open)
             {
                 peer = fresh = Know(key);
             }
 
+            // Quien invita no dice su clave, que es el código: se le reconoce porque su paquete se puede descifrar.
+            peer ??= _open ? null : _peers.Find(p => !p.Proven);
+
             ReadOnlySpan<byte> body = peer is null ? [] : peer.Open(packet, out newest);
             if (body.Length > 0)
             {
-                from.Web?.Proven = true;
-                Heard(peer!, body, newest, from);
+                Farewell? refused = fresh is null ? null : !Admits ? Farewell.Locked : _peers.Count(p => !p.Left) > Peer.Most ? Farewell.Full : null;
+                if (refused is { } why)
+                {
+                    Post(peer!, Kind.Bye, [(byte)why], from);
+                    Forget(peer!);
+                }
+                else
+                {
+                    from.Web?.Proven = true;
+                    Heard(peer!, body, newest, from);
+                }
             }
             else if (fresh is not null)
             {
-                // Quien no sabe cifrar su primer paquete no tiene el código.
-                _peers.Remove(fresh);
-                fresh.Dispose();
+                Forget(fresh); // Quien no sabe cifrar su primer paquete no tiene el código.
             }
         }
 
         _wake.Release();
     }
 
+    private void Forget(Peer peer)
+    {
+        _peers.Remove(peer);
+        peer.Dispose();
+    }
+
     private void Heard(Peer peer, ReadOnlySpan<byte> body, bool newest, Way from)
     {
         var now = Environment.TickCount64;
         var heardUs = BinaryPrimitives.ReadUInt32LittleEndian(body[1..]) == (uint)_run;
+        if (peer.Left)
+        {
+            // Lo que venía en camino ya no cuenta. Si pregunta, es que no se enteró.
+            if (_open && (Kind)body[0] == Kind.Ping)
+            {
+                Post(peer, Kind.Bye, [(byte)peer.Why], from);
+            }
+
+            return;
+        }
+
         if (from.Web is null)
         {
             peer.Direct = (from, now);
@@ -441,9 +513,16 @@ internal sealed class Meeting : IAsyncDisposable
                 Post(peer, Kind.Pong, [], from);
                 break;
             case Kind.Part:
-                foreach (var message in peer.Stream.Arrived(content))
+                try
                 {
-                    _news.Enqueue(() => Received?.Invoke(peer, message));
+                    foreach (var message in peer.Stream.Arrived(content))
+                    {
+                        _news.Enqueue(() => Received?.Invoke(peer, message));
+                    }
+                }
+                catch (InvalidDataException)
+                {
+                    Dismiss(peer, Farewell.Removed); // No es un equipo de verdad; los demás siguen.
                 }
 
                 break;
@@ -458,7 +537,7 @@ internal sealed class Meeting : IAsyncDisposable
                 (peer.Places, peer.Probed) = (where.Places, 0);
                 break;
             case Kind.Bye:
-                peer.Left = true;
+                (peer.Left, peer.Why) = (true, content.Length > 0 ? (Farewell)content[0] : Farewell.Closed);
                 Lose(peer);
                 break;
         }
@@ -667,7 +746,7 @@ internal sealed class Meeting : IAsyncDisposable
 
     private void Post(Peer peer, Kind kind, ReadOnlySpan<byte> content, Way to)
     {
-        var packet = peer.Seal(kind, content, peer.Connected ? [] : _key);
+        var packet = peer.Seal(kind, content, _open || peer.Connected ? [] : _key);
         if (to.Web is { } web)
         {
             web.Send(packet, onlyNow: kind == Kind.Glimpse);

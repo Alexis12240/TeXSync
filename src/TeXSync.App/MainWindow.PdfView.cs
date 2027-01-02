@@ -150,6 +150,7 @@ public sealed partial class MainWindow
     /// <summary>Enseña un PDF en esta ventana.</summary>
     internal void ShowPdf(PdfView pdf, string? path, string name)
     {
+        _ = LeaveTeam();
         ClosePdf();
         CloseVersion();
         CloseSideFile();

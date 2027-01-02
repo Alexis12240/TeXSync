@@ -257,7 +257,7 @@ public sealed class TeamTests
         Assert.False(stranger.HasEntered);
 
         var ended = false;
-        luis.Ended += () => ended = true;
+        luis.Ended += _ => ended = true;
         await ana.DisposeAsync();
         await post.Until(() => host.People.Length == 2);
         await host.DisposeAsync();
@@ -304,6 +304,131 @@ public sealed class TeamTests
         await post.Until(() => host.Text.ToString() == luis.Text.ToString() && luis.Text.ToString().EndsWith(new string('z', 40), StringComparison.Ordinal));
         Assert.True(host.People[1].Connected);
         Assert.False(stranger.HasEntered);
+    }
+
+    [Fact]
+    public async Task The_code_never_travels_where_someone_watching_the_network_could_copy_it()
+    {
+        var post = new Turns();
+        await using var host = new Team("Mariana", "Informe.tex", "Hola.", post.Post);
+        await using var luis = new Team("Luis", string.Empty, null, post.Post);
+        await using var ana = new Team("Ana", string.Empty, null, post.Post);
+        await Task.WhenAll(host.StartAsync(), luis.StartAsync(), ana.StartAsync());
+        var secret = Invitation.Read(host.Code)!.Key;
+        var port = Invitation.Read(host.Code)!.Places[0].Port;
+        using var road = new Road(port);
+        using var back = new Road(Invitation.Read(ana.Code)!.Places[0].Port);
+
+        // Luis entra con el código; a Ana la busca quien invitó, con la respuesta de ella.
+        Assert.True(luis.Use((Invitation.Read(host.Code)! with { Places = [road.Entrance] }).ToString()));
+        Assert.True(ana.Use((Invitation.Read(host.Code)! with { Places = [new IPEndPoint(IPAddress.Loopback, 9)] }).ToString()));
+        Assert.True(host.Use((Invitation.Read(ana.Code)! with { Places = [back.Entrance] }).ToString()));
+        await post.Until(() => luis.HasEntered && ana.HasEntered && host.People.Length == 3);
+
+        // Con un corte, las dos partes vuelven a presentarse.
+        road.Cut = true;
+        await post.Until(() => host.People.Any(p => !p.Connected) && luis.Offline);
+        road.Cut = false;
+        await post.Until(() => host.People.All(p => p.Connected) && !luis.Offline);
+
+        var seen = road.Seen.Concat(back.Seen).ToList();
+        Assert.NotEmpty(seen);
+        Assert.DoesNotContain(seen, packet => packet.AsSpan().IndexOf(secret) >= 0);
+    }
+
+    [Fact]
+    public async Task A_bad_network_loses_nothing_and_the_end_is_known_even_if_the_goodbye_is_lost()
+    {
+        var post = new Turns();
+        var host = new Team("Mariana", "Informe.tex", new string('a', 40_000), post.Post);
+        await using var luis = new Team("Luis", string.Empty, null, post.Post);
+        await Task.WhenAll(host.StartAsync(), luis.StartAsync());
+        using var road = new Road(Invitation.Read(host.Code)!.Places[0].Port) { Lost = 20 };
+        Assert.True(luis.Use((Invitation.Read(host.Code)! with { Places = [road.Entrance] }).ToString()));
+        await post.Until(() => luis.HasEntered && host.People.Length == 2);
+        for (var i = 0; i < 60; i++)
+        {
+            post.Do(() => host.Edit(new Splice(host.Text.Length, 0, "h"), joined: false));
+            post.Do(() => luis.Edit(new Splice(0, 0, "l"), joined: false));
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        await post.Until(() => host.Text.Length == 40_120 && host.Text.ToString() == luis.Text.ToString());
+        var ends = 0;
+        luis.Ended += _ => ends++;
+        (road.Lost, road.Skip) = (0, 1);
+        await host.DisposeAsync();
+        await post.Until(() => ends > 0);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.Equal(1, ends);
+    }
+
+    [Fact]
+    public async Task Who_invited_can_take_someone_out_and_close_the_entrance()
+    {
+        var post = new Turns();
+        await using var host = new Team("Mariana", "Informe.tex", "Hola.", post.Post);
+        await using var luis = new Team("Luis", string.Empty, null, post.Post);
+        await using var ana = new Team("Ana", string.Empty, null, post.Post);
+        await using var late = new Team("Tarde", string.Empty, null, post.Post);
+        await Task.WhenAll(host.StartAsync(), luis.StartAsync(), ana.StartAsync(), late.StartAsync());
+        var code = Invitation.Read(host.Code)!;
+        using var road = new Road(code.Places[0].Port);
+        luis.Use(host.Code);
+        ana.Use((code with { Places = [road.Entrance] }).ToString());
+        await post.Until(() => luis.HasEntered && ana.HasEntered && host.People.Length == 3);
+
+        Farewell? toLuis = null, toAna = null, toLate = null;
+        luis.Ended += why => toLuis = why;
+        ana.Ended += why => toAna = why;
+        late.Ended += why => toLate = why;
+        host.Remove(host.People.Single(p => p.Name == "Luis").Id);
+        await post.Until(() => toLuis is not null && host.People.Length == 2 && ana.People.Length == 2);
+        Assert.Equal(Farewell.Removed, toLuis);
+        Assert.False(host.Admits); // Con el mismo código volvería a entrar.
+
+        late.Use(host.Code);
+        await post.Until(() => toLate is not null);
+        Assert.Equal(Farewell.Locked, toLate);
+        Assert.False(late.HasEntered);
+
+        // Quien ya estaba vuelve tras un corte aunque la entrada esté cerrada, y a quien se sacó mientras tanto se le dice al volver.
+        road.Cut = true;
+        await post.Until(() => host.People.Any(p => !p.Connected));
+        road.Cut = false;
+        await post.Until(() => host.People.All(p => p.Connected));
+        road.Cut = true;
+        await post.Until(() => host.People.Any(p => !p.Connected));
+        host.Remove(host.People.Single(p => p.Name == "Ana").Id);
+        road.Cut = false;
+        await post.Until(() => toAna is not null);
+        Assert.Equal(Farewell.Removed, toAna);
+        Assert.Single(host.People);
+
+        // Quien se sacó por error puede volver si se abre la entrada.
+        host.Admits = true;
+        await using var again = new Team("Luis", string.Empty, null, post.Post);
+        await again.StartAsync();
+        again.Use(host.Code);
+        await post.Until(() => again.HasEntered && host.People.Length == 2);
+    }
+
+    [Fact]
+    public async Task A_team_closed_while_it_was_starting_leaves_nothing_open()
+    {
+        for (var wait = 0; wait < 8; wait++)
+        {
+            var team = new Team("Mariana", "Informe.tex", "Hola.", action => action());
+            var starting = team.StartAsync(door: true);
+            await Task.Delay(wait * 3, TestContext.Current.CancellationToken);
+            await team.DisposeAsync();
+            await starting;
+            if (Invitation.Read(team.Code)?.Door is { } door)
+            {
+                using var caller = new TcpClient();
+                await Assert.ThrowsAnyAsync<SocketException>(() => caller.ConnectAsync(IPAddress.Loopback, door.Port, TestContext.Current.CancellationToken).AsTask());
+            }
+        }
     }
 
     private const string Sample = "\\documentclass{article}\n\\begin{document}\n\\section{Uno}\nPrimer párrafo.\n\n\\section{Dos}\nSegundo párrafo.\n\\end{document}\n";
@@ -581,6 +706,82 @@ public sealed class TeamTests
 
         int Before(CharId id) => id == CharId.None ? -1 : letters.FindIndex(l => l.Id == id);
         int After(CharId id) => id == CharId.None ? letters.Count : letters.FindIndex(l => l.Id == id);
+    }
+
+    /// <summary>Un camino entre dos equipos que se puede mirar, cortar y estropear.</summary>
+    private sealed class Road : IDisposable
+    {
+        private readonly UdpClient _near = new(new IPEndPoint(IPAddress.Loopback, 0));
+        private readonly UdpClient _far = new(new IPEndPoint(IPAddress.Loopback, 0));
+        private readonly Random _random = new(11);
+        private readonly List<byte[]> _seen = [];
+        private IPEndPoint? _caller;
+
+        public Road(int port)
+        {
+            Entrance = (IPEndPoint)_near.Client.LocalEndPoint!;
+            var end = new IPEndPoint(IPAddress.Loopback, port);
+            _ = CarryAsync(_near, _far, from =>
+            {
+                _caller = from;
+                return end;
+            });
+            _ = CarryAsync(_far, _near, _ => _caller);
+        }
+
+        public IPEndPoint Entrance { get; }
+
+        public bool Cut { get; set; }
+
+        /// <summary>Cuántos de cada 100 se pierden.</summary>
+        public int Lost { get; set; }
+
+        /// <summary>Cuántas despedidas se pierden: se reconocen por su tamaño.</summary>
+        public int Skip { get; set; }
+
+        public List<byte[]> Seen
+        {
+            get
+            {
+                lock (_seen)
+                {
+                    return [.. _seen];
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _near.Dispose();
+            _far.Dispose();
+        }
+
+        private async Task CarryAsync(UdpClient from, UdpClient to, Func<IPEndPoint, IPEndPoint?> where)
+        {
+            try
+            {
+                while (true)
+                {
+                    var got = await from.ReceiveAsync();
+                    bool pass;
+                    lock (_seen)
+                    {
+                        _seen.Add(got.Buffer);
+                        var goodbye = got.Buffer.Length == 17 + Peer.BodyHeader + 1 + 16;
+                        pass = !Cut && _random.Next(100) >= Lost && !(goodbye && Skip-- > 0);
+                    }
+
+                    if (where(got.RemoteEndPoint) is { } place && pass)
+                    {
+                        await to.SendAsync(got.Buffer, place);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is ObjectDisposedException or SocketException)
+            {
+                // Se acabó la prueba.
+            }
+        }
     }
 
     /// <summary>Los avisos de la red, de uno en uno, como en el hilo de una ventana.</summary>

@@ -53,6 +53,7 @@ internal sealed class Team : IAsyncDisposable
     private Peer? _host;
     private byte _next = 1;
     private bool _closed;
+    private bool _ended;
 
     /// <param name="post">Hace algo en el hilo de quien crea el equipo.</param>
     /// <param name="text">El texto de quien invita; <c>null</c> para entrar al de otra persona.</param>
@@ -83,8 +84,8 @@ internal sealed class Team : IAsyncDisposable
     /// <summary>Quien entraba ya tiene el documento.</summary>
     public event Action? Entered;
 
-    /// <summary>Quien invitó cerró: cada quien se queda con su copia.</summary>
-    public event Action? Ended;
+    /// <summary>Quien invitó cerró, no dejó entrar o sacó a quien usa este equipo, que se queda con su copia.</summary>
+    public event Action<Farewell>? Ended;
 
     public SharedText Text { get; }
 
@@ -108,6 +109,9 @@ internal sealed class Team : IAsyncDisposable
     /// <summary>Si se puede llegar por la web desde fuera, porque el módem abrió un puerto.</summary>
     public bool Reachable => _meeting.Reachable;
 
+    /// <summary>Si quien invita deja entrar a más personas con el código. Quien ya estaba vuelve siempre tras un corte.</summary>
+    public bool Admits { get => _meeting.Admits; set => _meeting.Admits = value; }
+
     /// <summary>Solo para probar: como si la red de este equipo no dejara pasar nada directo.</summary>
     internal bool OnlyWeb { get => _meeting.OnlyWeb; set => _meeting.OnlyWeb = value; }
 
@@ -117,6 +121,16 @@ internal sealed class Team : IAsyncDisposable
     /// <summary>Usa el código que mandó otra persona: el de quien invita, para entrar, o el de quien no consigue entrar, para ayudarle.</summary>
     /// <returns>Falso si no es un código, o es del otro tipo.</returns>
     public bool Use(string code) => Invitation.Read(code) is { } invitation && invitation.Reply == IsHost && _meeting.Meet(invitation);
+
+    /// <summary>Quien invita saca a alguien. También cierra la entrada, porque esa persona tiene el código.</summary>
+    public void Remove(byte id)
+    {
+        if (IsHost && _guests.FirstOrDefault(g => g.Value == id).Key is { } peer)
+        {
+            Admits = false;
+            _meeting.Dismiss(peer, Farewell.Removed);
+        }
+    }
 
     /// <summary>Quien usa este equipo escribió.</summary>
     public void Edit(Splice change, bool joined) => Tell(Text.Edit(change, joined));
@@ -200,7 +214,12 @@ internal sealed class Team : IAsyncDisposable
 
         if (peer.Left)
         {
-            Ended?.Invoke();
+            if (!_ended)
+            {
+                _ended = true;
+                Ended?.Invoke(peer.Why);
+            }
+
             return;
         }
 
@@ -264,9 +283,9 @@ internal sealed class Team : IAsyncDisposable
             seen[reader.ReadUInt64()] = reader.ReadUInt32();
         }
 
-        while (_guests.ContainsValue(_next))
+        while (_next == 0 || _guests.ContainsValue(_next))
         {
-            _next++;
+            _next++; // El 0 es quien invitó, también después de dar la vuelta.
         }
 
         _guests[peer] = _next;

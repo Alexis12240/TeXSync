@@ -43,6 +43,9 @@ public sealed partial class MainWindow
     private bool _wasOffline;
     private string? _teamNotice;
 
+    /// <summary>Por qué no se pudo entrar la última vez.</summary>
+    private string? _refused;
+
     /// <summary>Si al invitar se deja entrar también por la web, desde redes que no dejan pasar nada directo.</summary>
     private bool _webDoor = true;
 
@@ -79,7 +82,7 @@ public sealed partial class MainWindow
         Closed += (_, _) =>
         {
             // Que el módem cierre lo que abrió, aunque TeXSync se vaya a cerrar.
-            var asked = _team?.Reachable == true;
+            var asked = _team is { IsHost: true } && _webDoor;
             var leaving = LeaveTeam();
             if (asked)
             {
@@ -127,6 +130,7 @@ public sealed partial class MainWindow
         }
 
         StopJoining();
+        _refused = null;
         var team = new Team(Author, string.Empty, null, action => Dispatcher.UIThread.Post(action));
         _joining = team;
         team.Entered += () =>
@@ -135,6 +139,20 @@ public sealed partial class MainWindow
             {
                 _joining = null;
                 OpenShared(team);
+            }
+        };
+        team.Ended += why =>
+        {
+            if (_joining == team)
+            {
+                StopJoining();
+                _refused = why switch
+                {
+                    Farewell.Locked => "Quien te invitó ya no deja entrar a más personas. Pídele que abra la entrada.",
+                    Farewell.Full => "Ese documento ya tiene a todas las personas que caben.",
+                    _ => "Quien te invitó cerró la edición en equipo. Pídele otro código.",
+                };
+                FillTeamCard();
             }
         };
         FillTeamCard();
@@ -176,11 +194,11 @@ public sealed partial class MainWindow
         team.Changed += TakeOthers;
         team.Glanced += Others.Look;
         team.PeopleChanged += SyncTeam;
-        team.Ended += () =>
+        team.Ended += why =>
         {
             var host = team.People.FirstOrDefault(p => p.Id == 0)?.Name ?? "Quien invitó";
             _ = LeaveTeam();
-            ShowBanner("\ue88e", $"{host} cerró la edición en equipo. ", "Tienes todo lo que escribieron, y esta copia es tuya.", "Entendido", () => Banner.IsVisible = false);
+            ShowBanner("\ue88e", why == Farewell.Removed ? $"{host} te sacó de la edición en equipo. " : $"{host} cerró la edición en equipo. ", "Tienes todo lo que escribieron, y esta copia es tuya.", "Entendido", () => Banner.IsVisible = false);
         };
         SyncTeam();
         GlanceSoon();
@@ -444,19 +462,36 @@ public sealed partial class MainWindow
             return waiting;
         }
 
-        return CodeBox("Entrar con un código", "Pega el código que te mandaron", "Entrar", JoinAsync);
+        var box = CodeBox("Entrar con un código", "Pega el código que te mandaron", "Entrar", JoinAsync);
+        if (_refused is { } refused)
+        {
+            box.Children.Add(Small(refused));
+        }
+
+        return box;
     }
 
     private void FillPeople(Team team)
     {
         Say(team.IsHost ? "Tu documento, en equipo" : "En equipo", team.Offline
             ? "Se perdió la conexión. Sigue escribiendo: se intenta volver sola y al volver se junta todo."
+            : !team.Admits ? "La entrada está cerrada: nadie más puede entrar con el código."
             : team.People.Length < 2 ? "Manda este código a quien quieras que entre. Quien lo tenga puede entrar mientras esto siga abierto." : string.Empty);
         foreach (var person in team.People)
         {
             var row = new DockPanel();
             if (person.Id != team.Me)
             {
+                if (team.IsHost)
+                {
+                    var remove = new Button { Classes = { "side" }, Content = "Sacar" };
+                    ToolTip.SetTip(remove, "Deja de recibir y de mandar cambios, y se queda con su copia");
+                    AutomationProperties.SetName(remove, $"Sacar a {person.Name}");
+                    remove.Click += (_, _) => team.Remove(person.Id);
+                    DockPanel.SetDock(remove, Dock.Right);
+                    row.Children.Add(remove);
+                }
+
                 var go = new Button { Classes = { "side" }, Content = "Ir ahí", IsEnabled = person.Connected && !team.Offline };
                 go.Click += (_, _) =>
                 {
@@ -471,12 +506,21 @@ public sealed partial class MainWindow
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 9,
-                Children = { FaceOf(person, 28, !person.Connected), new TextBlock { Text = person.Name + About(person, team), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis } },
+                Children = { FaceOf(person, 28, !person.Connected), new TextBlock { Text = person.Name + About(person, team), VerticalAlignment = VerticalAlignment.Center, MaxWidth = team.IsHost ? 150 : 210, TextTrimming = TextTrimming.CharacterEllipsis } },
             });
             _teamCard.Children.Add(row);
         }
 
         if (team.IsHost)
+        {
+            _teamCard.Children.Add(SettingsControls.Row("Dejar entrar a más personas", "Quien ya está sigue, aunque lo apagues.", SettingsControls.Switch(team.Admits, v =>
+            {
+                team.Admits = v;
+                FillTeamCard();
+            }, "Dejar entrar a más personas")));
+        }
+
+        if (team is { IsHost: true, Admits: true })
         {
             _teamCard.Children.Add(team.Code.Length > 0 ? CodeToSend(team.Code, "Copiar el código") : Small("Preparando el código..."));
             if (team.Code.Length > 0 && _webDoor)

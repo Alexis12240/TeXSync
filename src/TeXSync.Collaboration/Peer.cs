@@ -18,6 +18,22 @@ internal enum Kind : byte
     Where,
 }
 
+/// <summary>Por qué se acabó; va en la despedida.</summary>
+internal enum Farewell : byte
+{
+    /// <summary>Quien se despide cerró.</summary>
+    Closed,
+
+    /// <summary>Quien invitó sacó a esta persona.</summary>
+    Removed,
+
+    /// <summary>Quien invitó ya no deja entrar a nadie más.</summary>
+    Locked,
+
+    /// <summary>No cabe nadie más.</summary>
+    Full,
+}
+
 /// <summary>
 /// Otra persona de la reunión y lo que hace falta para hablar con su equipo. Cada paquete va cifrado con AES-256-GCM; la clave sale
 /// de las dos claves públicas (ECDH) y del número de quien manda, y nunca se repite un contador.
@@ -80,8 +96,11 @@ internal sealed class Peer(byte[] key, byte[] secret, ulong run) : IDisposable
     /// <summary>Si se han oído los dos.</summary>
     public bool Connected { get; set; }
 
-    /// <summary>Si se despidió.</summary>
+    /// <summary>Si se despidió, o se le despidió.</summary>
     public bool Left { get; set; }
+
+    /// <summary>Por qué se acabó.</summary>
+    public Farewell Why { get; set; }
 
     public long Last { get; set; }
 
@@ -105,7 +124,7 @@ internal sealed class Peer(byte[] key, byte[] secret, ulong run) : IDisposable
         (Places, Door, LostAt, Asked, DialAfter) = (places, door, now, 0, now + Headstart);
     }
 
-    /// <param name="own">La clave propia, mientras la otra parte pueda no conocerla.</param>
+    /// <param name="own">La clave propia, mientras la otra parte pueda no conocerla. Va a la vista de toda la red: la de quien invita es el código y nunca se manda.</param>
     public byte[] Seal(Kind kind, ReadOnlySpan<byte> content, ReadOnlySpan<byte> own)
     {
         var start = HeaderLength + own.Length;
