@@ -124,6 +124,7 @@ public sealed partial class MainWindow
             case nameof(Settings.Spelling):
                 Pages.LanguageOf = Spelling.LanguageOf;
                 Pages.FindMisspellings = Settings.Spelling ? Spelling.Find : null;
+                CheckCode();
                 break;
             case nameof(Settings.Compile):
                 AutoCompileButton.IsChecked = Settings.Compile;

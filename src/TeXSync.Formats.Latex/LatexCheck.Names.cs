@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 
 namespace TeXSync.Formats.Latex;
 
@@ -227,11 +228,56 @@ public static partial class LatexCheck
         "article report book letter proc minimal scrartcl scrreprt scrbook extarticle extreport extbook IEEEtran slides");
 
     private static readonly FrozenSet<string> Tabular = Set(TableEnvironments, LatexCommands.Tables.Keys, LatexCommands.Formulas.Keys);
-    private static readonly FrozenSet<string> Mathematical = Set(MathEnvironments, LatexCommands.Formulas.Keys);
-    private static readonly FrozenSet<string> Foreign = Set(OwnLanguage);
+    internal static readonly FrozenSet<string> Mathematical = Set(MathEnvironments, LatexCommands.Formulas.Keys);
+    internal static readonly FrozenSet<string> Foreign = Set(OwnLanguage);
     private static readonly FrozenSet<string> Environments = Set(MoreEnvironments, LatexCommands.Transparent.Keys, LatexCommands.Floats, LatexCommands.Formulas.Keys, LatexCommands.Tables.Keys, LatexCommands.Verbatim);
     private static readonly FrozenSet<string> Commands = Set(
         MoreCommands, LatexCommands.Symbols.Keys, LatexCommands.Invisible.Keys, LatexCommands.EndParagraph, LatexCommands.Generated.Keys, LatexCommands.TextArguments, LatexCommands.Declarations, LatexCommands.BookHeadings, PackageOf.Keys);
+
+    // ---- Lo que también sirve para completar mientras se escribe ----
+
+    internal static IEnumerable<string> KnownCommands => Commands;
+
+    internal static IEnumerable<string> KnownEnvironments => Environments;
+
+    internal static IEnumerable<string> KnownPackages => Brings.Keys;
+
+    internal static string? PackageFor(string command) => PackageOf.GetValueOrDefault(command);
+
+    internal static string? PackageForEnvironment(string environment) => PackageOfEnvironment.GetValueOrDefault(environment);
+
+    /// <summary>Los paquetes que carga un código, con los que traen; <c>null</c> si carga alguno que no se conoce o no tiene clase.</summary>
+    internal static HashSet<string>? Loaded(string code)
+    {
+        var loaded = new HashSet<string>(StringComparer.Ordinal);
+        var (hasClass, known) = (false, true);
+        foreach (Match match in Loads().Matches(Comments().Replace(code, string.Empty)))
+        {
+            var isClass = match.Groups["what"].Value is "documentclass" or "LoadClass";
+            hasClass |= isClass;
+            foreach (var name in match.Groups["name"].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                Add(name, isClass ? ClassBrings : Brings);
+            }
+        }
+
+        return hasClass && known ? loaded : null;
+
+        void Add(string name, FrozenDictionary<string, string[]> brings)
+        {
+            if (loaded.Add(name) && brings.TryGetValue(name, out var others))
+            {
+                foreach (var other in others)
+                {
+                    Add(other, Brings);
+                }
+            }
+            else if (!brings.ContainsKey(name) && !Brings.Values.Any(b => b.Contains(name)))
+            {
+                known = false;
+            }
+        }
+    }
 
     private static FrozenSet<string> Set(string words, params IEnumerable<string>[] more) =>
         more.SelectMany(m => m).Concat(words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToFrozenSet(StringComparer.Ordinal);

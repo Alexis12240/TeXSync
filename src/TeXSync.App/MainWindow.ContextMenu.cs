@@ -93,18 +93,30 @@ public sealed partial class MainWindow
             return;
         }
 
+        FillSuggestions(menu, word, language, suggestion => Pages.ReplaceMisspelling(suggestion), () => Pages.IgnoreWord(word));
+    }
+
+    /// <summary>Las sugerencias para una palabra, en las páginas o en el código; agregarla vale para los dos.</summary>
+    private void FillSuggestions(Gallery menu, string word, string? language, Action<string> replace, Action ignore)
+    {
         var suggestions = Spelling.Suggest(word, language);
         menu.Title(suggestions.Count > 0 ? $"En vez de «{word}»" : $"Sin sugerencias para «{word}»");
         foreach (var suggestion in suggestions)
         {
-            menu.Word(suggestion, () => Pages.ReplaceMisspelling(suggestion));
+            menu.Word(suggestion, () => replace(suggestion));
         }
 
-        menu.Command("\ue8f5", "Omitir todas", () => Pages.IgnoreWord(word));
+        menu.Command("\ue8f5", "Omitir todas", () =>
+        {
+            ignore();
+            CheckCode();
+        });
         menu.Command("\ue02e", "Agregar al diccionario", () =>
         {
             Spelling.Add(word);
             Pages.RecheckSpelling();
+            _spelled = [];
+            CheckCode();
         });
         menu.Rule();
     }
@@ -383,6 +395,11 @@ public sealed partial class MainWindow
 
             menu.Command("\ue8ce", "Ver los problemas", () => ShowProblems(true));
             menu.Rule();
+        }
+
+        if (editable && IsLatex)
+        {
+            FillCodeSpelling(menu);
         }
 
         var selected = _code.Selected.Length > 0;

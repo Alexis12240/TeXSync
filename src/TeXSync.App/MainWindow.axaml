@@ -1063,6 +1063,9 @@
         <Button x:Name="ShowRibbonButton" Classes="bar" IsVisible="False" ToolTip.Tip="Mostrar la cinta (Ctrl+F1 la deja fija)" AutomationProperties.Name="Mostrar la cinta">
           <TextBlock Classes="icon" Text="&#xe8f0;" />
         </Button>
+        <Button x:Name="FindCommandButton" Classes="bar roomy" ToolTip.Tip="Buscar una orden: escribe qué quieres hacer (Ctrl+Mayús+P o Alt+Q)" AutomationProperties.Name="Buscar una orden">
+          <TextBlock Classes="icon" Text="&#xe8b6;" />
+        </Button>
         <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Configuración (Ctrl+,)" AutomationProperties.Name="Configuración">
           <TextBlock Classes="icon" Text="&#xe8b8;" />
         </Button>
@@ -1952,6 +1955,12 @@
                       <TextBlock Classes="text" Text="Actualizar tabla" />
                     </StackPanel>
                   </Button>
+                  <Button x:Name="CaptionButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Insertar leyenda: «Figura 1: ...» debajo de la imagen o encima de la tabla, con su número. Se cita con Insertar › Referencia cruzada">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe048;" />
+                      <TextBlock Classes="text" Text="Insertar leyenda" />
+                    </StackPanel>
+                  </Button>
                   <Button x:Name="CaptionListButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Tabla de ilustraciones: las figuras, tablas u otras leyendas numeradas del documento, en el cursor, con sus páginas">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <TextBlock Classes="icon" Text="&#xe3b6;" />
@@ -2784,6 +2793,8 @@
     </Border>
     </Panel>
   </DockPanel>
+
+  <app:CommandFinder x:Name="Finder" IsVisible="False" Margin="0,48,0,0" />
 
   <!-- Archivo: ocupa la ventana entera, menos sus botones. -->
   <Grid x:Name="FilePanel" IsVisible="False" Focusable="True" IsTabStop="False" ColumnDefinitions="240,*" Background="{DynamicResource CardBrush}"

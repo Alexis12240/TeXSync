@@ -77,6 +77,9 @@ internal static class Settings
     /// <summary>El código LaTeX se revisa mientras se escribe.</summary>
     public static bool Check { get => Flag(true); set => Set(value); }
 
+    /// <summary>Mientras se escribe código se ofrecen órdenes, etiquetas, fuentes y archivos.</summary>
+    public static bool Complete { get => Flag(true); set => Set(value); }
+
     /// <summary>La revisión también señala detalles de estilo.</summary>
     public static bool CheckSuggestions { get => Flag(true); set => Set(value); }
 

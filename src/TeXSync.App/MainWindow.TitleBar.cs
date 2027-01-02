@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     private const double NarrowWidth = 1000;
 
     /// <summary>Por debajo de este, Invitar deja solo su icono, y de <see cref="TightWidth"/>, nada: lo de la derecha no puede llegar a los botones de la ventana.</summary>
-    private const double SnugWidth = 1260;
+    private const double SnugWidth = 1300;
 
     private const double TightWidth = 820;
 

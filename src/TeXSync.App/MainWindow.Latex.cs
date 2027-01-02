@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using TeXSync.Formats.Latex;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -33,6 +34,7 @@ public sealed partial class MainWindow
             Settings.Compile = AutoCompileButton.IsChecked == true;
             FlushCode();
         };
+        _code.Suggest = (text, at) => IsLatex && Settings.Complete ? LatexCompletion.At(text, at, Pages.Document) : null;
         LatexPdfButton.Click += (_, _) => Views.Mode = ViewMode.Preview;
 
         Both(TexBoldButton, "\\textbf{", "}", () => Pages.ToggleFormat(FormatToggle.Bold));

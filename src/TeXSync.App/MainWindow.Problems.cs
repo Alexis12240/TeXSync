@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml.MarkupExtensions;
@@ -87,6 +88,8 @@ public sealed partial class MainWindow
         var latex = IsLatex && document is not null;
         var (suggestions, figures) = (Settings.CheckSuggestions, _newFigures);
         var problems = latex && Settings.Check ? await Task.Run(() => LatexCheck.Of(text, document, suggestions, figures)) : [];
+        var declared = document?.Styles.DefaultParagraph.Language;
+        var misspelt = latex && Settings.Spelling ? await Task.Run(() => Misspelt(text, declared)) : [];
         if (text != _code.Text)
         {
             CheckSoon();
@@ -98,7 +101,12 @@ public sealed partial class MainWindow
             ? [.. problems.Concat(FromTex(text, _texSaid.Issues, problems)).Where(p => suggestions || p.Severity != LatexSeverity.Suggestion).OrderBy(p => p.Severity).ThenBy(p => p.Start)]
             : problems;
         TexSoon();
-        _code.Problems = [.. _problems.Select(p => (p.Start, p.Length, p.Severity, p.Title))];
+        _misspelt = misspelt;
+        _code.Problems =
+        [
+            .. _problems.Select(p => (p.Start, p.Length, p.Severity, p.Title)),
+            .. misspelt.Select(m => (m.Start, m.Length, LatexSeverity.Suggestion, $"«{m.Word}» no está en el diccionario")),
+        ];
         _problemsPanel.Show(_problems);
         ProblemsState.IsVisible = latex;
         if (!latex)
@@ -111,5 +119,64 @@ public sealed partial class MainWindow
         ProblemsIcon.Text = worst is { } severity ? ProblemsPanel.Glyph(severity) : Settings.Check ? "\ue86c" : "\ue8f5";
         ProblemsIcon[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(worst is { } color ? ProblemsPanel.Brush(color) : "SubBrush");
         ProblemsText.Text = _problems.Count > 0 ? ProblemsPanel.Count(_problems) : Settings.Check ? "Sin problemas" : "Sin revisar";
+    }
+
+    /// <summary>Una palabra del código que no está en el diccionario, como se lee y dónde está escrita.</summary>
+    private sealed record Misspelling(int Start, int Length, string Word, string? Language);
+
+    private IReadOnlyList<Misspelling> _misspelt = [];
+
+    /// <summary>Las palabras de Omitir todas, mientras dure la ventana.</summary>
+    private readonly ConcurrentDictionary<string, bool> _omitted = new(StringComparer.Ordinal);
+
+    /// <summary>Lo ya revisado: al escribir solo cambia un párrafo.</summary>
+    private Dictionary<(string Text, string? Language), (string? Language, (int Start, int Length)[] Words)> _spelled = [];
+
+    /// <summary>Lo mal escrito de la prosa del código; cada párrafo en el idioma en que está, como en las páginas.</summary>
+    private List<Misspelling> Misspelt(string code, string? declared)
+    {
+        var passages = LatexProse.Of(code);
+        var spoken = Spelling.LanguageOf(string.Join('\n', passages.Take(20).Select(p => p.Text)), declared) ?? declared;
+        var (known, now) = (_spelled, new Dictionary<(string Text, string? Language), (string? Language, (int Start, int Length)[] Words)>());
+        var found = new List<Misspelling>();
+        foreach (var passage in passages)
+        {
+            var key = (passage.Text, spoken);
+            if (!now.TryGetValue(key, out var spelled))
+            {
+                if (!known.TryGetValue(key, out spelled))
+                {
+                    var language = Spelling.LanguageOf(passage.Text, spoken) ?? spoken;
+                    spelled = (language, [.. Spelling.Find(passage.Text, language)]);
+                }
+
+                now[key] = spelled;
+            }
+
+            foreach (var (start, length) in spelled.Words)
+            {
+                var word = passage.Text.Substring(start, length);
+                if (!_omitted.ContainsKey(word))
+                {
+                    var (at, size) = passage.InCode(start, length);
+                    found.Add(new Misspelling(at, size, word, spelled.Language));
+                }
+            }
+        }
+
+        _spelled = now;
+        return found;
+    }
+
+    /// <summary>Como en las páginas, el clic derecho sobre una palabra mal escrita pone arriba sus sugerencias.</summary>
+    private void FillCodeSpelling(Gallery menu)
+    {
+        var (at, text) = (_code.Caret, _code.Text);
+        if (_misspelt.FirstOrDefault(m => at >= m.Start && at <= m.Start + m.Length) is not { } wrong || _checkTimer.IsEnabled || wrong.Start + wrong.Length > text.Length)
+        {
+            return;
+        }
+
+        FillSuggestions(menu, wrong.Word, wrong.Language, suggestion => _code.Replace(wrong.Start, wrong.Length, LatexProse.Instead(text.Substring(wrong.Start, wrong.Length), suggestion)), () => _omitted[wrong.Word] = true);
     }
 }

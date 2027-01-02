@@ -969,7 +969,7 @@ public static partial class LatexCheck
     }
 
     /// <summary>Órdenes con argumentos que no son texto, con su firma (<see cref="LatexCommands.Invisible"/>).</summary>
-    private static readonly FrozenDictionary<string, string> Skipped = new Dictionary<string, string>(StringComparer.Ordinal)
+    internal static readonly FrozenDictionary<string, string> Skipped = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["newcommand"] = "*moom", ["renewcommand"] = "*moom", ["providecommand"] = "*moom", ["DeclareRobustCommand"] = "*moom", ["newenvironment"] = "*moomm", ["renewenvironment"] = "*moomm",
         ["NewDocumentCommand"] = "mmm", ["RenewDocumentCommand"] = "mmm", ["DeclareDocumentCommand"] = "mmm", ["NewDocumentEnvironment"] = "mmmm", ["DeclareMathOperator"] = "*mm", ["newcolumntype"] = "mom",
@@ -983,7 +983,7 @@ public static partial class LatexCheck
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Órdenes con texto corriente, además de las del lector.</summary>
-    private static readonly FrozenSet<string> Prose = new[]
+    internal static readonly FrozenSet<string> Prose = new[]
     {
         "title", "caption", "footnote", "part", "chapter", "section", "subsection", "subsubsection", "paragraph", "subparagraph", "fbox", "hbox", "intertext", "shortintertext", "frametitle", "framesubtitle", "enquote", "textquote",
     }.ToFrozenSet(StringComparer.Ordinal);

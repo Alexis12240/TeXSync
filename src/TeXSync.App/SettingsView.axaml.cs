@@ -16,14 +16,16 @@ internal sealed partial class SettingsView : UserControl
 {
     private static readonly (string Title, (string Name, string Keys)[] Keys)[] Shortcuts =
     [
-        ("Documento", [("Guardar", "Ctrl+S"), ("Cambiar el nombre", "F2"), ("Presentar", "F5"), ("Configuración", "Ctrl+,")]),
-        ("Escribir", [("Deshacer", "Ctrl+Z"), ("Negrita", "Ctrl+B"), ("Cursiva", "Ctrl+I"), ("Buscar", "Ctrl+F"), ("Reemplazar", "Ctrl+H"), ("Nuevo comentario", "Ctrl+Alt+M")]),
+        ("Documento", [("Buscar una orden", "Ctrl+Mayús+P"), ("Guardar", "Ctrl+S"), ("Cambiar el nombre", "F2"), ("Presentar", "F5"), ("Configuración", "Ctrl+,")]),
+        ("Escribir", [("Deshacer", "Ctrl+Z"), ("Negrita", "Ctrl+B"), ("Cursiva", "Ctrl+I"), ("Buscar", "Ctrl+F"), ("Reemplazar", "Ctrl+H"), ("Completar en el código", "Ctrl+Espacio"), ("Nuevo comentario", "Ctrl+Alt+M")]),
         ("Vistas", [("Editar, dividida o vista previa", "Ctrl+1, 2, 3"), ("Acercar o alejar", "Ctrl+rueda"), ("Zoom al 100 %", "Ctrl+0"), ("Recoger o mostrar la cinta", "Ctrl+F1")]),
     ];
 
     public const string UpdatesName = "Actualizaciones";
 
     private readonly (string Icon, string Name, Action<StackPanel> Fill)[] _sections;
+
+    public IEnumerable<string> SectionNames => _sections.Select(s => s.Name);
 
     public SettingsView()
     {
@@ -202,6 +204,7 @@ internal sealed partial class SettingsView : UserControl
 
         var writing = Group(rows, "Mientras escribes");
         Toggle(writing, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
+        Toggle(writing, "Completar lo que escribes", "Ofrece órdenes, etiquetas, fuentes y archivos. Ctrl+Espacio las pide", Settings.Complete, v => Settings.Complete = v);
         Toggle(writing, "Revisar el código", "Señala llaves, entornos, referencias y paquetes que faltan", Settings.Check, v => Settings.Check = v);
         Toggle(writing, "Comprobar también con LaTeX", "Al dejar de escribir compila el documento y señala lo que falle. No ejecuta otros programas", Settings.CheckWithTex, v => Settings.CheckWithTex = v);
         Toggle(writing, "Mostrar también sugerencias", "Comillas, puntos suspensivos y detalles que no detienen la compilación", Settings.CheckSuggestions, v => Settings.CheckSuggestions = v);
