@@ -202,6 +202,7 @@ internal sealed partial class SettingsView : UserControl
 
         var writing = Group(rows, "Mientras escribes");
         Toggle(writing, "Compilar mientras escribes", "La página se actualiza sola", Settings.Compile, v => Settings.Compile = v);
+        Toggle(writing, "Completar lo que escribes", "Ofrece órdenes, etiquetas, fuentes y archivos. Ctrl+Espacio las pide", Settings.Complete, v => Settings.Complete = v);
         Toggle(writing, "Revisar el código", "Señala llaves, entornos, referencias y paquetes que faltan", Settings.Check, v => Settings.Check = v);
         Toggle(writing, "Comprobar también con LaTeX", "Al dejar de escribir compila el documento y señala lo que falle. No ejecuta otros programas", Settings.CheckWithTex, v => Settings.CheckWithTex = v);
         Toggle(writing, "Mostrar también sugerencias", "Comillas, puntos suspensivos y detalles que no detienen la compilación", Settings.CheckSuggestions, v => Settings.CheckSuggestions = v);
