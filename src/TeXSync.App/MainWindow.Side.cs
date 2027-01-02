@@ -1,4 +1,3 @@
-using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -449,7 +448,7 @@ public sealed partial class MainWindow
         }
         else if (file.Pdf is { } pdf)
         {
-            Pages.TypeText(Paragraphs(pdf.SelectedText));
+            Pages.TypeText(pdf.SelectedText.ReplaceLineEndings("\n"));
             Pages.RevealCaret();
         }
 
@@ -466,26 +465,5 @@ public sealed partial class MainWindow
         FocusText();
         SyncRibbon();
         Status.Text = $"Traído de {file.Name}. Ctrl+Z lo deshace.";
-    }
-
-    /// <summary>
-    /// Un PDF parte el texto en renglones: une los que siguen la frase del anterior, que empiezan en minúscula o vienen tras uno
-    /// largo sin punto.
-    /// </summary>
-    internal static string Paragraphs(string text)
-    {
-        const int longLine = 60;
-        var lines = text.ReplaceLineEndings("\n").Split('\n');
-        var result = new StringBuilder(lines[0]);
-        for (var i = 1; i < lines.Length; i++)
-        {
-            var (last, next) = (lines[i - 1].TrimEnd(), lines[i].TrimStart());
-            var split = last is [.., var letter, '-' or '\u00AD' or '\u0002'] && char.IsLetter(letter) && next is [var small, ..] && char.IsLower(small);
-            var follows = split || (next is [var first, ..] && last is [.., var end] && (char.IsLower(first) || (last.Length >= longLine && end is not ('.' or ':' or ';' or '!' or '?'))));
-            result.Length -= split ? 1 : 0;
-            result.Append(split ? string.Empty : follows ? " " : "\n").Append(next);
-        }
-
-        return result.ToString();
     }
 }

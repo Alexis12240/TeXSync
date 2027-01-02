@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Prueba: por aquí un agente de IA lee, revisa y propone cambios en un .tex. Sin paquetes: solo la BCL y el lector de LaTeX. -->
+    <AssemblyName>texsync-agente</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <PublishAot Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' == ''">true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TeXSync.Formats.Latex\TeXSync.Formats.Latex.csproj" />
+    <InternalsVisibleTo Include="TeXSync.Tests" />
+  </ItemGroup>
+</Project>

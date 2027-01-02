@@ -179,7 +179,7 @@ public sealed partial class PdfView
         }
 
         var part = SelectedParts().First();
-        _noted = (selection.First.Page, [.. Rows(part.Page, part.First, part.End)], 0, 0);
+        _noted = (selection.First.Page, [.. ReadingOf(part.Page).Boxes(part.First, part.End)], 0, 0);
         NoteAsked?.Invoke(SelectedText);
     }
 
@@ -235,7 +235,7 @@ public sealed partial class PdfView
     private void HighlightSelection()
     {
         // Las partes se leen antes: al resaltar una página se suelta la selección.
-        foreach (var (page, rows) in SelectedParts().Select(p => (p.Page, Rows(p.Page, p.First, p.End))).ToList())
+        foreach (var (page, rows) in SelectedParts().Select(p => (p.Page, ReadingOf(p.Page).Boxes(p.First, p.End))).ToList())
         {
             _file.Highlight(page, rows, HighlightColor, Author);
         }
@@ -308,7 +308,7 @@ public sealed partial class PdfView
                     break;
                 }
 
-                var place = (page, PlaceAt(page, x, y));
+                var place = (page, ReadingOf(page).PlaceAt(x, y));
                 _anchor = e.KeyModifiers.HasFlag(KeyModifiers.Shift) && _anchor is { } kept ? kept : place;
                 _caret = place;
                 e.Pointer.Capture(_sheets);
@@ -332,7 +332,7 @@ public sealed partial class PdfView
             SetTool(PdfTool.None);
         }
 
-        if (HasSelection && SelectedParts().Any(p => p.Page == page && Rows(p.Page, p.First, p.End).Any(r => r.Contains(x, y))))
+        if (HasSelection && SelectedParts().Any(p => p.Page == page && ReadingOf(page).Boxes(p.First, p.End, filled: true).Any(b => b.Contains(x, y))))
         {
             Choose(null);
             return;
@@ -374,7 +374,7 @@ public sealed partial class PdfView
         }
         else if (_anchor is not null)
         {
-            _caret = (page, PlaceAt(page, x, y));
+            _caret = (page, ReadingOf(page).PlaceAt(x, y));
             ShowSelection();
         }
     }

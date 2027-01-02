@@ -59,6 +59,7 @@ internal sealed class GalleryFlyout : SoftFlyout
         }, _keep);
         gallery.Fill(_fill);
         Content = gallery.Content;
+        var byMouse = showAtPointer;
         if (showAtPointer && Beside?.Invoke() is { } beside)
         {
             Placement = PlacementMode.Custom;
@@ -66,7 +67,46 @@ internal sealed class GalleryFlyout : SoftFlyout
             showAtPointer = false;
         }
 
-        return base.ShowAtCore(placementTarget, showAtPointer);
+        if (Popup.Child is { } before)
+        {
+            before.Focusable = false; // De la vez anterior: con el teclado, se entra directo en la primera orden.
+        }
+
+        var shown = base.ShowAtCore(placementTarget, showAtPointer);
+        if (shown && byMouse && Popup.Child is { } card)
+        {
+            HoldKeyboard(card);
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// Abierto con el ratón, el teclado lo tiene el menú y no su primera orden: con «Cortar» ya elegido, Espacio o Intro se
+    /// llevaban la imagen. Las flechas y el tabulador entran en él.
+    /// </summary>
+    private static void HoldKeyboard(Control card)
+    {
+        card.KeyDown -= EnterMenu;
+        card.KeyDown += EnterMenu;
+        card.Focusable = true;
+        card.Focus();
+    }
+
+    private static void EnterMenu(object? sender, KeyEventArgs e)
+    {
+        if (sender is not Control { IsFocused: true } card)
+        {
+            return;
+        }
+
+        // Lo que está detrás no recibe estas teclas: escribirían sobre lo seleccionado.
+        e.Handled = e.Key is Key.Space or Key.Enter or Key.Down or Key.Up;
+        if (e.Key is Key.Down or Key.Up)
+        {
+            var orders = card.GetLogicalDescendants().OfType<Button>().Where(b => b.IsEffectivelyEnabled);
+            (e.Key == Key.Down ? orders.FirstOrDefault() : orders.LastOrDefault())?.Focus(NavigationMethod.Directional);
+        }
     }
 
     /// <summary>A la derecha si cabe en la ventana; si no, a la izquierda, debajo, encima o, sin sitio, donde menos tape.</summary>
