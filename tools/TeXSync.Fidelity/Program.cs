@@ -12,11 +12,15 @@ using TeXSync.Fidelity;
 //   latex-read <archivo|carpeta>... [--compile lualatex]
 //                                    abre cada .tex, lo rearma, lo edita y lo vuelve a leer; con --compile, además compila
 //                                    una copia con muchas ediciones (nombre-editado.tex)
+//   convert <archivo|carpeta>... [--to Word,PowerPoint,Latex,Pdf] [--part 1/4] [--out carpeta]
+//                                    pasa cada documento a los demás formatos, lo vuelve a leer y cuenta qué no llegó (ADR-0052)
+//   edit <archivo|carpeta>... [--seeds N] [--part 1/4]
+//                                    hace ediciones al azar (las mismas con la misma semilla), guarda, reabre y compara
 
 Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0)
 {
-    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor] | latex-read <archivo|carpeta>... [--compile motor] | convert <archivo|carpeta>... [--to Word,PowerPoint,Latex,Pdf] [--part 1/4] [--out carpeta]");
+    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor] | latex-read <archivo|carpeta>... [--compile motor] | convert <archivo|carpeta>... [--to Word,PowerPoint,Latex,Pdf] [--part 1/4] [--out carpeta] | edit <archivo|carpeta>... [--seeds N] [--part 1/4]");
     return 2;
 }
 

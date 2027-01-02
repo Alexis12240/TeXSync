@@ -69,6 +69,7 @@ internal static class RandomEdits
                 step = name;
                 done.Add(name);
                 document = a <= near ? edit(document, a, near) : edit(document, near, a);
+                document = document.Settle(null).Document; // Como hace el editor: en una diapositiva todo va en un objeto.
             }
 
             step = "guardar";
@@ -115,18 +116,25 @@ internal static class RandomEdits
         ("pegar", (d, a, b) => d.Paste(b, d.Copy(a, b)).Document),
     ];
 
+    /// <summary>Donde se puede poner el cursor: en una diapositiva, solo dentro de sus objetos.</summary>
+    private static List<BlockPath> Writable(Document document)
+    {
+        var placed = document.ArePlaced();
+        return [.. document.AllParagraphs().Where(p => !placed || p.Steps.Length > 1)];
+    }
+
     private static string Container(TextPosition position) => string.Join('/', position.Paragraph.Steps.SkipLast(1));
 
     private static TextPosition Somewhere(Document document, Random random)
     {
-        var paragraphs = document.AllParagraphs().ToList();
+        var paragraphs = Writable(document);
         var path = paragraphs[random.Next(paragraphs.Count)];
         return new TextPosition(path, random.Next(document.ParagraphAt(path).PlainText.Length + 1));
     }
 
     private static TextPosition Near(Document document, TextPosition from, Random random)
     {
-        var paragraphs = document.AllParagraphs().ToList();
+        var paragraphs = Writable(document);
         var path = paragraphs[Math.Min(paragraphs.IndexOf(from.Paragraph) + random.Next(3), paragraphs.Count - 1)];
         return new TextPosition(path, random.Next(document.ParagraphAt(path).PlainText.Length + 1));
     }

@@ -47,6 +47,7 @@ public sealed class DocumentContents
     private readonly Dictionary<string, int> _words = new(StringComparer.Ordinal);
     private readonly int[] _counts = new int[Enum.GetValues<ContentKind>().Length];
     private readonly Document _document;
+    private int _mainTitles;
 
     private DocumentContents(Document document) => _document = document;
 
@@ -73,7 +74,12 @@ public sealed class DocumentContents
 
         foreach (var kind in Enum.GetValues<ContentKind>().Where(k => k != ContentKind.Words && this[k] > after[k]))
         {
-            losses.Add(new ContentLoss(kind, this[kind] - after[kind], this[kind]));
+            // El título de la primera diapositiva puede ser el del documento, que no abre una sección.
+            var missed = this[kind] - after[kind] - (kind == ContentKind.Headings ? after._mainTitles : 0);
+            if (missed > 0)
+            {
+                losses.Add(new ContentLoss(kind, missed, this[kind]));
+            }
         }
 
         return losses.ToImmutable();
@@ -189,7 +195,8 @@ public sealed class DocumentContents
         if (!string.IsNullOrWhiteSpace(written))
         {
             var style = _document.Styles.Resolve(paragraph.StyleId);
-            var heading = (style.HeadingLevel ?? style.UnlistedLevel) is not null || paragraph.StyleId is Slides.TitleStyle or "Title";
+            var heading = (style.HeadingLevel ?? style.UnlistedLevel) is not null || paragraph.StyleId == Slides.TitleStyle;
+            _mainTitles += paragraph.StyleId == "Title" ? 1 : 0;
             _counts[(int)ContentKind.Headings] += heading && !_inside ? 1 : 0;
             _counts[(int)ContentKind.Lists] += (paragraph.List ?? style.List) is { } item && item != ListItem.None && !heading ? 1 : 0;
         }

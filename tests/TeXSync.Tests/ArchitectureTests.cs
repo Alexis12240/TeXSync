@@ -108,6 +108,18 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Formats_and_rendering_know_nothing_of_the_conversion_engine()
+    {
+        // El motor conoce los formatos y el dibujo; nadie más que la app y las herramientas lo conoce a él (ADR-0052).
+        Assert.All(References(typeof(TeXSync.Conversion.Converter).Assembly), name => Assert.True(
+            name is "TeXSync.Model" or "TeXSync.Rendering" || name.StartsWith("TeXSync.Formats.", StringComparison.Ordinal) || name.StartsWith("Avalonia", StringComparison.Ordinal),
+            $"TeXSync.Conversion no puede depender de {name}."));
+        Assert.All(
+            [typeof(DocxFile), typeof(PptxFile), typeof(LatexFile), typeof(PdfImport), typeof(HtmlClipboard), typeof(RtfClipboard), typeof(DocumentView)],
+            type => Assert.DoesNotContain("TeXSync.Conversion", References(type.Assembly)));
+    }
+
+    [Fact]
     public void Distribution_and_Tex_know_nothing_of_documents()
     {
         // El instalador los lleva dentro: solo lo que hace falta para poner TeXSync y LaTeX en un equipo.
