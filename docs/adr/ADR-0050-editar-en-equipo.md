@@ -9,7 +9,7 @@
 2. **Un módulo nuevo, `TeXSync.Collaboration`,** que no conoce documentos ni depende de nada. Tiene cuatro piezas:
    - `SharedText`: el texto que se junta solo (un CRDT de la familia de Yjs, con la regla YATA). Cada carácter tiene un nombre que no cambia; lo borrado se guarda sin verse. Deshacer es solo lo propio.
    - `Meeting`: la conexión directa por UDP, cifrada con AES-256-GCM y claves ECDH P-256, con su propio orden y reenvío (`ReliableStream`). Las dos partes se mandan paquetes a la vez para que sus módems las dejen pasar. Tras un corte sigue intentando mientras el documento esté abierto.
-   - `Invitation`: el código que se manda por donde se quiera, entre 100 y 135 letras: la clave pública, las direcciones y la huella de la puerta web. Quien lo tiene puede entrar.
+   - `Invitation`: el código que se manda por donde se quiera, entre 100 y 135 letras: la clave pública, las direcciones y la huella de la puerta web. Quien lo tiene puede entrar mientras quien invitó lo permita. La clave pública de quien invita es el secreto: por eso **nunca va en un paquete**. Quien entra sí manda la suya a la vista, y reconoce a quien invitó porque su paquete se descifra.
    - `Team`: quién está, y qué se manda. Todos se conectan a quien invitó, que pasa lo de cada uno a los demás.
 3. **Ningún servidor lleva el documento.** Al empezar se pregunta a un servidor público (STUN) con qué dirección se nos ve: una pregunta de 20 bytes, sin nada del documento. Si no contesta, sirve la red local.
 4. **TeXSync elige el camino solo.** Quien invita es el servidor de los demás, y quien entra prueba en este orden:
@@ -18,7 +18,8 @@
    - Mientras va por la web sigue probando lo directo cada 3 segundos, y se muda en cuanto funciona. No hace falta el código de respuesta: por la web cada parte sabe dónde buscar a la otra.
 5. **El módem recibe solo mientras se comparte** (`Router`). Se le pide con NAT-PMP o UPnP, para dos puertos: la puerta web y lo directo. El permiso dura una hora, se renueva y se quita al dejar de compartir. Quien invita lo ve antes en el cuadro y puede apagarlo.
 6. **No se disfraza.** Es una conexión web normal hacia el equipo de quien invitó, no imita a otra aplicación. Si una red bloquea TeXSync a propósito, lo que toca es pedir permiso.
-7. **Las flechitas van aparte** (`Glance`), como mucho 25 por segundo: si una se pierde no se repite. En el código van unidas a un carácter y en las páginas a la hoja, así que valen con otro zoom y otra ventana.
+7. **Quien invita manda en la entrada.** Puede cerrarla (`Admits`) y sacar a alguien (`Remove`), que también la cierra, porque esa persona tiene el código. Quien ya estaba vuelve siempre tras un corte. La despedida dice por qué (`Farewell`), se repite, y a quien pregunta después de irse se le contesta otra vez.
+8. **Las flechitas van aparte** (`Glance`), como mucho 25 por segundo: si una se pierde no se repite. En el código van unidas a un carácter y en las páginas a la hoja, así que valen con otro zoom y otra ventana.
 
 ## Por qué sin bibliotecas
 
@@ -58,4 +59,5 @@ Al dejar de compartir, el módem queda sin permisos de TeXSync. Falta probarlo c
 - Una red que abre lo cifrado para revisarlo enseña otro certificado: TeXSync no sigue.
 - Si quien invitó cierra, los demás se quedan con su copia y hace falta otra invitación. Lo escrito sin conexión solo está en el documento de cada quien, no en un registro aparte.
 - Con las dos partes detrás de un módem que no deja recibir, si una cambia de red a media sesión puede hacer falta otra invitación.
-- Las conexiones van de una en una contra quien invita, 16 como mucho.
+- Las conexiones van de una en una contra quien invita, 16 como mucho; a quien llega después se le dice que no cabe.
+- Sacar a alguien no le quita lo que ya recibió, y cada vez que se invita el código es otro.

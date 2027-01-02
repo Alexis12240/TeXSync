@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TeXSync.App;
@@ -614,6 +615,43 @@ public sealed class TeamTests
             editor.Undo();
             Assert.Equal("\\begin{itemize}\n\\item Uno\n  \\item Dos\n\\end{itemize}", editor.Text);
         });
+    }
+
+    [Fact]
+    public void From_the_window_someone_is_taken_out_and_the_entrance_opens_again()
+    {
+        Headless.Run(() =>
+        {
+            var (host, guest) = Together();
+            var invite = host.FindControl<Button>("InviteButton")!;
+            invite.Flyout!.ShowAt(invite);
+            Pump(300);
+            Press(Named<Button>("Sacar a"));
+            Wait(() => guest.OpenTeam is null && host.OpenTeam!.People.Length == 1);
+            Assert.Contains("te sacó", guest.BannerStrong.Text, StringComparison.Ordinal);
+            Assert.Contains("Primer párrafo.", guest.CodePane.Text, StringComparison.Ordinal);
+
+            // Con la entrada cerrada se dice por qué no se entra; al abrirla, el mismo código sirve.
+            var entrance = Named<ToggleSwitch>("Dejar entrar a más personas");
+            Assert.False(entrance.IsChecked);
+            var late = new MainWindow { Width = 1200, Height = 800 };
+            late.Show();
+            _ = late.JoinAsync(host.OpenTeam!.Code);
+            Wait(() => late.NotEntered?.Contains("ya no deja entrar", StringComparison.Ordinal) == true);
+            entrance.IsChecked = true;
+            _ = late.JoinAsync(host.OpenTeam!.Code);
+            Wait(() => late.OpenTeam is { People.Length: 2 });
+            Assert.Null(late.NotEntered);
+
+            guest.CloseWithoutAsking();
+            Leave(host, late);
+
+            T Named<T>(string name)
+                where T : Control => ((Control)((LiveFlyout)invite.Flyout).Content!).GetVisualDescendants().OfType<T>()
+                    .First(c => Avalonia.Automation.AutomationProperties.GetName(c)?.StartsWith(name, StringComparison.Ordinal) == true);
+        });
+
+        static void Press(Button button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
     }
 
     private static (MainWindow Host, MainWindow Guest) Together()

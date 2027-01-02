@@ -1,6 +1,6 @@
 # Editar en equipo: dónde va y cómo seguir
 
-Varias personas escriben a la vez en el mismo LaTeX y ven la flechita y el cursor de las demás, sin cuentas ni servidores de pago. Está en la rama `flechitas-en-vivo`, que sale de `preliminar-15`. No está en ninguna versión publicada.
+Varias personas escriben a la vez en el mismo LaTeX y ven la flechita y el cursor de las demás, sin cuentas ni servidores de pago. Nació en la rama `flechitas-en-vivo` y ya está unida con `preliminar-18`. No está en ninguna versión publicada.
 
 Las decisiones y sus medidas están en [ADR-0050](adr/ADR-0050-editar-en-equipo.md).
 
@@ -9,6 +9,7 @@ Las decisiones y sus medidas están en [ADR-0050](adr/ADR-0050-editar-en-equipo.
 - **Invitar** da un código para mandar por donde sea. **Entrar con un código** abre el documento de quien invitó.
 - Se escribe en el código o en las páginas, y cada quien deshace solo lo suyo.
 - TeXSync elige la conexión: directa y, si la red solo deja navegar, por la web hacia el equipo de quien invitó.
+- Quien invita puede sacar a alguien y cerrar o abrir la entrada. A quien no puede entrar se le dice por qué.
 - Si se corta la red, cada quien sigue escribiendo y al volver se junta todo.
 
 ## Compilar y probar
@@ -56,20 +57,17 @@ Los dos equipos necesitan la misma versión de la rama: los códigos de una ante
 - No se disfraza ni imita a otra aplicación. Si una red lo bloquea a propósito, se pide permiso o se usan los datos del celular.
 - Quien no coincide se pone al día directo, con un archivo de cambios o, si lo activa, por un buzón público con todo cifrado. En una red que no deja conectarse también llegan así los cambios, sin flechitas.
 
-## Lo que falta
+## Lo que falta, en orden
 
-1. **Probar en dos equipos con Windows y dos redes reales.** Hasta ahora corrió en Linux, con redes simuladas. Hay que ver si el módem da el permiso, si entra desde datos del celular y desde una escuela, y si tras un corte de 30 segundos los textos quedan iguales.
-2. **Que otra persona revise el cifrado antes de publicarlo.** Las piezas son de .NET (ECDH P-256, HKDF-SHA256, AES-256-GCM y TLS con la huella del certificado en el código), pero la forma de combinarlas es propia. Se empieza por `Peer.cs`, `Meeting.cs`, `Invitation.cs` y `WebDoor.cs`. Hoy, quien tenga el código puede entrar mientras se comparte.
-3. **Ramas en el equipo:** un árbol con las versiones, crear una rama, unir y elegir cuando dos cambiaron la misma frase. Hoy esa frase queda con las dos versiones pegadas.
-4. **Ponerse al día sin coincidir:** el archivo de cambios, un registro que sobreviva a un cierre de golpe y el buzón opcional.
-5. **Imágenes y archivos de `\input`:** todavía no viajan.
-6. **Después:** GitHub opcional, Word, y PowerPoint con PDF.
+1. **Probar en dos equipos con Windows y dos redes reales.** Hasta ahora corrió en Linux, con redes simuladas. Hay que ver si el módem da el permiso, si entra desde datos del celular y desde una escuela, y si tras un corte de 30 segundos los textos quedan iguales. Lo que salga aquí puede cambiar todo lo demás.
+2. **Que otra persona revise el cifrado antes de publicarlo.** Las piezas son de .NET (ECDH P-256, HKDF-SHA256, AES-256-GCM y TLS con la huella del certificado en el código), pero la forma de combinarlas es propia. Ya hubo un fallo: la clave de quien invita, que es el código, iba a la vista en los primeros paquetes. Se empieza por `Peer.cs`, `Meeting.cs`, `Invitation.cs` y `WebDoor.cs`.
+3. **Imágenes y archivos de `\input`.** Hoy quien entra ve el hueco de cada figura. Hay que mandar los archivos que nombra el documento, solo de su carpeta, con un límite de tamaño y guardados junto a la copia de quien entra.
+4. **Seguir después de cerrar TeXSync.** Si quien invitó cierra o se le va la luz, hace falta otra invitación. Con la clave y el registro de cambios guardados, el mismo código serviría al volver a abrir el documento.
+5. **Ponerse al día sin coincidir:** el archivo de cambios y el buzón opcional. Usa el mismo registro del punto 4.
+6. **Ramas en el equipo:** un árbol con las versiones, crear una rama, unir y elegir cuando dos cambiaron la misma frase. Hoy esa frase queda con las dos versiones pegadas.
+7. **Después:** solo leer o solo comentar, GitHub opcional, Word, y PowerPoint con PDF.
 
 ## Sin decidir
 
 - Si dos cambian la misma frase, ¿se pregunta cuál se queda o se dejan las dos? La propuesta es preguntar.
 - ¿Qué palabras usa la app? La propuesta es Rama, Unir y Propuesta.
-
-## Al unirla con lo demás
-
-Con `preliminar-17` choca solo el índice de `docs/adr/README.md`: se dejan las filas de las dos. Al unirla hay que volver a pasar todas las pruebas.

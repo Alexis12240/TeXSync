@@ -44,7 +44,7 @@ public sealed partial class MainWindow
     private string? _teamNotice;
 
     /// <summary>Por qué no se pudo entrar la última vez.</summary>
-    private string? _refused;
+    internal string? NotEntered { get; private set; }
 
     /// <summary>Si al invitar se deja entrar también por la web, desde redes que no dejan pasar nada directo.</summary>
     private bool _webDoor = true;
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         }
 
         StopJoining();
-        _refused = null;
+        NotEntered = null;
         var team = new Team(Author, string.Empty, null, action => Dispatcher.UIThread.Post(action));
         _joining = team;
         team.Entered += () =>
@@ -146,7 +146,7 @@ public sealed partial class MainWindow
             if (_joining == team)
             {
                 StopJoining();
-                _refused = why switch
+                NotEntered = why switch
                 {
                     Farewell.Locked => "Quien te invitó ya no deja entrar a más personas. Pídele que abra la entrada.",
                     Farewell.Full => "Ese documento ya tiene a todas las personas que caben.",
@@ -463,7 +463,7 @@ public sealed partial class MainWindow
         }
 
         var box = CodeBox("Entrar con un código", "Pega el código que te mandaron", "Entrar", JoinAsync);
-        if (_refused is { } refused)
+        if (NotEntered is { } refused)
         {
             box.Children.Add(Small(refused));
         }
