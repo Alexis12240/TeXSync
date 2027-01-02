@@ -44,6 +44,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
+    <ProjectReference Include="..\TeXSync.Conversion\TeXSync.Conversion.csproj" />
     <ProjectReference Include="..\TeXSync.Distribution\TeXSync.Distribution.csproj" />
     <ProjectReference Include="..\TeXSync.Tex\TeXSync.Tex.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />

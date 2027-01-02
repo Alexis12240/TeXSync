@@ -107,7 +107,7 @@ public sealed class DocumentContents
                     _counts[(int)ContentKind.Tables]++;
                     foreach (var cell in table.Rows.SelectMany(r => r.Cells))
                     {
-                        Read(cell.Blocks);
+                        ReadInside(cell.Blocks);
                     }
 
                     break;
@@ -117,6 +117,17 @@ public sealed class DocumentContents
             }
         }
     }
+
+    /// <summary>Lo de una celda o un cuadro, donde un estilo de título solo es aspecto: no abre una sección.</summary>
+    private void ReadInside(ImmutableArray<Block> blocks)
+    {
+        var inside = _inside;
+        _inside = true;
+        Read(blocks);
+        _inside = inside;
+    }
+
+    private bool _inside;
 
     /// <summary>El título de la última diapositiva.</summary>
     private string? _title;
@@ -178,8 +189,8 @@ public sealed class DocumentContents
         if (!string.IsNullOrWhiteSpace(written))
         {
             var style = _document.Styles.Resolve(paragraph.StyleId);
-            var heading = (style.HeadingLevel ?? style.UnlistedLevel) is not null || paragraph.StyleId == Slides.TitleStyle;
-            _counts[(int)ContentKind.Headings] += heading ? 1 : 0;
+            var heading = (style.HeadingLevel ?? style.UnlistedLevel) is not null || paragraph.StyleId is Slides.TitleStyle or "Title";
+            _counts[(int)ContentKind.Headings] += heading && !_inside ? 1 : 0;
             _counts[(int)ContentKind.Lists] += (paragraph.List ?? style.List) is { } item && item != ListItem.None && !heading ? 1 : 0;
         }
     }
@@ -203,7 +214,7 @@ public sealed class DocumentContents
 
             if (leaf.Role != SlideRole.Footer)
             {
-                Read(leaf.Blocks);
+                ReadInside(leaf.Blocks);
             }
         }
     }

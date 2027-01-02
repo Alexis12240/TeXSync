@@ -73,6 +73,56 @@ public static class Converter
     }
 
     /// <summary>
+    /// Lo que <paramref name="prepared"/> deja fuera o escribe de otra forma, dicho para quien guarda. Solo mira lo preparado, sin
+    /// escribir ni volver a leer el archivo, así que sirve en cada guardado.
+    /// </summary>
+    public static ImmutableArray<string> Lost(Document document, Document prepared, FileFormat target)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(prepared);
+        if (target != FileFormat.Latex && document.Blocks == prepared.Blocks)
+        {
+            return [];
+        }
+
+        var before = DocumentContents.Of(document);
+        if (target == FileFormat.Latex)
+        {
+            // Lo demás que LaTeX no admite lo avisa su escritor.
+            return !LatexFile.IsSourceOf(document) && before[ContentKind.Comments] is > 0 and var comments ? [Counted(comments, "el comentario no pasó", "comentarios no pasaron")] : [];
+        }
+
+        var lost = ImmutableArray.CreateBuilder<string>();
+        foreach (var loss in before.MissingFrom(DocumentContents.Of(prepared)))
+        {
+            switch (loss.Kind)
+            {
+                case ContentKind.Headings or ContentKind.Lists:
+                    break; // Su texto está: en el formato nuevo solo cambian de aspecto.
+                case ContentKind.Notes:
+                    lost.Add(Counted(loss.Count, "la nota al pie va entre paréntesis en el texto", "notas al pie van entre paréntesis en el texto"));
+                    break;
+                case ContentKind.Comments:
+                    lost.Add(Counted(loss.Count, "el comentario no pasó", "comentarios no pasaron"));
+                    break;
+                case ContentKind.Links:
+                    lost.Add(Counted(loss.Count, "un vínculo quedó como texto", "vínculos quedaron como texto"));
+                    break;
+                case ContentKind.Tables:
+                    lost.Add(Counted(loss.Count, "una tabla que solo repartía el espacio quedó como texto", "tablas que solo repartían el espacio quedaron como texto"));
+                    break;
+                default:
+                    lost.Add("no pasaron " + loss.Text + (loss.Example is { } example ? $" ({example}...)" : string.Empty));
+                    break;
+            }
+        }
+
+        return lost.ToImmutable();
+
+        static string Counted(int count, string one, string many) => count == 1 ? one : $"{count} {many}";
+    }
+
+    /// <summary>
     /// Convierte el documento y comprueba el resultado: lo vuelve a leer y cuenta qué no llegó. Escribe lo mismo que guardar en
     /// ese formato, con las imágenes de un <c>.tex</c> aparte.
     /// </summary>

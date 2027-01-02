@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Avalonia.Platform.Storage;
+using TeXSync.Conversion;
 using TeXSync.Formats.Docx;
 using TeXSync.Formats.Latex;
 using TeXSync.Formats.Pdf;
@@ -102,15 +103,7 @@ internal static class DocumentFile
         _ => [WordFiles, LatexFiles, PowerPointFiles],
     };
 
-    /// <summary>Las letras de Windows, de Office y de TeXSync, para que un PDF se abra con la suya.</summary>
-    private static PdfFonts InstalledFonts => new(OfficeFonts.All, (family, bold, italic) => OfficeFonts.Measure(family, bold, italic) is var (above, below, advance) ? new PdfFontMeasure(above, below, advance) : null) { FormulaHeight = FormulaView.HeightOf };
-
-    public static Document Load(string path) => IsPdf(path) ? PdfImport.Load(path, InstalledFonts) : ProjectFile.IsProject(path) ? ProjectFile.Read(path) : FormatOf(path) switch
-    {
-        Latex => LatexFile.Load(path),
-        PowerPoint => PptxFile.Load(path),
-        _ => DocxFile.Load(path),
-    };
+    public static Document Load(string path) => ProjectFile.IsProject(path) ? ProjectFile.Read(path) : Converter.Load(path, KindOf(path));
 
     public static Document Load(Stream stream, string name)
     {
@@ -120,11 +113,14 @@ internal static class DocumentFile
     }
 
     /// <summary>Abre una copia guardada en otra carpeta (la de recuperación); un .tex busca sus figuras en <paramref name="directory"/>.</summary>
-    public static Document Load(byte[] content, string name, string? directory) => IsPdf(name) ? PdfImport.Load(content, InstalledFonts) : FormatOf(name) switch
+    public static Document Load(byte[] content, string name, string? directory) => Converter.Load(content, KindOf(name), directory, name);
+
+    /// <summary>El formato de un archivo para el motor de conversión.</summary>
+    private static FileFormat KindOf(string name) => IsPdf(name) ? FileFormat.Pdf : FormatOf(name) switch
     {
-        Latex => LatexFile.Load(content, directory, name),
-        PowerPoint => PptxFile.Load(new MemoryStream(content)),
-        _ => DocxFile.Load(new MemoryStream(content)),
+        Latex => FileFormat.Latex,
+        PowerPoint => FileFormat.PowerPoint,
+        _ => FileFormat.Word,
     };
 
     /// <summary>Un documento nuevo a partir de una plantilla, con cada marca cambiada por su texto.</summary>
@@ -139,16 +135,16 @@ internal static class DocumentFile
     /// <summary>Guarda en el formato de la extensión. Devuelve avisos de lo que no tiene equivalente en él.</summary>
     public static ImmutableArray<string> Save(Document document, string path)
     {
-        var lost = LostMacros(document, path);
+        var (ready, lost) = Prepared(document, path);
         switch (FormatOf(path))
         {
             case Latex:
-                return LatexFile.Save(document, path, Painter).AddRange(lost);
+                return LatexFile.Save(ready, path, Converter.Painter).AddRange(lost);
             case PowerPoint:
-                PptxFile.Save(ForOffice(document, PowerPoint), path);
+                PptxFile.Save(ready, path);
                 return lost;
             default:
-                DocxFile.Save(ForOffice(document, Word), path);
+                DocxFile.Save(ready, path);
                 return lost;
         }
     }
@@ -159,22 +155,31 @@ internal static class DocumentFile
 
     public static ImmutableArray<string> Save(Document document, Stream stream, string name)
     {
-        var lost = LostMacros(document, name);
+        var (ready, lost) = Prepared(document, name);
         switch (FormatOf(name))
         {
             case Latex:
-                return LatexFile.Save(document, stream, Painter).AddRange(lost);
+                return LatexFile.Save(ready, stream, Converter.Painter).AddRange(lost);
             case PowerPoint:
-                PptxFile.Save(ForOffice(document, PowerPoint), stream, KeepsMacros(name));
+                PptxFile.Save(ready, stream, KeepsMacros(name));
                 return lost;
             default:
-                DocxFile.Save(ForOffice(document, Word), stream, KeepsMacros(name));
+                DocxFile.Save(ready, stream, KeepsMacros(name));
                 return lost;
         }
     }
 
-    /// <summary>LaTeX no admite gráficos ni imágenes SVG, EMF, GIF...: las lleva dibujadas.</summary>
-    public static readonly LatexPainter Painter = new(Pictures.ToPng, Pictures.Draw);
+    /// <summary>El documento listo para el formato de ese archivo, con los dibujos de LaTeX que Office no sabe hacer, y lo que no cabe en él.</summary>
+    private static (Document Ready, ImmutableArray<string> Lost) Prepared(Document document, string name)
+    {
+        var format = KindOf(name);
+        var complete = format == FileFormat.Latex ? document : TexDrawings.Complete(document);
+        var ready = Converter.Prepare(complete, format, new ConversionDefaults(RegionalPage, Language));
+        return (ready, Converter.Lost(complete, ready, format).AddRange(LostMacros(document, name)));
+    }
+
+    /// <summary>El pintor de figuras de LaTeX del motor.</summary>
+    public static LatexPainter Painter => Converter.Painter;
 
     /// <summary>
     /// El documento convertido al otro tipo, como quedaría guardado y vuelto a abrir: un artículo pasa a presentación de
@@ -193,30 +198,4 @@ internal static class DocumentFile
 
     /// <summary>Idioma de un documento nuevo.</summary>
     public static string Language => Settings.Language is { Length: > 0 } chosen ? chosen : CultureInfo.CurrentCulture.Name is { Length: > 0 } name ? name : "es-ES";
-
-    /// <summary>
-    /// Con el tipo que guarda su formato (en Word todo es un artículo, y en PowerPoint, una presentación) y las figuras en
-    /// PDF de LaTeX, que Office no entiende, con su copia en PNG.
-    /// </summary>
-    private static Document ForOffice(Document document, string format)
-    {
-        document = TexDrawings.Complete(document);
-        if (format == Word)
-        {
-            document = document.AsArticle(RegionalPage);
-        }
-        else if (!document.ArePlaced())
-        {
-            // Una de Beamer conserva su proporción; un artículo estrena una panorámica.
-            var width = document is { Kind: DocumentKind.Presentation, Page: { } page } ? Slides.WideHeight * (page.Width.Emu / (double)page.Height.Emu) : Slides.WideWidth;
-            document = document.AsSlides(PptxFile.New(width, Slides.WideHeight, document.Styles.DefaultParagraph.Language ?? Language));
-        }
-
-        else if (!PptxFile.IsSourceOf(document) && document.Page is { } sheet)
-        {
-            document = document.OnTemplate(PptxFile.New(sheet.Width, sheet.Height, document.Styles.DefaultParagraph.Language ?? Language)); // La de un .tex con diseño (ADR-0047).
-        }
-
-        return Pictures.WithPixels(document);
-    }
 }

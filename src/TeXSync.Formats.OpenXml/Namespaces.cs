@@ -59,17 +59,11 @@ internal sealed partial class Namespaces
     }
 
     /// <summary>
-    /// Declara también en la raíz los prefijos que solo se declaran más adentro, como los de las ecuaciones que escribe el SDK
-    /// de Open XML. Al editar, un fragmento copiado puede acabar en un elemento que no los declara, y sin esto el archivo no se
-    /// podría volver a leer. Lo demás queda igual.
+    /// Declara en la raíz los prefijos que algún elemento usa sin declararlos. Hay documentos que los declaran más adentro, como
+    /// los de las ecuaciones que escribe el SDK de Open XML: al editar, un fragmento copiado puede acabar fuera de ahí, y sin esto
+    /// el archivo no se podría volver a leer. Si no falta ninguno, el texto queda igual.
     /// </summary>
-    public static string Hoist(string xml)
-    {
-        var inner = InnerDeclarations(xml);
-        return inner.Length == 0 || RootTag().Match(xml) is not { Success: true } root
-            ? xml
-            : xml.Insert(root.Index + root.Length - (root.Value.EndsWith("/>", StringComparison.Ordinal) ? 2 : 1), inner);
-    }
+    public static string Hoist(string xml) => InnerDeclarations(xml).Length == 0 ? xml : Recover(xml) ?? xml;
 
     /// <summary>Las declaraciones de los prefijos que la raíz no declara y algún elemento de dentro sí.</summary>
     public static string InnerDeclarations(string xml)
@@ -152,7 +146,7 @@ internal sealed partial class Namespaces
 
         var declared = Declaration().Matches(xml).GroupBy(m => m.Groups[1].Value).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
         var added = missing.Select(p => declared.GetValueOrDefault(p) ?? (Usual.TryGetValue(p, out var uri) ? $" xmlns:{p}=\"{uri}\"" : null)).ToList();
-        return added.Contains(null) ? null : xml.Insert(root.Index + root.Length - 1, string.Concat(added));
+        return added.Contains(null) ? null : xml.Insert(root.Index + root.Length - (root.Value.EndsWith("/>", StringComparison.Ordinal) ? 2 : 1), string.Concat(added));
     }
 
     /// <summary>Los prefijos con los que Office escribe sus espacios de nombres.</summary>
