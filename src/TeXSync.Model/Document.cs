@@ -63,6 +63,9 @@ public sealed record Document(ImmutableArray<Block> Blocks, object? Source = nul
     /// <summary>Recursos binarios (imágenes) a los que apuntan los nodos por identificador.</summary>
     public ResourceSet Resources { get; init; } = ResourceSet.Empty;
 
+    /// <summary>De dónde salió, si se dedujo de un PDF.</summary>
+    public DocumentOrigin? Origin { get; init; }
+
     /// <summary>Título, autor, asunto y palabras clave del archivo.</summary>
     public DocumentInfo Info { get; init; } = DocumentInfo.Empty;
 
@@ -569,6 +572,8 @@ public sealed record PreservedInline(string Kind, string Text) : Inline
 
             hash = hash.Add((ulong)s.Width.Emu).Add((ulong)s.Height.Emu).Add(s.TextFingerprint).Add(ShapePaint.Fingerprint(s));
             hash = s.Chart is { } chart ? hash.Add(chart.Fingerprint) : hash;
+            hash = s is { Picture: not null, Crop: { } crop } ? crop.Add(hash) : hash;
+            hash = s.Picture is null ? hash : hash.Add(s.Effects?.Shadow is not null);
             foreach (var part in s.Diagram)
             {
                 hash = hash.Add(part.TextFingerprint);

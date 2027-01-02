@@ -1,6 +1,6 @@
 # ADR-0034: Abrir un PDF como documento
 
-- **Estado:** Vigente. Amplía la [ADR-0028](ADR-0028-figuras-en-pdf-con-pdfium.md) y la [ADR-0030](ADR-0030-exportar-a-pdf-e-imprimir.md).
+- **Estado:** Vigente. Amplía la [ADR-0028](ADR-0028-figuras-en-pdf-con-pdfium.md) y la [ADR-0030](ADR-0030-exportar-a-pdf-e-imprimir.md). Lo que el propio archivo declara, si es de fiar, manda sobre lo que aquí se deduce ([ADR-0045](ADR-0045-lo-que-el-pdf-declara.md)).
 - **Fecha:** 2026-12-22
 
 ## Contexto
@@ -38,6 +38,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Dibujos, fotos recortadas y gráficas con rótulos girados | Figura: ese trozo de página como PDF, sin perder nitidez |
    | Imagen con texto al lado, como un logotipo o un código QR | Imagen anclada a ese texto, que la rodea; las demás van en su propio renglón |
    | Fórmula en su propio renglón | Ecuación, si se reconocen todas sus letras y rayas; si no, figura |
+   | Letra de las que solo se usan en fórmulas, dentro de un párrafo | Ecuación en el texto, con los signos, números, índices y funciones pegados a ella; si algo no se lee con seguridad, texto. Los paréntesis y la puntuación de alrededor son del texto |
    | Texto, raya o logotipo que se repite en el margen a la misma altura en al menos una cuarta parte de las páginas, número de página | Encabezado y pie, con el número como campo; no salen en la portada si no los tenía |
    | Palabras más corrientes | Idioma del texto (español o inglés), para el corrector |
    | Renglón todo en letra de máquina, en un texto que no va en ella | Un párrafo por renglón de código, con sus huecos en espacios |
@@ -46,7 +47,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
    | Recuadro con una banda de título, o con listas, tablas o fórmulas dentro | Tabla de una columna: una fila para el título y otra para lo demás, que se lee como el resto de la página |
    | Cuadrado de color detrás del número de un apartado | Resaltado de ese número |
    | Dibujo con flechas, cuadros de colores o ejes, con sus rótulos y títulos | Una sola figura; los que comparten pie van juntos |
-   | Matriz, función a trozos, flecha con texto, fórmula recuadrada | Ecuación con `bmatrix`, `cases`, `\xrightarrow` o `\boxed` |
+   | Matriz, función a trozos, flecha con texto, fórmula recuadrada | Ecuación con `bmatrix`, `cases`, `\xrightarrow` o `\boxed`, también con fracciones y sumatorios dentro |
+   | Fórmula de varios renglones | Ecuación con `aligned`, alineada por el signo igual si cae en el mismo sitio, o con `gathered`; con un número en cada renglón, figura |
    | Lo que cae fuera de la página, o en blanco sobre el papel | Nada: en el PDF no se ve |
    | Márgenes que se cambian de lado en las páginas pares | Márgenes simétricos |
    | Página escaneada o sin texto legible | Una figura de la página entera |
@@ -66,6 +68,7 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 14. **Cada ecuación lleva su alto como interlineado mínimo.** Word no le deja aire arriba ni abajo; TeXSync sí, salvo que tenga ese mínimo. Así mide lo mismo en los dos y el aire lo pone el espacio de los párrafos. Word pone encima todo lo que falte para el mínimo, así que no puede incluir aire: la dejaría pegada a lo de abajo.
 15. **El margen de abajo deja algo menos de medio renglón libre**, para que el último de una página llena quepa en Word, donde lo anterior puede haber bajado dos o tres puntos.
 16. **En una tabla sin rayas a los lados, el blanco separa las columnas que no tienen raya**, si cruza todos sus renglones: las de LaTeX suelen llevar solo la que aparta los nombres.
+17. **El ancho de un renglón con fórmulas se calcula con la letra de Word.** Word las pone siempre en Cambria Math, con cifras y paréntesis más anchos que los de TeX, y sus huecos no son espacios. Contados como espacios, algunos párrafos salían del margen y un documento de 51 páginas ocupaba 52 en Word.
 
 ## Consecuencias
 
@@ -74,7 +77,8 @@ TeXSync exportaba a PDF, pero no lo abría. Un PDF no guarda párrafos, títulos
 
 ## Límites
 
-- Las matrices con fracciones o sumatorios dentro y las fórmulas de varios renglones quedan como figura; las que van dentro de un párrafo, como texto.
+- Las fórmulas con un paréntesis, una llave o una flecha dibujados con trazos y no con letras quedan como figura: leídas, les faltaría esa parte. Las de un título o de una nota quedan como texto, porque saldrían con el tamaño del párrafo.
+- De un PDF de LaTeX se dice que lo es, por el programa que lo firma o por sus letras de fórmula, y cuántos dibujos hechos en él, como los de TikZ, quedan como imagen. No se vuelven a escribir en TikZ.
 - Las esquinas redondeadas de un recuadro quedan rectas: ni las tablas ni los párrafos de Word las tienen.
 - Los números de un código quedan dentro de su recuadro, aunque en el original vayan fuera.
 - La negrita de un código en Latin Modern Mono se guarda, pero TeXSync no lleva esa letra en negrita y se ve normal.

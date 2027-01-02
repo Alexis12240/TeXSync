@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         }
     }
 
-    internal void OpenSidePanel(Control panel)
+    internal void OpenSidePanel(Control panel) => Rearrange(() =>
     {
         if (panel != _history)
         {
@@ -83,23 +83,23 @@ public sealed partial class MainWindow
         CloseNavigation();
         Settings.Files = false;
         SideBar.Child = panel;
-        if (!SideBar.IsVisible)
+        if (SideBar.IsVisible)
         {
-            SideBar.IsVisible = true;
-            _ = Motion.EnterAsync(SideBar, 40, 0, 260);
+            _ = Motion.EnterAsync(panel, Motion.Near, 0, Motion.Menu);
         }
 
+        SideBar.IsVisible = true;
         SyncSidePanel();
-    }
+    });
 
-    private void CloseSidePanel()
+    private void CloseSidePanel() => Rearrange(() =>
     {
         CloseVersion();
         SideBar.IsVisible = false;
         SideBar.Child = null;
         SyncSidePanel();
         FocusText();
-    }
+    });
 
     /// <summary>Pone al día los botones y el panel que esté abierto.</summary>
     private void SyncSidePanel()

@@ -805,8 +805,8 @@ internal sealed partial class DocxReader
             var scope = Namespaces.Capture(_reader);
             var text = ConsumeElement();
             var fragment = Fragment.Atomic(previousEnd, start, Position());
-            Inline equation = ReadEquation(start..Position(), scope) is var (latex, numbers)
-                ? new Equation(latex, display) { Numbers = numbers }
+            Inline equation = ReadEquation(start..Position(), scope) is var (latex, numbers, side)
+                ? new Equation(latex, display) { Numbers = numbers, Side = side }
                 : new PreservedInline(display ? "oMathPara" : "oMath", text);
             inlines.Add(Register(equation with { Wrapper = wrapper }, fragment));
         }
@@ -818,14 +818,14 @@ internal sealed partial class DocxReader
         }
     }
 
-    /// <summary>LaTeX y números de la ecuación de <paramref name="range"/>, o <c>null</c> si no se puede traducir.</summary>
-    private (string Latex, ImmutableArray<EquationNumber?> Numbers)? ReadEquation(Range range, Namespaces scope)
+    /// <summary>LaTeX, números y lado de la ecuación de <paramref name="range"/>, o <c>null</c> si no se puede traducir.</summary>
+    private (string Latex, ImmutableArray<EquationNumber?> Numbers, ParagraphAlignment? Side)? ReadEquation(Range range, Namespaces scope)
     {
         try
         {
             var math = XElement.Parse(scope.Inject(_source.Slice(range)), LoadOptions.PreserveWhitespace);
             var numbers = OmmlToLatex.TakeNumbers(math);
-            return OmmlToLatex.Convert(math) is { } latex ? (latex, numbers) : null;
+            return OmmlToLatex.Convert(math) is { } latex ? (latex, numbers, OmmlToLatex.SideOf(math)) : null;
         }
         catch (XmlException)
         {

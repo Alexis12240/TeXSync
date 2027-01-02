@@ -170,7 +170,7 @@ internal sealed class RibbonGroups : Panel
         var icon = group.Tag as string ?? texts.FirstOrDefault(t => t.Classes.Contains("bigIcon") || (t.Classes.Contains("icon") && t.FindLogicalAncestorOfType<Button>()?.Classes.Contains("launcher") != true))?.Text;
         _groups.Children.RemoveAt(place);
         group.Classes.Set("flat", false);
-        var flyout = new Flyout { Content = new Border { Height = 100, Child = group }, Placement = PlacementMode.Bottom };
+        var flyout = new SoftFlyout { Content = new Border { Height = 100, Child = group }, Placement = PlacementMode.Bottom };
         var button = new Button
         {
             Classes = { "ribbon", "large", "folded" },
@@ -193,7 +193,7 @@ internal sealed class RibbonGroups : Panel
     {
         var button = _folded[group];
         _folded.Remove(group);
-        button.Flyout!.Hide();
+        ((SoftFlyout)button.Flyout!).HideNow();
         ((Border)((Flyout)button.Flyout).Content!).Child = null;
         var place = _groups.Children.IndexOf(button);
         _groups.Children[place] = group;

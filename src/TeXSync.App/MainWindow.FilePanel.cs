@@ -90,7 +90,8 @@ public sealed partial class MainWindow
         ShowScreen(FilePanel);
         FileScroll.Offset = default;
         FilePanel.Focus();
-        var entering = Motion.EnterAsync(FilePanel, -48, 0, 260);
+        _ = Recall(FilePanel);
+        var entering = Motion.EnterAsync(FilePanel, -Motion.Far * 2, 0, Motion.Panel);
         await (fromDocument ? CrossAsync(Main, FilePanel, entering) : entering);
 
         // El marco del foco se dibuja donde está el botón al recibirlo: por eso, al terminar de entrar.
@@ -119,9 +120,16 @@ public sealed partial class MainWindow
             DropGhost();
         }
 
+        // Archivo se va por donde vino, con el documento ya debajo.
+        var file = screen == Main && FilePanel.IsVisible && IsVisible && Motion.Enabled ? Photo(FilePanel) : null;
         foreach (var one in new Control[] { Main, FilePanel, Home })
         {
             one.IsVisible = one == screen;
+        }
+
+        if (file is not null)
+        {
+            Leave(FilePanel, file, new Rect(FilePanel.Bounds.Size), new Vector(-Motion.Far * 2, 0), fades: true, Motion.Menu, over: FilePanel);
         }
 
         CaptionButtons.Classes.Set("onCard", screen == FilePanel);
@@ -142,12 +150,11 @@ public sealed partial class MainWindow
         Curtain.Place(Home.Dome.Now);
         Curtain.IsVisible = true;
         Veil.IsVisible = !covered;
-        if (Home.Front.Bounds is { Width: >= 1, Height: >= 1 } area)
+        if (Home.Front.Bounds is { Width: >= 1, Height: >= 1 })
         {
-            var picture = new RenderTargetBitmap(PixelSize.FromSize(area.Size, RenderScaling), new Vector(96 * RenderScaling, 96 * RenderScaling));
             // Sin fondo detrás, las letras afinadas por subpíxel saldrían con el borde negro.
             TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Antialias);
-            picture.Render(Home.Front);
+            var picture = new Snapshot(Home.Front, RenderScaling);
             TextOptions.SetTextRenderingMode(Home.Front, TextRenderingMode.Unspecified);
             Ghost.Source = picture;
             Ghost.IsVisible = true;

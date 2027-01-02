@@ -21,7 +21,9 @@ public sealed unsafe class PdfFile : IDisposable
 
     private PdfFile(MemoryHandle bytes, nint document) => (_bytes, _document) = (bytes, document);
 
-    public static bool IsPdf(ReadOnlySpan<byte> bytes) => bytes[..Math.Min(bytes.Length, 1024)].IndexOf("%PDF-"u8) >= 0;
+    /// <summary>¿Es un PDF? Su marca puede ir tras otros datos, pero un PNG que lleva dentro una página sigue siendo una imagen.</summary>
+    public static bool IsPdf(ReadOnlySpan<byte> bytes) =>
+        !bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']) && bytes[..Math.Min(bytes.Length, 1024)].IndexOf("%PDF-"u8) >= 0;
 
     /// <summary>Abre un PDF; <c>null</c> si está dañado o pide contraseña (<paramref name="locked"/>).</summary>
     public static PdfFile? Open(ReadOnlyMemory<byte> bytes, out bool locked)
@@ -66,6 +68,39 @@ public sealed unsafe class PdfFile : IDisposable
 
     /// <summary>Un dato del archivo (<c>Creator</c>, <c>Producer</c>, <c>Title</c>); vacío si no lo tiene.</summary>
     public string Info(string key) => Native.Text((buffer, length) => Native.FPDF_GetMetaText(_document, key, buffer, length), Encoding.Unicode);
+
+    /// <summary>Los marcadores del archivo, en orden: su nivel, desde 1, su título y su página, desde 1.</summary>
+    public List<(int Level, string Title, int Page)> Outline() => Outline(_document);
+
+    internal static List<(int Level, string Title, int Page)> Outline(nint document)
+    {
+        const int most = 5000; // Un archivo dañado puede dar vueltas.
+        var found = new List<(int, string, int)>();
+        Add(0, 1);
+        return found;
+
+        void Add(nint parent, int level)
+        {
+            for (var item = Native.FPDFBookmark_GetFirstChild(document, parent); item != 0 && found.Count < most && level <= 9; item = Native.FPDFBookmark_GetNextSibling(document, item))
+            {
+                var place = Native.FPDFBookmark_GetDest(document, item);
+                if (place == 0 && Native.FPDFBookmark_GetAction(item) is not 0 and var action)
+                {
+                    place = Native.FPDFAction_GetDest(document, action);
+                }
+
+                var mark = item;
+                var title = Native.Text((buffer, length) => Native.FPDFBookmark_GetTitle(mark, buffer, length), Encoding.Unicode).Trim();
+                var page = place == 0 ? -1 : Native.FPDFDest_GetDestPageIndex(document, place);
+                if (title.Length > 0 && page >= 0)
+                {
+                    found.Add((level, title, page + 1));
+                }
+
+                Add(item, level + 1);
+            }
+        }
+    }
 
     /// <summary>La página <paramref name="number"/>, desde 1; <c>null</c> si no existe o está dañada.</summary>
     public PdfPage? Page(int number)

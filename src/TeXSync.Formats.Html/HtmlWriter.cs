@@ -11,9 +11,10 @@ namespace TeXSync.Formats.Html;
 /// de los estilos se escribe resuelto en cada fragmento, porque el que recibe no conoce los estilos del documento.
 /// </summary>
 /// <param name="equation">El OMML de una ecuación; sin él, va solo como código LaTeX.</param>
-internal sealed class HtmlWriter(Clipping clipping, Func<Equation, string>? equation)
+/// <param name="cropped">La parte de una imagen que deja ver su recorte, en PNG; sin él, va entera.</param>
+internal sealed class HtmlWriter(Clipping clipping, Func<Equation, string>? equation, Func<Resource, ImageCrop, byte[]?>? cropped)
 {
-    public static string Write(Clipping clipping, Func<Equation, string>? equation = null) => new HtmlWriter(clipping, equation).Write();
+    public static string Write(Clipping clipping, Func<Equation, string>? equation = null, Func<Resource, ImageCrop, byte[]?>? cropped = null) => new HtmlWriter(clipping, equation, cropped).Write();
 
     private string Write()
     {
@@ -118,7 +119,8 @@ internal sealed class HtmlWriter(Clipping clipping, Func<Equation, string>? equa
                     WriteRun(html, run.Text, run.Format, style);
                     html.Append(address is null ? string.Empty : "</a>");
                     break;
-                case Image image when clipping.Resources.Find(image.ResourceId) is { Bytes.IsEmpty: false } resource:
+                case Image image when clipping.Resources.Find(image.ResourceId) is { Bytes.IsEmpty: false } whole:
+                    var resource = image.Crop is { } crop && cropped?.Invoke(whole, crop) is { } part ? new Resource("image/png", part) : whole;
                     html.Append(Invariant($"<img width=\"{Pixels(image.Width)}\" height=\"{Pixels(image.Height)}\" src=\"data:{resource.ContentType};base64,"))
                         .Append(Convert.ToBase64String(resource.Bytes.Span)).Append("\">");
                     break;

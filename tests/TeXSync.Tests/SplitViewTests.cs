@@ -3,6 +3,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Threading;
 using TeXSync.App;
 using TeXSync.Formats.Docx;
@@ -87,6 +90,89 @@ public sealed class SplitViewTests
     });
 
     /// <summary>Con el puntero de verdad: un clic cambia de vista, arrastrar divide la pantalla poco a poco y un borde cierra un lado.</summary>
+    [Fact]
+    public void The_place_of_a_sheet_follows_its_zoom() => Headless.Run(() =>
+    {
+        var view = new DocumentView { Document = DocxFile.New(PageSetup.Default, "es-ES") };
+        var window = new Window { Width = 1000, Height = 700, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var (page, before) = view.SheetInView!.Value;
+        view.Zoom = 0.5;
+        Dispatcher.UIThread.RunJobs();
+        var after = view.PlaceOf(page)!.Value;
+        Assert.Equal(before.Width / 2, after.Width, 1.0);
+        Assert.Equal(before.Center.X, after.Center.X, 1.0);
+        Assert.Null(view.PlaceOf(page + 1));
+        window.Close();
+    });
+
+    /// <summary>Con Windows a otra escala, la foto de lo que se va mide lo mismo que lo que se cerró y se ve entera.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    public void What_leaves_looks_as_it_did_at_any_scale(double scale) => Headless.Run(() =>
+    {
+        var half = new Avalonia.Controls.Border { Width = 100, Margin = new Thickness(40, 20), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Red };
+        var sheet = new Avalonia.Controls.Border { BoxShadow = BoxShadows.Parse("0 2 8 0 #40000000"), Child = half }; // Como las hojas y las tarjetas del inicio.
+        var pane = new Avalonia.Controls.Border { Width = 200, Height = 120, Background = Brushes.Blue, Child = sheet, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var main = new MainWindow { Width = Wide, Height = 800 };
+        var desk = new Panel { Children = { pane } };
+        var window = new Window { Width = 400, Height = 300, Content = desk };
+        main.Show();
+        main.SetRenderScaling(scale);
+        window.Show();
+        window.SetRenderScaling(scale);
+        Dispatcher.UIThread.RunJobs();
+        var before = Reds();
+        desk.Children.Add(main.Photo(pane)!);
+        desk.Children.Remove(pane);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(((int)(40 * scale), (int)(140 * scale) - 1), before);
+        Assert.Equal(before, Reds());
+        window.Close();
+        main.Close();
+
+        // De dónde a dónde va lo rojo, en un renglón por la mitad.
+        (int First, int Last) Reds()
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            using var pixels = frame.Lock();
+            var row = new int[pixels.Size.Width];
+            System.Runtime.InteropServices.Marshal.Copy(pixels.Address + (pixels.RowBytes * (int)(60 * scale)), row, 0, row.Length);
+            var red = row[(int)(90 * scale)];
+            return (Array.IndexOf(row, red), Array.LastIndexOf(row, red));
+        }
+    });
+
+    [Fact]
+    public void What_closes_leaves_nothing_behind_even_when_hurried() => Headless.Run(() =>
+    {
+        var window = new MainWindow { Width = Wide, Height = 800 };
+        window.Show();
+        window.Show(DocxFile.New(PageSetup.Default, "es-ES"), null, "Prisas.docx");
+        window.Views.Mode = ViewMode.Edit;
+        Dispatcher.UIThread.RunJobs();
+        for (var i = 0; i < 3; i++)
+        {
+            window.HistoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.Views.Mode = ViewMode.Split;
+            window.SetRibbon(RibbonMode.Tabs);
+            Dispatcher.UIThread.RunJobs();
+            window.Views.Mode = ViewMode.Preview;
+            window.SetRibbon(RibbonMode.Full);
+            window.HistoryButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(window.SideBar.IsVisible); // Lo cerrado está cerrado desde el primer momento: lo que se va es una foto.
+            window.Views.Mode = ViewMode.Edit;
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Until(() => window.RibbonScale.ZIndex == 5 && !window.Stage.Children.Concat(window.Desk.Children).OfType<Avalonia.Controls.Image>().Any());
+        Assert.True(window.WritePane.IsVisible && !window.SidePane.IsVisible);
+        window.Close();
+    });
+
     [Fact]
     public void The_switch_and_the_divider_split_the_screen_as_they_move() => Headless.Run(() =>
     {

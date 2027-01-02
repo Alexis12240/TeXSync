@@ -176,4 +176,28 @@ public sealed class PdfTeXBoxTests
         Assert.All(table.Rows.Skip(1), r => Assert.Equal(ParagraphAlignment.Right, ((Paragraph)r.Cells[0].Blocks[0]).Alignment));
         Assert.All(table.Rows.Skip(1), r => Assert.NotEqual(ParagraphAlignment.Right, ((Paragraph)r.Cells[1].Blocks[0]).Alignment));
     }
+
+    /// <summary>Word dibuja cada borde de celda con un rectángulo relleno y cada cruce con otro: tantos cuadrados pequeños no son una curva.</summary>
+    [Fact]
+    public void A_whole_page_of_a_table_drawn_by_word_is_a_table()
+    {
+        const int rows = 30, columns = 4;
+        var commands = new List<string>();
+        for (var r = 0; r <= rows; r++)
+        {
+            var y = 560 - (r * 15);
+            for (var c = 0; c <= columns; c++)
+            {
+                var x = 50 + (c * 100);
+                commands.Add($"0 0 0 rg {x} {y} 0.5 0.5 re f*");
+                commands.Add(c < columns ? $"{x + 0.5:0.0} {y} 99.5 0.5 re f*".Replace(',', '.') : string.Empty);
+                commands.Add(r < rows ? $"{x} {y - 14.5:0.0} 0.5 14.5 re f*".Replace(',', '.') : string.Empty);
+                commands.Add(r < rows && c < columns ? Write($"Dato {r} {c}", x + 5, y - 11, size: 10) : string.Empty);
+            }
+        }
+
+        var table = Assert.IsType<Table>(Assert.Single(Read([.. commands]).Blocks));
+        Assert.Equal((rows, columns), (table.Rows.Length, table.Rows[0].Cells.Length));
+        Assert.Equal("Dato 29 3", table.Rows[^1].Cells[^1].PlainText);
+    }
 }

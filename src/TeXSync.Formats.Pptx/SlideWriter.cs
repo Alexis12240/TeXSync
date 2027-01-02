@@ -336,6 +336,7 @@ internal sealed partial class SlideWriter
                 break;
             case "pic":
                 Picture(drawn, before, shape, edits);
+                Appearance(drawn, before, shape, edits);
                 break;
             default:
                 Appearance(drawn, before, shape, edits);
@@ -346,7 +347,7 @@ internal sealed partial class SlideWriter
 
     private PackageIndex Relations(SlidePart part) => PackageIndex.ForPart(_input, part.Name);
 
-    /// <summary>Contorno, relleno y línea.</summary>
+    /// <summary>Contorno, relleno, línea y sombra.</summary>
     private void Appearance(XElement drawn, Shape before, Shape shape, TextEdits edits)
     {
         if (drawn.Element(P + "spPr") is not { } properties)
@@ -380,9 +381,23 @@ internal sealed partial class SlideWriter
             Swap(n => n == "ln");
         }
 
+        if (before.Effects?.Shadow is null != shape.Effects?.Shadow is null)
+        {
+            Swap(n => n is "effectLst" or "effectDag");
+        }
+
         if (!XNode.DeepEquals(copy, properties))
         {
-            edits.Replace(properties, Fragments.Write(copy, drawn));
+            // Si además cambió de sitio o de tamaño, su caja nueva ya está escrita: va con lo demás.
+            var box = edits.Take(properties) is { } placed ? Box().Match(placed).Value : null;
+            var written = Fragments.Write(copy, drawn);
+            if (box is { Length: > 0 })
+            {
+                written = Box().Replace(written, string.Empty, 1);
+                written = written.Insert(written.IndexOf('>', StringComparison.Ordinal) + 1, box);
+            }
+
+            edits.Replace(properties, written);
         }
 
         void Swap(Func<string, bool> group)
@@ -394,6 +409,9 @@ internal sealed partial class SlideWriter
             }
         }
     }
+
+    [GeneratedRegex(@"<(?<p>(?:\w+:)?)xfrm\b[^>]*?(?:/>|(?<!/)>.*?</\k<p>xfrm>)", RegexOptions.Singleline)]
+    private static partial Regex Box();
 
     private void Text(SlideNode node, Shape before, Shape shape, TextEdits edits)
     {
@@ -639,7 +657,7 @@ internal sealed partial class SlideWriter
             return new BlipLink(string.Empty);
         }
 
-        return new BlipLink(Fresh(_parts.RelationshipFor(resource, found)), found.Vector is { } vector ? Fresh(_parts.RelationshipFor(resource + ".svg", vector)) : null);
+        return new BlipLink(Fresh(_parts.RelationshipFor(resource, found)), found.Vector is { ContentType: "image/svg+xml" } vector ? Fresh(_parts.RelationshipFor(resource + ".svg", vector)) : null);
     }
 
     private string NewChart(Chart chart) => _parts.AddPart(OpenXml.Charts.Relationship, "charts/chart.xml", OpenXml.Charts.ContentType, OpenXml.Charts.Write(chart, "rId1"),

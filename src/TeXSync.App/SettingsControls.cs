@@ -285,7 +285,7 @@ internal static class SettingsControls
 }
 
 /// <summary>Un cuadro flotante que se prepara cada vez que se abre, con los ajustes de ese momento.</summary>
-internal sealed class LiveFlyout : Flyout
+internal sealed class LiveFlyout : SoftFlyout
 {
     public required Func<Control> Fill { get; init; }
 

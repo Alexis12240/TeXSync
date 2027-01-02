@@ -206,6 +206,9 @@ public sealed partial class PdfView : UserControl, IDisposable
     /// <summary>La página que se ve, desde 1.</summary>
     public int ShownPage => _shown;
 
+    /// <summary>El sitio de una página, desde 1, en la vista; <c>null</c> si no existe.</summary>
+    public Rect? PlaceOf(int page) => page < 1 || page > _rows.Count ? null : PageRect(page - 1).Translate(-(Vector)_scroll.Offset);
+
     public bool IsEdited => _file.Version != _savedVersion;
 
     public bool IsSigned => _file.IsSigned;

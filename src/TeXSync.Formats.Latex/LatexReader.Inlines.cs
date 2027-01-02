@@ -266,6 +266,15 @@ internal sealed partial class LatexReader
                 continue;
             }
 
+            var framed = next;
+            if (Framed(name, ref framed, end) is { } bordered)
+            {
+                Flush();
+                Keep(Raised(bordered, Inner()), at, framed);
+                at = framed;
+                continue;
+            }
+
             if (HasText(name))
             {
                 var arguments = LatexLexer.Arguments(_s, ref next, end, LatexCommands.BeforeText(name));
@@ -903,7 +912,11 @@ internal sealed partial class LatexReader
             }
 
             var name = LatexLexer.Command(_s, at, content, out at);
-            if (name == "includegraphics" && image is null && Command(name, at, ref at, content) is Image found)
+            if (image is null && Framed(name, ref at, content) is { } bordered)
+            {
+                image = bordered;
+            }
+            else if (name == "includegraphics" && image is null && Command(name, at, ref at, content) is Image found)
             {
                 image = found;
             }
@@ -959,15 +972,53 @@ internal sealed partial class LatexReader
 
         var next = picture.Index;
         var name = LatexLexer.Command(_s, next, close, out next);
-        return Command(name, picture.Index, ref next, close) switch
+        return (Framed(name, ref next, close) ?? Command(name, picture.Index, ref next, close)) switch
         {
             Image image => (Place(image), close),
             var other => (other, close),
         };
     }
 
-    [GeneratedRegex(@"\G(?:\\(?<kind>DetrasDelTexto|DelanteDelTexto)\s*\{%?\s*)?\\begin\{tikzpicture\}\[remember picture,overlay,shift=\{\(\[xshift=(?<x>-?[\d.]+)bp,yshift=(?<y>-?[\d.]+)bp\]current page\.north west(?<anchor> \|- \\Ancla)?\)\},x=1bp,y=-1bp\]\s*(?:\\node\[anchor=north west,inner sep=0pt\] at \(0,0\) \{(?<picture>\\includegraphics\[[^\]]*\]\{[^{}]*\})\};\s*\\end\{tikzpicture\}(?<close>\})?)?")]
+    [GeneratedRegex(@"\G(?:\\(?<kind>DetrasDelTexto|DelanteDelTexto)\s*\{%?\s*)?\\begin\{tikzpicture\}\[remember picture,overlay,shift=\{\(\[xshift=(?<x>-?[\d.]+)bp,yshift=(?<y>-?[\d.]+)bp\]current page\.north west(?<anchor> \|- \\Ancla)?\)\},x=1bp,y=-1bp\]\s*(?:\\node\[anchor=north west,inner sep=0pt\] at \(0,0\) \{(?<picture>(?:\\ConMarco\{\w+\}\{[^{}]*\}\{)?\\includegraphics\[[^\]]*\]\{[^{}]*\}(?:(?<=\\ConMarco[^;]*)\})?)\};\s*\\end\{tikzpicture\}(?<close>\})?)?")]
     private static partial Regex LayerDrawing();
+
+    /// <summary>
+    /// Una imagen con una línea alrededor: <c>\fbox{\includegraphics…}</c> y sus variantes, o como la escribe TeXSync. <c>null</c>, sin
+    /// mover <paramref name="next"/>, si la caja lleva otra cosa.
+    /// </summary>
+    /// <param name="next">Tras el nombre de la orden; pasa al final de la caja.</param>
+    private Image? Framed(string name, ref int next, int end)
+    {
+        var before = name switch { "fbox" => string.Empty, "frame" when _kind != DocumentKind.Presentation => string.Empty, "framebox" => "oo", "fcolorbox" => "omm", LatexWriter.FrameCommand => "mm", _ => null };
+        if (before is null)
+        {
+            return null;
+        }
+
+        var at = next;
+        var arguments = LatexLexer.Arguments(_s, ref at, end, before);
+        var brace = LatexLexer.Blank(_s, at, end);
+        if (brace >= end || _s[brace] != '{' || LatexLexer.CloseBrace(_s, brace, end) is not (> 0 and var close))
+        {
+            return null;
+        }
+
+        at = LatexLexer.Blank(_s, brace + 1, close);
+        if (at >= close || _s[at] != '\\' || LatexLexer.Command(_s, at, close, out var inside) != "includegraphics"
+            || Command("includegraphics", at, ref inside, close) is not Image image || LatexLexer.Blank(_s, inside, close) != close)
+        {
+            return null;
+        }
+
+        next = close + 1;
+        var (color, width) = name switch
+        {
+            "fcolorbox" => (Color(arguments[0], arguments[1]), 0.4),
+            LatexWriter.FrameCommand => (arguments[0] is { } hex ? ParseColor("HTML", _s[hex].Trim()) : null, arguments[1] is { } thick ? Measure(_s[thick]) ?? 0.4 : 0.4),
+            _ => (null, 0.4),
+        };
+        return (Image)image.WithFrame(new PictureFrame(name, color ?? "000000", width));
+    }
 
     /// <summary>Lado del <c>wrapfigure</c> que se está leyendo, si lleva leyenda.</summary>
     private string? _wrapSide;

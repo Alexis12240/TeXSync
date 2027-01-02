@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using TeXSync.Distribution;
 using TeXSync.Model;
 using TeXSync.Rendering;
 
@@ -243,8 +244,24 @@ public sealed partial class MainWindow
         return already;
     }
 
-    private void SayNotOpened(string path, Exception exception) =>
+    /// <summary>Un fallo que no se ve, si es de TeXSync y no del disco.</summary>
+    private void ReportOwn(Exception exception)
+    {
+        if (exception is not (IOException or UnauthorizedAccessException))
+        {
+            FaultReports.Add(exception, FormatInReports, closed: false);
+        }
+    }
+
+    private void SayNotOpened(string path, Exception exception)
+    {
         Status.Text = $"No se pudo abrir {Path.GetFileName(path)}: {FileErrors.ExplainOpening(exception)}";
+        if (exception is InvalidDataException or System.Xml.XmlException && !SystemErrors.IsOurs(exception))
+        {
+            // El archivo está dañado, o TeXSync no lo sabe leer. Ya se dijo la causa: no se pregunta nada.
+            FaultReports.Add(exception, DocumentFile.IsPdf(path) ? "PDF" : DocumentFile.FormatOf(path) switch { DocumentFile.Latex => "LaTeX", DocumentFile.PowerPoint => "PowerPoint", _ => "Word" }, closed: false, quiet: true);
+        }
+    }
 
     // Autoguardado.
 
@@ -407,9 +424,10 @@ public sealed partial class MainWindow
 
             return true;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Sin copia de recuperación se sigue trabajando, falle el disco o la escritura del documento: la anterior sigue ahí.
+            ReportOwn(exception);
             return false;
         }
     }
@@ -535,9 +553,10 @@ public sealed partial class MainWindow
             window.Status.Text = $"Recuperado: {name}. Tenía cambios sin guardar cuando TeXSync se cerró; guárdalo para conservarlos.";
             return true;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // Sea lo que sea, la copia no se pierde ni impide abrir TeXSync ni las demás.
+            ReportOwn(exception);
             if (ReferenceEquals(window, this))
             {
                 ShowHome();
@@ -584,11 +603,25 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Algo falló y se sigue: se dice sin tapar lo que se estaba haciendo.</summary>
-    internal void SayFault()
+    /// <param name="told">Quien hace TeXSync recibe el reporte.</param>
+    internal void SayFault(bool told)
     {
         const string Text = "Algo falló y no se completó. Tu documento sigue abierto; guárdalo con Ctrl+S.";
         Status.Text = HasContent ? Text : "Algo falló y no se completó.";
-        if (HasContent && !Banner.IsVisible)
+        if (told)
+        {
+            Status.Text += " Se envía un reporte anónimo.";
+        }
+
+        if (HasContent && FaultReports.MustAsk)
+        {
+            ShowBanner("\ue000", "Algo falló y no se completó. ", "Tu documento sigue abierto; guárdalo. ¿Quieres avisar a quien hace TeXSync?", "Ver el reporte", () =>
+            {
+                Banner.IsVisible = false;
+                _ = AskAboutReportsAsync();
+            });
+        }
+        else if (HasContent && !Banner.IsVisible)
         {
             ShowBanner("\ue000", "Algo falló y no se completó. ", "Tu documento sigue abierto. Guárdalo y, si algo se ve mal, vuelve a abrir TeXSync.", "Entendido", () => Banner.IsVisible = false);
         }

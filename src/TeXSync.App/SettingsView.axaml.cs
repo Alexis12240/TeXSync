@@ -32,6 +32,7 @@ internal sealed partial class SettingsView : UserControl
         [
             ("\ue40a", "Apariencia", Appearance), ("\ue262", "Escritura", Writing), ("\uf675", "Editor y vistas", Views),
             ("\ue86f", "LaTeX", Latex), ("\ue243", "Código", Code), ("\ueaf3", "Exportar", Exporting), ("\uea21", "Colaboración", People), ("\ue923", UpdatesName, Releases), ("\ue312", "Atajos", Keyboard),
+            .. FaultReports.AreSetUp ? [("\ue868", "Reportes", Reports)] : Array.Empty<(string, string, Action<StackPanel>)>(),
         ];
         foreach (var (section, i) in _sections.Select((s, i) => (s, i)))
         {
@@ -47,6 +48,7 @@ internal sealed partial class SettingsView : UserControl
                 if (button.IsChecked == true)
                 {
                     ShowSection(i);
+                    _ = Motion.EnterAsync(Rows, 0, Motion.Near, Motion.Menu);
                 }
             };
             Sections.Children.Add(button);
@@ -85,7 +87,8 @@ internal sealed partial class SettingsView : UserControl
     public void Open(string section = "Apariencia")
     {
         IsVisible = true;
-        _ = Motion.EnterAsync(Dialog, 0, 14, 280);
+        _ = Motion.EnterAsync(this, 0, 0, Motion.Menu);
+        _ = Motion.CarryAsync(Dialog, new Vector(0, Motion.Far), 1, Motion.Screen);
         var index = Math.Max(0, Array.FindIndex(_sections, s => s.Name == section));
         var button = (RadioButton)Sections.Children[index];
         button.IsChecked = true;
@@ -95,7 +98,7 @@ internal sealed partial class SettingsView : UserControl
 
     public void Close()
     {
-        IsVisible = false;
+        Motion.Vanish(this);
         Closed?.Invoke();
     }
 

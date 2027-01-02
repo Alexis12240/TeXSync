@@ -149,11 +149,13 @@ public sealed partial class MainWindow
         _side.Background = null;
         Views.ModeChanged += (_, _) =>
         {
-            var opening = _placing;
-            ArrangeViews();
-            if (!opening && !Views.IsDragging && Views.Mode != ViewMode.Edit)
+            if (Views.IsDragging)
             {
-                _ = Motion.EnterAsync(SidePane, _stacked ? 0 : _swapped ? -80 : 80, _stacked ? 60 : 0, 320);
+                ArrangeViews(); // Ya lo mueve el puntero.
+            }
+            else
+            {
+                Rearrange(ArrangeViews, views: true);
             }
         };
         Views.Sliding += share =>
@@ -337,7 +339,7 @@ public sealed partial class MainWindow
         option = !option;
         if (Views.Mode == ViewMode.Split)
         {
-            ArrangeViews();
+            Rearrange(ArrangeViews, views: true);
         }
         else
         {
@@ -990,6 +992,9 @@ public sealed partial class MainWindow
         ZoomSlider.Value = zoom * 100;
         _syncing = was;
         ZoomLabel.Content = $"{Math.Round(zoom * 100)} %";
-        ZoomControls.IsVisible = _pdf is not null || OnScreen(Pages) || OnScreen(_side);
+
+        // Sin páginas no hay zoom, pero su sitio se queda: si no, la barra menguaría y el código daría un salto.
+        ZoomControls.IsEnabled = _pdf is not null || OnScreen(Pages) || OnScreen(_side);
+        ZoomControls.Opacity = ZoomControls.IsEnabled ? 1 : 0;
     }
 }

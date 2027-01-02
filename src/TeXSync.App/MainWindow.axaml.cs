@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
             FocusText();
         };
         ImageButton.Click += OnInsertImage;
+        PdfPagesButton.Click += (_, _) => PickPdfPages();
         BuildShapeControls();
         EquationButton.Flyout = Gallery(menu =>
         {
@@ -137,7 +138,7 @@ public sealed partial class MainWindow : Window
         BuildDrawings();
 
         // Copiar y pegar con formato hacia y desde otros programas: el HTML del portapapeles.
-        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write);
+        Pages.WriteHtml = clipping => HtmlClipboard.Write(clipping, OperatingSystem.IsWindows(), Pictures.ToPng, OfficeMath.Write, Pictures.ToPng);
         Pages.ReadHtml = html => HtmlClipboard.Read(html, OfficeMath.Read) is { } clipping ? clipping with { WithComments = clipping.WithComments && !CommentsAside } : null;
         Pages.ReadRtf = RtfClipboard.Read;
         Pages.WriteRtf = clipping => RtfClipboard.Write(clipping, Pictures.ToPng, OfficeMath.Write);
@@ -603,7 +604,7 @@ public sealed partial class MainWindow : Window
         _saved = Pages.Document; // Con sus números de página ya puestos.
         CountWords();
         LinkButton.IsEnabled = BookmarkButton.IsEnabled = CrossReferenceButton.IsEnabled = CitationButton.IsEnabled = SourcesButton.IsEnabled = CitationStyleBox.IsEnabled = BibliographyButton.IsEnabled = FootnoteButton.IsEnabled = EndnoteButton.IsEnabled = NoteFormatButton.IsEnabled = CaptionListButton.IsEnabled = MarkIndexButton.IsEnabled = IndexButton.IsEnabled = ContentsButton.IsEnabled = UpdateContentsButton.IsEnabled = NewCommentButton.IsEnabled = PreviousCommentButton.IsEnabled = NextCommentButton.IsEnabled = true;
-        ImageButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;
+        ImageButton.IsEnabled = PdfPagesButton.IsEnabled = ShapesButton.IsEnabled = TextBoxButton.IsEnabled = WordArtButton.IsEnabled = ChartButton.IsEnabled = SmartArtButton.IsEnabled = DropCapButton.IsEnabled = true;
         TableButton.IsEnabled = true;
         HeaderButton.IsEnabled = FooterButton.IsEnabled = PageNumberButton.IsEnabled = true;
         EquationButton.IsEnabled = SymbolButton.IsEnabled = DateTimeButton.IsEnabled = true;

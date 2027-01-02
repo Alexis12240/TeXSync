@@ -50,7 +50,7 @@ internal sealed partial class DocumentBuilder
 
         return text.Rows.Zip(text.Rows.Skip(1)).Any(r =>
         {
-            var (row, words) = (r.First, r.First.Words);
+            var (row, words) = (r.First, Gathered(r.First, plain: false));
             double RoomAfter(int count) => text.Edge - row.Left - words.Take(count).Sum(w => w.Right - w.Left) - (count * _space * row.Size);
             var isTight = words.Count > 1 && RoomAfter(words.Count) < -_space * row.Size;
             return Bare((isTight ? words[^1] : r.Second.Words[0]).Text) is { Length: > 3 } word && word.All(char.IsLetter) && RoomAfter(words.Count - (isTight ? 1 : 0)) > row.Size;
@@ -109,17 +109,33 @@ internal sealed partial class DocumentBuilder
     private double Widening(TextPiece text, bool isJustified, double usual)
     {
         var width = text.Edge - text.Left;
-        var lines = text.Rows.Zip(text.Rows.Skip(1), (row, next) =>
+        var gathered = text.Rows.ConvertAll(r => Gathered(r, plain: false));
+        var lines = text.Rows.Zip(text.Rows.Skip(1), (row, next) => (Row: row, Next: next)).Select((pair, i) =>
         {
+            var (row, words, following) = (pair.Row, gathered[i], gathered[i + 1][0]);
             // Word guarda medios puntos, y el ancho que falta o sobra en un tanto por ciento entero.
             var size = Points(row.Size, row.Words[0].Main.Font);
             var half = Math.Round(size * 2) / 2;
             var scale = half * Math.Round(size / half * 100) / 100 / (row.Size * _scale);
             var space = _space * row.Size * scale;
-            var last = row.Words[^1];
-            var all = (row.Words.Sum(w => w.Right - w.Left) * scale) + ((row.Words.Count - 1) * space);
-            return (Room: text.Edge - row.Left, Space: space, Spaces: row.Words.Count - 1, All: all,
-                Before: all - ((last.Right - last.Left) * scale) - space, After: all + space + ((next.Words[0].Right - next.Words[0].Left) * scale));
+            var all = words.Sum(w => InWord(w)) + ((words.Count - 1) * space);
+            return (Room: text.Edge - row.Left, Space: space, Spaces: words.Count - 1, All: all,
+                Before: all - InWord(words[^1]) - space, After: all + space + InWord(following, isStart: true));
+
+            // Las fórmulas van con la letra de Word, y sin el ajuste de ancho de las del texto.
+            double InWord(Word word, bool isStart = false)
+            {
+                var (letters, own) = (word.Right - word.Left, 0.0);
+                foreach (var letter in word.Letters)
+                {
+                    if (letter.InWord is var (whole, start))
+                    {
+                        (letters, own) = (letters - (letter.Glyph.Right - letter.Glyph.Left), own + ((isStart ? start : whole) * half / _scale));
+                    }
+                }
+
+                return (letters * scale) + own;
+            }
         }).ToList();
         return Enumerable.Range(-10, 41).Select(i => width * i / 1000)
             .OrderByDescending(w => lines.TakeWhile(l => Fits(l.Before, l.All, l.Spaces, l.Space, l.Room + w, Tight.Sure) && !Fits(l.All, l.After, l.Spaces + 1, l.Space, l.Room + w, Tight.Most)).Count())
@@ -130,6 +146,10 @@ internal sealed partial class DocumentBuilder
         bool Fits(double without, double with, int spaces, double space, double room, double tightest) => with <= room
             || (isJustified && !_onlyStretches && spaces > 1 && (with - room) / (spaces * space) is var shrink && shrink <= tightest && (room - without) / ((spaces - 1) * space) > 2 * shrink);
     }
+
+    /// <summary>Lo que un renglón mide de más en Word por la letra de sus fórmulas; negativo si mide menos.</summary>
+    private double Grown(Row row) => Gathered(row, plain: false).SelectMany(w => w.Letters)
+        .Sum(l => l.InWord is var (whole, _) ? (whole * row.Size) - (l.Glyph.Right - l.Glyph.Left) : 0);
 
     private static string Bare(string word) => word.Trim('.', ',', ';', ':', '(', ')', '«', '»', '"', '“', '”', '¿', '?', '¡', '!', '[', ']').ToLowerInvariant();
 
@@ -165,6 +185,14 @@ internal sealed partial class DocumentBuilder
     /// <summary>Junta dos renglones: con un espacio o, si el primero acaba en una palabra partida, sin él y sin el guion.</summary>
     private (ImmutableArray<Inline> Text, bool IsDivided) Join(ImmutableArray<Inline> first, ImmutableArray<Inline> second)
     {
+        if (first is [.., Equation or TextRun] && second is [Equation or TextRun, ..] && (first[^1] is Equation || second[0] is Equation))
+        {
+            // Una fórmula no se parte en dos renglones: lo que hay entre ella y lo que sigue es un espacio.
+            return (first[^1] is TextRun before
+                ? [.. first.RemoveAt(first.Length - 1), before with { Text = before.Text + " " }, .. second]
+                : [.. first, .. second[0] is TextRun after ? second.SetItem(0, after with { Text = " " + after.Text }) : [new TextRun(" "), .. second]], false);
+        }
+
         if (first is not [.., TextRun last] || second is not [TextRun next, ..])
         {
             return (first.AddRange(second), false);

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using TeXSync.Model;
 
 namespace TeXSync.App;
@@ -41,6 +42,9 @@ public sealed partial class MainWindow
     /// <summary>La cinta recogida está abierta sobre la hoja.</summary>
     private bool _ribbonOpen;
 
+    /// <summary>Se está abriendo con este mismo clic, que quizá elija también otra pestaña.</summary>
+    private bool _ribbonFloats;
+
     private void BuildRibbon()
     {
         void Fill(Gallery menu) => menu.Rows(RibbonModes.Select(m => new Choice(m.Name, Sketches.RibbonLook(m.Mode), () => Settings.Ribbon = m.Mode) { Detail = m.Detail, Chosen = _ribbonMode == m.Mode }));
@@ -60,7 +64,10 @@ public sealed partial class MainWindow
                     FitStyleGallery();
                 }
 
-                _ = Motion.EnterAsync(Ribbon.SelectedContent as Control, 10, 0, 240);
+                // Solo los grupos: su recuadro es el mismo en todas las pestañas y no se mueve. Si la cinta se acaba de abrir, entra entera.
+                _ = _ribbonFloats
+                    ? Motion.EnterAsync(Ribbon.SelectedContent as Control, 0, -Motion.Near, Motion.Menu)
+                    : Motion.EnterAsync((Ribbon.SelectedContent as Avalonia.Controls.Border)?.Child, Motion.Near, 0, Motion.Menu);
             }
         };
         ShowRibbonButton.Click += (_, _) => OpenRibbon(!_ribbonOpen);
@@ -96,7 +103,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>Cambia la forma de la cinta de esta ventana; la de todas es <see cref="Settings.Ribbon"/>.</summary>
-    internal void SetRibbon(RibbonMode mode)
+    internal void SetRibbon(RibbonMode mode) => Rearrange(() =>
     {
         _ribbonMode = mode;
         Ribbon.Classes.Set("line", mode == RibbonMode.Line);
@@ -112,7 +119,7 @@ public sealed partial class MainWindow
         _ribbonOpen = true;
         OpenRibbon(false);
         FitStyleGallery();
-    }
+    }, ribbon: true);
 
     /// <summary>Abre sobre la hoja la cinta recogida, o la cierra. Si está siempre a la vista no hace nada.</summary>
     internal void OpenRibbon(bool open)
@@ -123,10 +130,23 @@ public sealed partial class MainWindow
             return;
         }
 
-        _ribbonOpen = open && floats;
+        var opens = open && floats;
+        var closing = floats && _ribbonOpen && !opens && !_rearranging && Motion.Enabled && RibbonScale.IsVisible ? Photo(RibbonScale) : null;
+        var place = PlaceIn(RibbonScale);
+        _ribbonOpen = opens;
         RibbonScale.IsVisible = _ribbonMode != RibbonMode.Hidden || _ribbonOpen;
         Ribbon.Classes.Set("closed", floats && !_ribbonOpen);
         RibbonScale.Margin = new Thickness(0, 0, 0, _ribbonOpen ? -(PanelHeight + (_ribbonMode == RibbonMode.Hidden ? 38 : 0)) * (Settings.Compact ? CompactScale : 1) : 0);
+        if (closing is not null)
+        {
+            Leave(RibbonScale, closing, place, new Vector(0, -Motion.Near), fades: true, Motion.Brief);
+        }
+        else if (opens)
+        {
+            _ribbonFloats = true;
+            _ = Motion.EnterAsync(Ribbon.SelectedContent as Control, 0, -Motion.Near, Motion.Menu);
+            Dispatcher.UIThread.Post(() => _ribbonFloats = false, DispatcherPriority.Input);
+        }
     }
 
     /// <summary>Las pestañas y los grupos que tienen sentido en el formato y en la vista de ahora.</summary>
@@ -156,6 +176,18 @@ public sealed partial class MainWindow
         {
             Ribbon.SelectedItem = pdf ? _pdfTabs[0] : latex ? LatexHomeTab : HomeTab;
         }
+    }
+
+    /// <summary>Una pestaña que solo está a veces: aparece poco a poco, para que se note que llegó.</summary>
+    private static void ShowTab(TabItem tab, bool shows)
+    {
+        if (shows && !tab.IsVisible)
+        {
+            tab.IsVisible = true;
+            _ = Motion.EnterAsync(tab, -Motion.Near, 0, Motion.Menu);
+        }
+
+        tab.IsVisible = shows;
     }
 
     private void SyncSlideStrip()

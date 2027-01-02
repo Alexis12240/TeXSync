@@ -47,13 +47,21 @@ internal static class OmmlToLatex
                 Sequence(math, output);
             }
 
-            return output.ToString().Trim();
+            return LatexText.TrimFormula(output.ToString());
         }
         catch (UnsupportedMathException)
         {
             return null;
         }
     }
+
+    /// <summary>Lado al que Word lleva una ecuación de bloque; <c>null</c> si va centrada.</summary>
+    public static ParagraphAlignment? SideOf(XElement math) => math.Element(M + "oMathParaPr")?.Element(M + "jc")?.Attribute(M + "val")?.Value switch
+    {
+        "left" => ParagraphAlignment.Left,
+        "right" => ParagraphAlignment.Right,
+        _ => null,
+    };
 
     /// <summary>
     /// Quita de una ecuación de bloque sus números (lo que sigue a <c>#</c> en cada renglón de una matriz de ecuación) y
@@ -301,7 +309,23 @@ internal static class OmmlToLatex
             return;
         }
 
-        if (wrapper is not null)
+        if (wrapper == "\\mathrm")
+        {
+            // Los signos y espacios de los extremos van fuera: dentro del grupo pierden el espacio que los separa de lo de al lado.
+            var (from, to) = (0, text.Length);
+            while (IsSign(text[from]))
+            {
+                from++;
+            }
+
+            while (IsSign(text[to - 1]))
+            {
+                to--;
+            }
+
+            output.Append(Escape(text[..from], alignment)).Append(wrapper).Append("{").Append(Escape(text[from..to], alignment)).Append("}").Append(Escape(text[to..], alignment));
+        }
+        else if (wrapper is not null)
         {
             output.Append(wrapper).Append("{").Append(Escape(text, alignment)).Append("}");
         }
@@ -310,6 +334,8 @@ internal static class OmmlToLatex
             output.Append(Escape(text, alignment));
         }
     }
+
+    private static bool IsSign(char c) => c is ' ' or '+' or '-' or '−' or '=' or '·' or '⋅' or '∙' or '×' or '≈' or '±' or ',' or ';';
 
     private static void Fraction(XElement e, Latex output)
     {
@@ -682,8 +708,7 @@ internal static class OmmlToLatex
 
         var output = new Latex();
         Sequence(argument, output);
-        var text = output.ToString().Trim();
-        return text.EndsWith('\\') && !text.EndsWith("\\\\", StringComparison.Ordinal) ? text + " " : text; // «\ » es un espacio que se ve.
+        return LatexText.TrimFormula(output.ToString());
     }
 
     /// <summary>Texto de un argumento que solo tiene texto (para reconocer nombres de función).</summary>

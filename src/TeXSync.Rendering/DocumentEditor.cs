@@ -97,10 +97,17 @@ internal sealed partial class DocumentEditor
             }
 
             _caret = value;
+            _caretLine = null;
         }
     }
 
     private TextPosition? _caret;
+
+    /// <summary>
+    /// La línea a la que se llevó el cursor. Una misma posición puede estar en varias: el final de una y el comienzo de la siguiente, o
+    /// los trozos de una fórmula partida. <c>null</c> si se llegó de otro modo; al volver a maquetar deja de valer.
+    /// </summary>
+    private TextPrimitive? _caretLine;
 
     /// <summary>Extremo fijo de la selección; igual al cursor o <c>null</c> si no hay selección.</summary>
     public TextPosition? Anchor { get; private set; }
@@ -110,6 +117,8 @@ internal sealed partial class DocumentEditor
         get;
         private set
         {
+            // Al elegir otra cosa se deja de recortar.
+            IsCropping &= value is not null && value == field;
             field = value;
             _alsoSelected.Clear();
         }
@@ -798,7 +807,7 @@ internal sealed partial class DocumentEditor
     public void PaintShapes(Func<Shape, Shape> change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (SelectedImage is not { } selected)
+        if (SelectedImage is null)
         {
             if (CurrentPaint is not null)
             {
@@ -808,13 +817,25 @@ internal sealed partial class DocumentEditor
             return;
         }
 
+        ChangeSelected(d => d is PreservedInline { Shape: { } shape } drawing && change(shape) is var changed && !Equals(changed, shape) ? drawing with { Shape = changed } : d);
+    }
+
+    /// <summary>Cambia los dibujos elegidos en un paso del historial; siguen elegidos.</summary>
+    private void ChangeSelected(Func<Inline, Inline> change)
+    {
+        if (SelectedImage is not { } selected)
+        {
+            return;
+        }
+
         var document = Document;
         foreach (var one in SelectedDrawings)
         {
             var paragraph = document.ParagraphAt(one.Paragraph);
-            if (paragraph.Inlines[one.Inline] is PreservedInline { Shape: { } shape } drawing && change(shape) is var changed && !Equals(changed, shape))
+            var drawing = paragraph.Inlines[one.Inline];
+            if (change(drawing) is var changed && !Equals(changed, drawing))
             {
-                document = document.ReplaceAt(one.Paragraph, paragraph.ReplaceInline(one.Inline, drawing with { Shape = changed }));
+                document = document.ReplaceAt(one.Paragraph, paragraph.ReplaceInline(one.Inline, changed));
             }
         }
 
@@ -1160,7 +1181,7 @@ internal sealed partial class DocumentEditor
                         ? candidates.Where(l => Inside(new BlockPath(l.Path), table) && l.Path[table.Steps.Length] == row)
                         : candidates.Where(l => l.Bounds.Top < nearest.Bounds.Bottom && l.Bounds.Bottom > nearest.Bounds.Top))
                     .MinBy(l => (HorizontalDistance(l.Box, x), Gap(l.Bounds)))!;
-                SetCaret(new TextPosition(new BlockPath(best.Path), best.OffsetAt(x)), extend);
+                SetCaret(new TextPosition(new BlockPath(best.Path), best.OffsetAt(x)), extend, best);
                 return;
 
                 // Distancia vertical hasta la línea, en la misma página o desde el borde de la siguiente.
@@ -1179,7 +1200,7 @@ internal sealed partial class DocumentEditor
     {
         if (CaretLine() is (_, { } line))
         {
-            SetCaret(Caret!.Value with { Offset = end ? line.Last : line.First }, extend);
+            SetCaret(Caret!.Value with { Offset = end ? line.Last : line.First }, extend, line);
         }
     }
 
@@ -1202,6 +1223,11 @@ internal sealed partial class DocumentEditor
     public ImageHandle? Press(int page, Point point, bool extend, int clicks = 1)
     {
         _unit = null;
+        if (PressCrop(page, point))
+        {
+            return null;
+        }
+
         if (!extend && PressEdge(page, point))
         {
             return null;
@@ -1372,10 +1398,10 @@ internal sealed partial class DocumentEditor
         }
 
         _drag = null;
-        if (HitText(page, point) is { } position)
+        if (HitText(page, point, out var line) is { } position)
         {
             SelectedImage = null;
-            SetCaret(position, extend);
+            SetCaret(position, extend, line);
         }
 
         return null;
@@ -1385,6 +1411,11 @@ internal sealed partial class DocumentEditor
     public void Drag(int page, Point point)
     {
         if (ReadOnly && (_textDrag ?? (object?)_edgeDrag ?? _drag) is not null)
+        {
+            return;
+        }
+
+        if (DragCrop(page, point))
         {
             return;
         }
@@ -1413,7 +1444,7 @@ internal sealed partial class DocumentEditor
             return;
         }
 
-        if (HitText(page, point) is not { } position || Caret is not { } caret)
+        if (HitText(page, point, out var line) is not { } position || Caret is not { } caret)
         {
             return;
         }
@@ -1435,7 +1466,7 @@ internal sealed partial class DocumentEditor
 
         if (position != caret)
         {
-            SetCaret(position, extend: true);
+            SetCaret(position, extend: true, line);
         }
     }
 
@@ -1446,6 +1477,11 @@ internal sealed partial class DocumentEditor
     /// <param name="copy">Con Ctrl, el texto arrastrado se copia en vez de moverse.</param>
     public void Release(bool copy = false)
     {
+        if (ReleaseCrop())
+        {
+            return;
+        }
+
         if (_textDrag is { } text)
         {
             _textDrag = null;
@@ -1898,11 +1934,13 @@ internal sealed partial class DocumentEditor
         return block => first.TryGetValue(block, out var page) ? page : null;
     }
 
-    private void SetCaret(TextPosition position, bool extend)
+    /// <param name="line">La línea en la que se deja, si se eligió una.</param>
+    private void SetCaret(TextPosition position, bool extend, TextPrimitive? line = null)
     {
         var slides = Document.ArePlaced() && _story is null && _note is null && (OnSlide || position.Paragraph.Steps.Length == 1);
         Anchor = extend && !slides ? Anchor ?? Caret : null;
         Caret = Clamp(position);
+        _caretLine = Caret == position ? line : null;
         SelectedImage = null;
         _lastEdit = null;
         SelectionChanged?.Invoke(this, EventArgs.Empty);
@@ -2335,14 +2373,14 @@ internal sealed partial class DocumentEditor
             }
         }
 
-        // Dentro de una forma con texto se escribe en ella: no se selecciona.
-        if (TextShapeAt(page, point) is not null)
+        // Dentro de una forma con texto se escribe en ella: no se selecciona, salvo que la tape una imagen.
+        var items = ItemsOf(page);
+        if (TextShapeAt(page, point) is { } text && !items.SkipWhile(i => !ReferenceEquals(i, text)).OfType<IDrawn>().Any(i => ViewOf(i) is not null && i != (IDrawn)text && i.Box.Contains(Unturned(i, point))))
         {
             return (null, ImageHandle.Body);
         }
 
         // La de más arriba; una que va detrás del texto solo se toma donde no hay texto encima, como en Word.
-        var items = ItemsOf(page);
         var onText = items.OfType<TextPrimitive>().Any(l => l.Bounds.Contains(point));
         // Una línea apenas tiene alto o ancho: se toma también un poco alrededor.
         var hit = items.OfType<IDrawn>().LastOrDefault(i => i.Box.Inflate(2).Contains(Unturned(i, point)) && !(onText && i.Floating is { Wrap: TextWrap.BehindText }));
@@ -2351,8 +2389,14 @@ internal sealed partial class DocumentEditor
 
     private static Point Unturned(IDrawn drawn, Point point) => drawn is ShapePrimitive shape ? shape.Unturned(point) : point;
 
-    private TextPosition? HitText(int page, Point point) =>
-        HitLine(page, point) is var (line, x) ? new TextPosition(new BlockPath(line.Path), line.OffsetAt(x)) : null;
+    private TextPosition? HitText(int page, Point point) => HitText(page, point, out _);
+
+    /// <param name="line">La línea en la que cae.</param>
+    private TextPosition? HitText(int page, Point point, out TextPrimitive? line)
+    {
+        (line, var x) = HitLine(page, point) ?? default;
+        return line is null ? null : new TextPosition(new BlockPath(line.Path), line.OffsetAt(x));
+    }
 
     /// <summary>Carácter bajo un punto (su desplazamiento), no el hueco más cercano entre dos como <see cref="HitText"/>.</summary>
     private TextPosition? CharAt(int page, Point point)
@@ -2398,7 +2442,10 @@ internal sealed partial class DocumentEditor
 
     private static double HorizontalDistance(Rect box, double x) => x < box.Left ? box.Left - x : x > box.Right ? x - box.Right : 0;
 
-    /// <summary>Línea del cursor: la última del párrafo que empieza en o antes de su desplazamiento.</summary>
+    /// <summary>
+    /// Línea del cursor: aquella a la que se llevó o, si no, la última del párrafo que empieza en o antes de su desplazamiento; en una
+    /// fórmula partida, la de su primer trozo.
+    /// </summary>
     private (int Page, TextPrimitive? Line)? CaretLine(TextPosition? at = null)
     {
         if ((at ?? Caret) is not { } caret || !LinesByParagraph().TryGetValue(caret.Paragraph, out var lines))
@@ -2406,13 +2453,21 @@ internal sealed partial class DocumentEditor
             return null;
         }
 
+        if (at is null && _caretLine is { } chosen && lines.Find(l => ReferenceEquals(l.Line, chosen)) is { Line: not null } kept)
+        {
+            return kept;
+        }
+
         var found = lines[0];
+        var opens = true; // Tras un salto, la línea es siempre otra.
         foreach (var line in lines)
         {
-            if (line.Line.First <= caret.Offset)
+            if (line.Line.First <= caret.Offset && (opens || line.Line.StartsBy(caret.Offset)))
             {
                 found = line;
             }
+
+            opens = line.Line.Line.NewLineLength > 0;
         }
 
         return found;

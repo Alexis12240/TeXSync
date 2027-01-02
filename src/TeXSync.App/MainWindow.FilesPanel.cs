@@ -61,7 +61,7 @@ public sealed partial class MainWindow
                 SyncFiles();
             }
         };
-        ShowFiles(moves: false);
+        ShowFiles();
     }
 
     private void ToggleFiles()
@@ -81,8 +81,7 @@ public sealed partial class MainWindow
         Settings.Files = !Settings.Files;
     }
 
-    /// <param name="moves">Entra desde su lado. Al armar la ventana no: nadie lo vería, y se dibujaría durante la apertura.</param>
-    private void ShowFiles(bool moves = true)
+    private void ShowFiles() => Rearrange(() =>
     {
         // La navegación ocupa el mismo sitio: mientras está, los archivos esperan detrás.
         var shows = Settings.Files && !NavigationPane.IsVisible && _pdf is null;
@@ -93,16 +92,11 @@ public sealed partial class MainWindow
             {
                 CloseSidePanel();
             }
-
-            if (moves)
-            {
-                _ = Motion.EnterAsync(_files, 24, 0, 220);
-            }
         }
 
         FilesBar.IsVisible = shows;
         SyncFiles();
-    }
+    });
 
     /// <summary>Pone al día la lista, si está a la vista.</summary>
     private void SyncFiles()
@@ -383,6 +377,12 @@ public sealed partial class MainWindow
         {
             // Lo que no trae su formato en el nombre, como el trozo de un PDF, entra como una imagen corriente.
             var (bytes, name) = (entry.Load?.Invoke(), entry.Name);
+            if (bytes is not null && entry.ContentType == "application/pdf" && Path.HasExtension(name))
+            {
+                _ = InsertPdfPages(bytes, name); // Un PDF entero: se eligen sus páginas.
+                return;
+            }
+
             if (bytes is not null && !Path.HasExtension(name))
             {
                 (bytes, name) = (entry.ContentType is "image/png" ? bytes : Pictures.ToPng(new Resource(entry.ContentType, bytes)), name + ".png");

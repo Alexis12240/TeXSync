@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using TeXSync.Model;
 
 namespace TeXSync.App;
 
@@ -51,7 +52,7 @@ public sealed partial class EquationDialog : Window
 
         Source.Text = latex;
         Source.TextChanged += (_, _) => Refresh();
-        OkButton.Click += (_, _) => Close(Source.Text?.Trim() ?? string.Empty);
+        OkButton.Click += (_, _) => Close(LatexText.TrimFormula(Source.Text ?? string.Empty));
         CancelButton.Click += (_, _) => Close(null);
 
         // Intro escribe una línea; Ctrl+Intro acepta, como en otros editores de fórmulas.
@@ -60,7 +61,7 @@ public sealed partial class EquationDialog : Window
             if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control))
             {
                 e.Handled = true;
-                Close(Source.Text?.Trim() ?? string.Empty);
+                Close(LatexText.TrimFormula(Source.Text ?? string.Empty));
             }
         };
 

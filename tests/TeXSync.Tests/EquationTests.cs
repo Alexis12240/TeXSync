@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using TeXSync.Formats.OpenXml;
 using TeXSync.Model;
 
@@ -6,6 +7,8 @@ namespace TeXSync.Tests;
 /// <summary>Ecuaciones de Word (OMML): lectura a LaTeX, escritura de vuelta y conservación de bytes (ADR-0024).</summary>
 public sealed class EquationTests
 {
+    public EquationTests() => Headless.Start();
+
     private const string Namespaces =
         "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
         "xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
@@ -38,6 +41,149 @@ public sealed class EquationTests
         var equation = Assert.IsType<Equation>(Single(Load($"<m:oMath>{omml}</m:oMath>")));
         Assert.Equal(latex, equation.Latex);
         Assert.False(equation.Display);
+    }
+
+    /// <summary>El espacio con el que acaba una fórmula de Word no deja una barra suelta: ni al dibujarla ni al escribirla en LaTeX.</summary>
+    [Theory]
+    [InlineData("<m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t>Tmax</m:t></m:r><m:r><m:t xml:space=\"preserve\"> </m:t></m:r>", "\\mathrm{Tmax}\\ ")]
+    [InlineData("<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t xml:space=\"preserve\"> b </m:t></m:r></m:den></m:f><m:r><m:t xml:space=\"preserve\"> </m:t></m:r>", "\\frac{a}{\\ b\\ }\\ ")]
+    public void A_space_at_the_end_of_an_equation_is_kept_whole(string omml, string latex)
+    {
+        var document = Load($"<m:oMath>{omml}</m:oMath>");
+
+        Assert.Equal(latex, Assert.IsType<Equation>(Single(document)).Latex);
+        Assert.Null(TeXSync.Rendering.Formula.For(latex, display: false).Error);
+        var tex = TeXSync.Formats.Latex.LatexFile.Export(document).Tex;
+        Assert.Contains("$" + latex + "$", tex, StringComparison.Ordinal);
+        Assert.Contains(TeXSync.Formats.Latex.LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(tex)).Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines), i => i is Equation read && read.Latex == latex);
+    }
+
+    [Theory]
+    [InlineData("<m:r><m:t>a∙b</m:t></m:r>", "a\\cdot b")]
+    [InlineData("<m:r><m:t>∆x</m:t></m:r>", "\\Delta x")]
+    [InlineData("<m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t xml:space=\"preserve\"> + V · I = </m:t></m:r>", "\\ +\\ \\mathrm{V\\ \\cdot\\ I}\\ =\\ ")]
+    public void Signs_of_word_are_read_as_they_look(string omml, string latex) =>
+        Assert.Equal(latex, Assert.IsType<Equation>(Single(Load($"<m:oMath>{omml}</m:oMath>"))).Latex);
+
+    [Theory]
+    [InlineData("a+b", "a\\ +\\ b")]
+    [InlineData("\\rho\\cdot b", "\\rho\\ \\cdot\\ b")]
+    [InlineData("a=-5", "a=\\ -5")]
+    public void A_written_space_adds_to_that_of_the_sign(string tight, string spaced)
+    {
+        static double Width(string latex) => TeXSync.Rendering.Formula.For(latex, display: false).Measure(100).Size.Width;
+        var space = Width("a\\ b") - Width("ab");
+
+        Assert.Equal(Width(tight) + (space * (spaced.Split("\\ ").Length - 1)), Width(spaced), 0.5);
+    }
+
+    [Fact]
+    public void A_display_equation_goes_to_the_side_word_gives_it()
+    {
+        var document = Load("<m:oMathPara><m:oMathParaPr><m:jc m:val=\"left\"/></m:oMathParaPr><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></m:oMathPara>");
+        var equation = Assert.IsType<Equation>(Single(document));
+        var drawn = Assert.Single(TeXSync.Rendering.PageLayout.Paginate(document)[0].Items.OfType<TeXSync.Rendering.EquationPrimitive>());
+        var bytes = Packages.Save(document.ReplaceBlock(0, ((Paragraph)document.Blocks[0]).ReplaceInline(0, equation with { Latex = "y" })));
+
+        Assert.Equal(0, drawn.Indent);
+        Assert.Equal(0, Packages.SchemaErrors(bytes));
+        Assert.Equal(ParagraphAlignment.Left, Assert.IsType<Equation>(Single(Packages.Load(bytes))).Side);
+    }
+
+    /// <summary>
+    /// Los trozos de una fórmula partida comparten la posición del cursor, y aun así se pasa por todos: con las flechas, también con Mayús,
+    /// con un clic en cada uno y con Inicio y Fin.
+    /// </summary>
+    [Theory]
+    [InlineData(30, "Antes ", " después")] // Partida en dos.
+    [InlineData(60, "Antes ", " después")] // En más.
+    [InlineData(60, "", " después")]
+    [InlineData(60, "Antes ", "")]
+    [InlineData(60, "", "")]
+    [InlineData(900, "Antes ", " después")] // Sigue en la página siguiente.
+    public void The_caret_goes_through_every_line_of_a_broken_equation(int terms, string before, string after)
+    {
+        var equation = new Equation(string.Join("+", Enumerable.Range(0, terms).Select(i => $"x_{{{i}}}")));
+        ImmutableArray<Inline> inlines = [.. before.Length > 0 ? [new TextRun(before)] : Array.Empty<Inline>(), equation, .. after.Length > 0 ? [new TextRun(after)] : Array.Empty<Inline>()];
+        var editor = new TeXSync.Rendering.DocumentEditor(Document.Empty with { Blocks = [new Paragraph(null, [new TextRun("Encima.")]), new Paragraph(null, inlines), new Paragraph(null, [new TextRun("Debajo.")])] });
+        (int Page, double Y) Now() => editor.CaretBox() is var (page, box) ? (page, box.Y) : default;
+        var lines = editor.Pages.SelectMany((p, i) => p.Items.OfType<TeXSync.Rendering.TextPrimitive>().Select(l => (Page: i, Line: l))).ToList();
+        var places = lines.ConvertAll(l => (l.Page, l.Line.Origin.Y));
+        Assert.True(places.Count >= 4);
+
+        foreach (var extend in new[] { false, true })
+        {
+            editor.MoveToDocumentEdge(end: false, extend: false);
+            var down = new List<(int, double)> { Now() };
+            for (var i = 1; i < places.Count; i++)
+            {
+                editor.MoveVertical(1, extend);
+                down.Add(Now());
+            }
+
+            Assert.Equal(places, down);
+            Assert.Equal(extend, editor.HasSelection);
+            for (var i = places.Count - 2; i >= 0; i--)
+            {
+                editor.MoveVertical(-1, extend);
+                Assert.Equal(places[i], Now());
+            }
+
+            Assert.False(editor.HasSelection);
+        }
+
+        foreach (var (page, line) in lines)
+        {
+            foreach (var x in new[] { line.Bounds.Left + 1, line.Bounds.Center.X, line.Bounds.Right + 30 })
+            {
+                editor.Press(page, new Avalonia.Point(x, line.Bounds.Center.Y), extend: false);
+                editor.Release();
+                Assert.Equal((page, line.Origin.Y), Now());
+                editor.MoveToLineEdge(end: true, extend: false);
+                Assert.Equal((page, line.Origin.Y), Now());
+                editor.MoveToLineEdge(end: false, extend: false);
+                Assert.Equal((page, line.Origin.Y), Now());
+            }
+        }
+
+        // Sin haber elegido renglón, delante de la fórmula es el de su primer trozo, y al escribir se ve lo escrito.
+        editor.MoveToDocumentEdge(end: false, extend: false);
+        for (var i = 0; i < "Encima.".Length + 1 + before.Length; i++)
+        {
+            editor.MoveHorizontal(1, extend: false);
+        }
+
+        Assert.Equal(new TextPosition(BlockPath.Top(1), before.Length), editor.Caret);
+        Assert.True(Now() == places[1] || (before.Length > 0 && Now() == places[2]));
+    }
+
+    /// <summary>Fin deja el cursor en su línea, también en texto corriente: antes saltaba al comienzo de la siguiente.</summary>
+    [Fact]
+    public void End_stays_on_its_line()
+    {
+        var editor = new TeXSync.Rendering.DocumentEditor(Document.Empty with { Blocks = [new Paragraph(null, [new TextRun(string.Join(' ', Enumerable.Repeat("palabra", 40)))])] });
+        var line = editor.CaretBox()!.Value.Box.Y;
+        editor.MoveToLineEdge(end: true, extend: false);
+        var end = editor.Caret;
+        Assert.Equal(line, editor.CaretBox()!.Value.Box.Y);
+        editor.MoveToLineEdge(end: true, extend: false);
+        Assert.Equal(end, editor.Caret);
+        editor.MoveHorizontal(1, extend: false);
+        editor.MoveHorizontal(-1, extend: false);
+        Assert.True(editor.CaretBox()!.Value.Box.Y > line); // Con la flecha, la misma posición es el comienzo de la siguiente.
+    }
+
+    [Fact]
+    public void An_equation_wider_than_the_line_goes_on_in_the_next()
+    {
+        var latex = string.Join("+", Enumerable.Range(0, 60).Select(i => $"x_{{{i}}}"));
+        var page = TeXSync.Rendering.PageLayout.Paginate(Document.Empty with { Blocks = [new Paragraph(null, [new Equation(latex)])] })[0];
+        var parts = page.Items.OfType<TeXSync.Rendering.EquationPrimitive>().ToList();
+
+        Assert.True(parts.Select(p => Math.Round(p.Box.Bottom)).Distinct().Count() > 1);
+        Assert.All(parts, p => Assert.True(p.Box.Right <= page.Content.Right + 1));
+        Assert.All(parts, p => Assert.Equal(0, p.Inline));
+        Assert.Equal(["a={}", "(b+c)\\cdot{}", "\\left( d,e \\right)"], new Equation("a=(b+c)\\cdot\\left( d,e \\right)").Parts());
     }
 
     [Fact]

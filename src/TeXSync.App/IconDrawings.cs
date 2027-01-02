@@ -60,6 +60,12 @@ internal static class IconDrawings
         // PDF
         ["\ue415"] = [(Page, Tone.Tint, Tone.Line), (Fold, Tone.None, Tone.Line), ("M3,13 H19.4 V21 H3 Z", Tone.Red, Tone.None), ("M5.4,19 V15 H6.9 A1.15,1.15 0 0 1 6.9,17.3 H5.4 M10.2,15 V19 H11 A2,2 0 0 0 11,15 Z M15.4,19 V15 H17.6 M15.4,17 H17.2", Tone.None, Tone.White)],
 
+        // ---- Imagen ----
+        // Recortar
+        ["\ue3be"] = [("M8,8 H20 V20 H8 Z", Tone.Tint, Tone.None), ("M8,2.8 V20 H25.2", Tone.None, Tone.Line), ("M2.8,8 H20 V25.2", Tone.None, Tone.Blue)],
+        // Marco
+        ["\ue3d9"] = [("M3.5,3.5 H24.5 V24.5 H3.5 Z", Tone.Card, Tone.Line), ("M7.6,7.6 H20.4 V20.4 H7.6 Z", Tone.Tint, Tone.None), ("M10.4,11.6 H17.6 M10.4,14.4 H17.6 M10.4,17.2 H14.6", Tone.None, Tone.Blue)],
+
         // ---- Insertar ----
         // Ecuación
         ["\ue24a"] = [("M2.6,15.4 L5.6,14 L9.4,23.4 L13.6,5 H25.4", Tone.None, Tone.Line), ("M16.6,12.4 L23,21.6 M23,12.4 L16.6,21.6", Tone.None, Tone.Red)],

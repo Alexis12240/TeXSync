@@ -305,7 +305,7 @@ internal sealed partial class DocxWriter
     {
         if (equation.Numbers.IsEmpty || !equation.Display)
         {
-            _out.Write(Painted(LatexToOmml.Convert(equation.Latex, equation.Display), equation.Color));
+            _out.Write(Painted(LatexToOmml.Convert(equation.Latex, equation.Display, equation.Side), equation.Color));
             return;
         }
 

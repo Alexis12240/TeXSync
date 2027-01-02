@@ -209,7 +209,7 @@ public sealed partial class MainWindow
     /// <summary>Dividir celdas desde el menú contextual: el mismo formulario que en Disposición, junto al puntero.</summary>
     private void ShowSplitCells()
     {
-        var flyout = new Flyout { Placement = PlacementMode.Pointer };
+        var flyout = new SoftFlyout { Placement = PlacementMode.Pointer };
         flyout.Content = SplitForm(flyout);
         flyout.ShowAt(Pages, showAtPointer: true);
     }
@@ -270,6 +270,22 @@ public sealed partial class MainWindow
         {
             menu.Rule();
             menu.Command("\ue3c9", "Editar el texto...", () => _ = Pages.EditDiagramTextAsync(), !lines.IsEmpty);
+        }
+
+        if (Pages.CanFrame)
+        {
+            menu.Rule();
+            if (Pages.CanCrop)
+            {
+                menu.Command("\ue3be", "Recortar", ToggleCrop);
+            }
+
+            if (Pages.IsCropped)
+            {
+                menu.Command("\ue3f4", "Mostrar entera", Pages.ClearCrop);
+            }
+
+            menu.More("\ue3d9", "Marco", Trying(frames => FillFrames(frames, 3)));
         }
 
         if (Pages.CurrentPaint is { } paint)

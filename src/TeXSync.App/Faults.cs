@@ -18,7 +18,7 @@ internal static class Faults
     private static readonly TimeSpan Span = TimeSpan.FromSeconds(10);
     private static readonly Queue<DateTime> Recent = new();
 
-    /// <summary>Qué falló y dónde, para poder arreglarlo. Solo se queda en este equipo.</summary>
+    /// <summary>Qué falló y dónde, con todo. Se queda en este equipo: lo que sale es solo <see cref="FaultReport"/>.</summary>
     private static string LogFile => Path.Combine(UserFolder.Local, "errores.txt");
 
     public static void Watch(IClassicDesktopStyleApplicationLifetime desktop)
@@ -26,7 +26,16 @@ internal static class Faults
         Dispatcher.UIThread.UnhandledException += (_, e) =>
         {
             Log(e.Exception);
-            e.Handled = Survives([.. desktop.Windows.OfType<MainWindow>()], DateTime.UtcNow);
+            MainWindow[] windows = [.. desktop.Windows.OfType<MainWindow>()];
+            e.Handled = Survives(windows, DateTime.UtcNow);
+            var told = Report(e.Exception, windows, closed: !e.Handled);
+            if (e.Handled)
+            {
+                foreach (var window in windows.Where(w => w.IsBuilt))
+                {
+                    window.SayFault(told);
+                }
+            }
         };
 
         // Fuera del hilo de la interfaz no se puede evitar que se cierre; sí llevarse antes las copias.
@@ -40,7 +49,16 @@ internal static class Faults
             Log(e.ExceptionObject);
             try
             {
-                Dispatcher.UIThread.Invoke(() => KeepCopies(desktop.Windows.OfType<MainWindow>()), DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(10));
+                Dispatcher.UIThread.Invoke(
+                    () =>
+                    {
+                        MainWindow[] windows = [.. desktop.Windows.OfType<MainWindow>()];
+                        KeepCopies(windows);
+                        Report(e.ExceptionObject as Exception, windows, closed: true);
+                    },
+                    DispatcherPriority.Send,
+                    CancellationToken.None,
+                    TimeSpan.FromSeconds(10));
             }
             catch (Exception)
             {
@@ -59,17 +77,22 @@ internal static class Faults
             Recent.Dequeue();
         }
 
-        if (Recent.Count > Limit || !windows.Any(w => w.IsBuilt))
+        return Recent.Count <= Limit && windows.Any(w => w.IsBuilt);
+    }
+
+    /// <summary>Lo anota para contarlo, sin que un fallo aquí tape el primero.</summary>
+    private static bool Report(Exception? fault, IReadOnlyList<MainWindow> windows, bool closed)
+    {
+        try
         {
+            var window = windows.FirstOrDefault(w => w.IsBuilt && w.IsActive) ?? windows.FirstOrDefault(w => w.IsBuilt);
+            return fault is not null && FaultReports.Add(fault, window?.FormatInReports ?? "ninguno", closed);
+        }
+        catch (Exception exception)
+        {
+            Log(exception);
             return false;
         }
-
-        foreach (var window in windows.Where(w => w.IsBuilt))
-        {
-            window.SayFault();
-        }
-
-        return true;
     }
 
     private static void KeepCopies(IEnumerable<MainWindow> windows)

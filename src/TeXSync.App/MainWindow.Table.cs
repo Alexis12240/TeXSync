@@ -51,7 +51,7 @@ public sealed partial class MainWindow
         InsertLeftButton.Click += (_, _) => Act(() => Pages.InsertColumns(right: false));
         InsertRightButton.Click += (_, _) => Act(() => Pages.InsertColumns(right: true));
         MergeCellsButton.Click += (_, _) => Act(Pages.MergeCells);
-        var split = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        var split = new SoftFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
         split.Content = SplitForm(split);
         SplitCellsButton.Flyout = split;
         DistributeColumnsButton.Click += (_, _) => Act(Pages.DistributeColumns);
@@ -114,7 +114,8 @@ public sealed partial class MainWindow
     private void SyncTableControls()
     {
         var inTable = Pages.InTable;
-        TableDesignTab.IsVisible = TableLayoutTab.IsVisible = inTable;
+        ShowTab(TableDesignTab, inTable);
+        ShowTab(TableLayoutTab, inTable);
         if (!inTable && (Ribbon.SelectedItem == TableDesignTab || Ribbon.SelectedItem == TableLayoutTab))
         {
             Ribbon.SelectedIndex = 0;

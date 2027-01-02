@@ -324,6 +324,47 @@ public sealed partial class DocumentView : UserControl
     /// <summary>Ajuste del texto de la imagen o forma seleccionada; <c>null</c> la pone en línea con el texto.</summary>
     public void WrapDrawing(Model.TextWrap? wrap) => _editor?.WrapDrawing(wrap);
 
+    /// <summary>¿Hay una sola imagen elegida, que puede llevar marco?</summary>
+    public bool CanFrame => _editor?.CanFrame ?? false;
+
+    /// <summary>¿Se puede recortar la imagen elegida? Un dibujo hecho con código de LaTeX, no.</summary>
+    public bool CanCrop => _editor?.CanCrop ?? false;
+
+    /// <summary>¿Se están arrastrando los bordes de una imagen para recortarla?</summary>
+    public bool IsCropping => _editor?.IsCropping ?? false;
+
+    /// <summary>¿La imagen elegida tiene partes recortadas?</summary>
+    public bool IsCropped => _editor?.IsCropped ?? false;
+
+    /// <summary>Empieza a recortar la imagen elegida o, si ya se estaba, acaba.</summary>
+    public void ToggleCrop()
+    {
+        if (_editor?.EndCrop() == false)
+        {
+            _editor.StartCrop();
+        }
+
+        Focus();
+    }
+
+    /// <summary>Muestra entera la imagen elegida.</summary>
+    public void ClearCrop() => _editor?.ClearCrop();
+
+    /// <summary>El marco de la imagen elegida.</summary>
+    public PictureFrame CurrentFrame => _editor?.CurrentFrame ?? PictureFrame.None;
+
+    /// <summary>Pone o quita el marco de las imágenes elegidas.</summary>
+    public void SetFrame(PictureFrame frame) => _editor?.SetFrame(frame);
+
+    /// <summary>Pone en el cursor páginas de un PDF, cada una en su PDF y con su leyenda; falso si alguna no se puede leer.</summary>
+    public bool InsertPages(IReadOnlyList<(byte[] Pdf, string? Caption)> pages, PictureFrame frame)
+    {
+        var inserted = _editor?.InsertPages(pages, frame) ?? false;
+        RevealCaret();
+        Focus();
+        return inserted;
+    }
+
     /// <summary>Hay varias formas flotantes seleccionadas (con Mayús y clic) que se pueden agrupar.</summary>
     public bool CanGroup => _editor?.CanGroup ?? false;
 
@@ -749,7 +790,7 @@ public sealed partial class DocumentView : UserControl
             item.Set(RtfFormat, System.Text.Encoding.ASCII.GetBytes(rtf(clipping)));
         }
 
-        if (_editor.SelectedPicture is { } picture && Pictures.Decode(picture.Bytes.ToArray(), picture.Page) is { } bitmap)
+        if (_editor.SelectedPicture is { } picture && (_editor.CurrentDrawing is Model.Image { Crop: { } crop } ? Pictures.Cropped(picture, crop) : Pictures.Decode(picture.Bytes.ToArray(), picture.Page)) is { } bitmap)
         {
             item.Set(DataFormat.Bitmap, bitmap);
         }
@@ -1475,6 +1516,8 @@ public sealed partial class DocumentView : UserControl
                 break;
             case Key.Escape when editor.CancelPaint():
                 break;
+            case Key.Escape or Key.Enter when editor.EndCrop():
+                break;
             case Key.Escape when editor.InHeaderFooter:
                 editor.CloseHeaderFooter();
                 break;
@@ -1711,6 +1754,20 @@ public sealed partial class DocumentView : UserControl
         if (_pressed)
         {
             _editor.Drag(view.Slot.Index, point);
+            return;
+        }
+
+        _editor.CropReach = 9 / Zoom;
+        if (_editor.CropSideAt(view.Slot.Index, point) is { } crop)
+        {
+            Cursor = new Cursor(crop switch
+            {
+                CropSide.Picture => StandardCursorType.SizeAll,
+                CropSide.Left or CropSide.Right => StandardCursorType.SizeWestEast,
+                CropSide.Top or CropSide.Bottom => StandardCursorType.SizeNorthSouth,
+                CropSide.Left | CropSide.Top or CropSide.Right | CropSide.Bottom => StandardCursorType.TopLeftCorner,
+                _ => StandardCursorType.TopRightCorner,
+            });
             return;
         }
 
@@ -2047,7 +2104,11 @@ internal sealed class PageView : Control
             context.DrawRectangle(null, ImageOutline, also);
         }
 
-        if (current.SelectedImageBox(Slot.Index) is { } image)
+        if (current.CropOn(Slot.Index) is { } crop)
+        {
+            DrawCrop(context, crop, _owner.Zoom);
+        }
+        else if (!current.IsCropping && current.SelectedImageBox(Slot.Index) is { } image)
         {
             var turn = Matrix.CreateTranslation(-image.Center.X, -image.Center.Y) * Matrix.CreateRotation(current.SelectedImageAngle(Slot.Index) * Math.PI / 180)
                 * Matrix.CreateTranslation(image.Center.X, image.Center.Y);
@@ -2075,6 +2136,52 @@ internal sealed class PageView : Control
             context.FillRectangle(Brushes.DimGray, drop);
         }
     }
+
+    /// <summary>
+    /// La imagen que se recorta: entera, con lo que se quita oscurecido, y las marcas para arrastrar en las esquinas y los bordes de lo
+    /// que queda.
+    /// </summary>
+    private static void DrawCrop(DrawingContext context, CropView crop, double zoom)
+    {
+        var (full, kept) = (crop.Full, crop.Kept);
+        using var turn = context.PushTransform(crop.Turn);
+        var center = full.Center;
+        using (context.PushTransform(Matrix.CreateTranslation(-center.X, -center.Y) * Matrix.CreateScale(crop.FlipHorizontal ? -1 : 1, crop.FlipVertical ? -1 : 1) * Matrix.CreateTranslation(center.X, center.Y)))
+        {
+            (crop.Picture with { Box = full, Source = crop.Picture.Source with { Crop = null, Border = null }, Framed = null }).Draw(context);
+        }
+
+        var removed = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(full), new RectangleGeometry(kept));
+        context.DrawGeometry(CropShade, null, removed);
+        context.DrawRectangle(null, new ImmutablePen(Brushes.White, 1 / zoom), kept);
+
+        // Las marcas miden lo mismo en pantalla con cualquier aumento, y caben en una imagen pequeña.
+        var length = Math.Min(DocumentEditor.CropMark / zoom, Math.Min(kept.Width, kept.Height) / 3);
+        var (wide, thin) = (new ImmutablePen(Brushes.White, 5.5 / zoom), new ImmutablePen(Brushes.Black, 3 / zoom));
+        foreach (var pen in new[] { wide, thin })
+        {
+            var extra = pen == wide ? 1.2 / zoom : 0;
+            void Mark(Point from, Point to)
+            {
+                var along = (to - from) / Math.Max(Point.Distance(from, to), 0.001) * extra;
+                context.DrawLine(pen, from - along, to + along);
+            }
+
+            foreach (var (corner, x, y) in new[] { (kept.TopLeft, 1, 1), (kept.TopRight, -1, 1), (kept.BottomLeft, 1, -1), (kept.BottomRight, -1, -1) })
+            {
+                Mark(corner, corner + new Vector(x * length, 0));
+                Mark(corner, corner + new Vector(0, y * length));
+            }
+
+            var half = length / 2;
+            Mark(new Point(kept.Center.X - half, kept.Top), new Point(kept.Center.X + half, kept.Top));
+            Mark(new Point(kept.Center.X - half, kept.Bottom), new Point(kept.Center.X + half, kept.Bottom));
+            Mark(new Point(kept.Left, kept.Center.Y - half), new Point(kept.Left, kept.Center.Y + half));
+            Mark(new Point(kept.Right, kept.Center.Y - half), new Point(kept.Right, kept.Center.Y + half));
+        }
+    }
+
+    private static readonly ImmutableSolidColorBrush CropShade = new(Color.FromArgb(0x8C, 0x20, 0x24, 0x2B));
 
     /// <summary>Lo que solo sirve para trabajar y no sale al imprimir: marcas de formato, cambios, comentarios y faltas.</summary>
     private void DrawNotices(DrawingContext context, DocumentEditor current)

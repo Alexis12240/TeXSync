@@ -119,7 +119,7 @@ internal sealed class ViewSwitch : Panel
 
     /// <summary>La pastilla llega a su sitio poco a poco, salvo mientras la lleva el puntero.</summary>
     private void Glide(bool on) =>
-        _thumb.Transitions = on && Motion.Enabled ? [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new CubicEaseOut() }] : null;
+        _thumb.Transitions = on && Motion.Enabled ? [new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(Motion.Panel), Easing = new CubicEaseOut() }] : null;
 
     /// <param name="at">De 0 a 2; entre medias, mientras se arrastra.</param>
     private void PlaceThumb(double at)

@@ -1872,7 +1872,8 @@ internal sealed partial class PageLayout
     }
 
     private void AppendShape(TextBuilder text, Shape shape, int inline, int length, RunFormat format, ParagraphStyle style) =>
-        text.AppendObject(length, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), frame => Draw(shape, frame, inline) with { Inline = inline }, format, style);
+        text.AppendObject(length, TextBuilder.Turned(new Size(Units.Dip(shape.Width), Units.Dip(shape.Height)), shape.Rotation),
+            frame => Draw(shape, TextBuilder.Within(frame, new Size(Units.Dip(shape.Width), Units.Dip(shape.Height))), inline) with { Inline = inline }, format, style);
 
     /// <summary>
     /// Forma maquetada dentro de <paramref name="frame"/>: su contorno, su texto con el margen interior (arriba, en
@@ -2711,6 +2712,9 @@ internal sealed partial class PageLayout
         {
             /// <summary>Si es un dibujo, lo que baja su línea y el alto de la letra en la que va, que es lo menos que mide la línea.</summary>
             public (double Drop, double Letter)? Drawing { get; init; }
+
+            /// <summary>Una fórmula entre el texto: su línea mide al menos lo que una de letras, aunque no haya ninguna.</summary>
+            public bool IsText { get; init; }
         }
 
         /// <summary>
@@ -2731,8 +2735,18 @@ internal sealed partial class PageLayout
         {
             var line = image.Border is { IsVisible: true } border ? Units.FromPoints(border.Thickness) : 0;
             var room = new Thickness(Units.Dip(image.Room.Left) + line, Units.Dip(image.Room.Top) + line, Units.Dip(image.Room.Right) + line, Units.Dip(image.Room.Bottom) + line);
-            AppendObject(0, new Size(Units.Dip(image.Width), Units.Dip(image.Height)).Inflate(room), box => new ImagePrimitive(bitmap, box.Deflate(room), image, inline) { Framed = framed(image, box.Deflate(room), inline) }, format, around);
+            var size = new Size(Units.Dip(image.Width), Units.Dip(image.Height));
+            var turn = image.Frame?.Rotation ?? 0;
+            AppendObject(0, Turned(size, turn).Inflate(room), box => Drawn(Within(box.Deflate(room), size)), format, around);
+
+            ImagePrimitive Drawn(Rect box) => new(bitmap, box, image, inline) { Framed = framed(image, box, inline) };
         }
+
+        /// <summary>Sitio que ocupa en su línea un dibujo girado: más cerca de estar de lado que derecho, Word le cambia el ancho por el alto.</summary>
+        public static Size Turned(Size size, double rotation) => Math.Abs(Math.Sin(rotation * Math.PI / 180)) > Math.Sqrt(0.5) ? new Size(size.Height, size.Width) : size;
+
+        /// <summary>La caja sin girar de un dibujo, con el mismo centro que su sitio en la línea.</summary>
+        public static Rect Within(Rect box, Size size) => box.Size == size ? box : box.CenterRect(new Rect(size));
 
         /// <summary>
         /// Ecuación al tamaño de letra del párrafo. Una de bloque ocupa sola su línea, centrada y con un poco de
@@ -2740,11 +2754,19 @@ internal sealed partial class PageLayout
         /// </summary>
         public void AppendEquation(Equation equation, int inline)
         {
-            var formula = Formula.For(equation.Color is { } color && !string.IsNullOrWhiteSpace(equation.Latex) ? $"\\textcolor{{#{color}}}{{{equation.Latex}}}" : equation.Latex, equation.Display);
+            Formula Of(string latex) => Formula.For(equation.Color is { } color && !string.IsNullOrWhiteSpace(latex) ? $"\\textcolor{{#{color}}}{{{latex}}}" : latex, equation.Display);
+            var formula = Of(equation.Latex);
             var (size, ascent) = formula.Measure(_size);
             if (!equation.Display)
             {
-                AppendObject(0, size, box => new EquationPrimitive(formula, box, _size, 0, 0, inline), ascent);
+                // La que no cabe en un renglón sigue en el siguiente, cortada detrás de un signo.
+                foreach (var part in size.Width > _body && formula.Error is null && equation.Parts().ConvertAll(Of) is var parts && parts.TrueForAll(p => p.Error is null) ? parts : [formula])
+                {
+                    var (own, above) = part.Measure(_size);
+                    AppendObject(0, own, box => new EquationPrimitive(part, box, _size, 0, 0, inline), above);
+                    _objects[^1] = _objects[^1] with { IsText = true };
+                }
+
                 return;
             }
 
@@ -2760,9 +2782,10 @@ internal sealed partial class PageLayout
             var numbers = Numbers(equation, size.Height);
             var reserve = numbers.Length > 0 ? numbers.Max(n => n.Layout.WidthIncludingTrailingWhitespace) + (_size * 0.5) : 0;
 
-            // Centrada en la línea; si choca con el número, se aparta de él.
+            // En su lado de la línea; si choca con el número, se aparta de él.
+            var share = equation.Side switch { ParagraphAlignment.Left => 0, ParagraphAlignment.Right => 1, _ => 0.5 };
             AppendObject(0, line, box => new EquationPrimitive(
-                formula, box, _size, Math.Max(Math.Min((box.Width - size.Width) / 2, box.Width - size.Width - reserve), 0), air, inline) { Numbers = numbers }, ascent + air);
+                formula, box, _size, Math.Max(Math.Min((box.Width - size.Width) * share, box.Width - size.Width - reserve), 0), air, inline) { Numbers = numbers }, ascent + air);
             _afterDisplay = true;
         }
 
@@ -3672,7 +3695,7 @@ internal sealed partial class PageLayout
                 {
                     if (item.Position == at)
                     {
-                        return new ObjectRun(item.Size, item.Ascent, defaults) { Drawing = item.Drawing };
+                        return new ObjectRun(item.Size, item.Ascent, defaults) { Drawing = item.Drawing, IsText = item.IsText };
                     }
 
                     if (item.Position > at)
@@ -3729,6 +3752,8 @@ internal sealed partial class PageLayout
             public bool IsTab { get; init; }
 
             public (double Drop, double Letter)? Drawing { get; init; }
+
+            public bool IsText { get; init; }
 
             public override Size Size => size;
 
@@ -3819,6 +3844,7 @@ internal sealed partial class PageLayout
                     case ObjectRun { Size.Height: > 0 } item when !item.IsTab || (FitsText && !written):
                         ascent = Math.Max(ascent, item.Baseline);
                         descent = Math.Max(descent, item.Drawing is { Drop: var drop } ? drop : item.Size.Height - item.Baseline);
+                        (ascent, descent) = item.IsText && !written ? (Math.Max(ascent, Mark.Above), Math.Max(descent, Mark.Below)) : (ascent, descent);
                         picture |= item.Drawing is not null;
                         (letter, spaces) = (Math.Max(letter, item.Drawing?.Letter ?? 0), item.Drawing is null ? spaces : before);
                         break;

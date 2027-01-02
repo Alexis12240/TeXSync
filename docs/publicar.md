@@ -46,15 +46,15 @@ En el equipo de Windows, desde la carpeta del repositorio:
 3. Probarlo. Instala la versión publicada, actualiza desde ella, comprueba que no queda ningún archivo de la anterior, abre la app y lo quita todo. Después deja puesta la versión publicada, como estaba: por eso no empieza sin `-Anterior`, que se descarga de la página de versiones. El LaTeX pequeño de TeXSync y los ajustes se apartan mientras tanto y vuelven a su sitio aunque la prueba falle o se cierre la ventana a la mitad. Si se apagó el equipo, los devuelve `pwsh tools/probar-instalador.ps1 -Devolver`, o la prueba siguiente.
 
    ```text
-   pwsh tools/probar-instalador.ps1 artifacts/TeXSync-0.1.0-preliminar.15.exe -Anterior $HOME/Downloads/TeXSync-0.1.0-preliminar.14.exe
+   pwsh tools/probar-instalador.ps1 artifacts/TeXSync-0.1.0-preliminar.18.exe -Anterior $HOME/Downloads/TeXSync-0.1.0-preliminar.17.exe
    ```
 
 4. Instalar la nueva con doble clic y pasar la lista de abajo.
-5. Con el sí de quien publica, crear en la página de versiones de GitHub la versión `v0.1.0-preliminar.15` en ese commit, adjuntar ese mismo `.exe` y publicarla. Si es preliminar, marcarla como tal.
+5. Con el sí de quien publica, crear en la página de versiones de GitHub la versión `v0.1.0-preliminar.18` en ese commit, adjuntar ese mismo `.exe` y publicarla. Si es preliminar, marcarla como tal.
 6. Firmar lo que ofrece el canal y subir el archivo a la rama `actualizaciones`:
 
    ```text
-   dotnet run --project tools/TeXSync.Release -- ofrecer preliminar artifacts/TeXSync-0.1.0-preliminar.15.exe notas.txt preliminar.json
+   dotnet run --project tools/TeXSync.Release -- ofrecer preliminar artifacts/TeXSync-0.1.0-preliminar.18.exe notas.txt preliminar.json
    ```
 
    La app lo ve en unas horas, o al momento con «Buscar ahora». Una versión estable se ofrece también en el canal preliminar, para que nadie se quede atrás.
