@@ -1952,6 +1952,12 @@
                       <TextBlock Classes="text" Text="Actualizar tabla" />
                     </StackPanel>
                   </Button>
+                  <Button x:Name="CaptionButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Insertar leyenda: «Figura 1: ...» debajo de la imagen o encima de la tabla, con su número. Se cita con Insertar › Referencia cruzada">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <TextBlock Classes="icon" Text="&#xe048;" />
+                      <TextBlock Classes="text" Text="Insertar leyenda" />
+                    </StackPanel>
+                  </Button>
                   <Button x:Name="CaptionListButton" Classes="ribbon small" IsEnabled="False" ToolTip.Tip="Tabla de ilustraciones: las figuras, tablas u otras leyendas numeradas del documento, en el cursor, con sus páginas">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                       <TextBlock Classes="icon" Text="&#xe3b6;" />

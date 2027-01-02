@@ -1309,6 +1309,22 @@ public sealed partial class DocumentView : UserControl
         RevealCaret();
     }
 
+    /// <inheritdoc cref="DocumentEditor.CanCaption"/>
+    public bool CanCaption => _editor?.CanCaption == true;
+
+    /// <inheritdoc cref="DocumentEditor.CaptionsTable"/>
+    public bool CaptionsTable => _editor?.CaptionsTable == true;
+
+    /// <inheritdoc cref="DocumentEditor.NextCaption"/>
+    public int NextCaption(string label, bool above) => _editor?.NextCaption(label, above) ?? 1;
+
+    /// <summary>Pone una leyenda numerada, «Figura 1: texto», encima o debajo de lo elegido o del cursor.</summary>
+    public void InsertCaption(string label, string text, bool above)
+    {
+        _editor?.InsertCaption(label, text, above);
+        RevealCaret();
+    }
+
     /// <summary>Las clases de leyenda que hay en el documento.</summary>
     public IReadOnlyList<string> CaptionLabels => _editor?.CaptionLabels ?? [];
 

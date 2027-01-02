@@ -17,6 +17,28 @@ internal sealed partial class DocumentEditor
     /// <summary>Inserta la tabla de las figuras, tablas u otras leyendas en el cursor, ya calculada.</summary>
     public void InsertCaptionList(string label, string title) => InsertList((document, at) => document.InsertCaptionList(at, label, title));
 
+    /// <summary>Se puede poner una leyenda: el cursor o lo elegido está en el cuerpo.</summary>
+    public bool CanCaption => !ReadOnly && _story is null && _note is null && CaptionedBlock is not null;
+
+    /// <summary>Lo elegido o, si no, donde está el cursor: a eso acompaña la leyenda.</summary>
+    private BlockPath? CaptionedBlock => SelectedImage?.Paragraph ?? Caret?.Paragraph;
+
+    /// <summary>Lo que acompañaría la leyenda es una tabla.</summary>
+    public bool CaptionsTable => CaptionedBlock is { } path && path.Steps[0] < Document.Blocks.Length && Document.Blocks[path.Steps[0]] is Table;
+
+    /// <summary>El número que llevaría la leyenda.</summary>
+    public int NextCaption(string label, bool above) => CaptionedBlock is { } path ? Document.NextCaption(path.Steps[0] + (above ? 0 : 1), label) : 1;
+
+    /// <summary>Pone una leyenda numerada encima o debajo de lo elegido o del cursor.</summary>
+    public void InsertCaption(string label, string text, bool above)
+    {
+        if (CanCaption && CaptionedBlock is { } path)
+        {
+            var (document, after) = Document.InsertCaption(path, label, text, above);
+            Commit(null, document, after, null, null);
+        }
+    }
+
     /// <summary>Inserta el índice alfabético en el cursor, ya calculado.</summary>
     public void InsertIndex() => InsertList((document, at) => document.InsertIndex(at));
 
