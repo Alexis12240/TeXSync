@@ -132,6 +132,15 @@ internal static class Vml
         {
             // Los efectos de texto de Word 2010 (w14) no van en la copia para Word 2007, como hace Word.
             var content = new XElement(original);
+            foreach (var declared in original.Ancestors().SelectMany(e => e.Attributes()).Where(a => a.IsNamespaceDeclaration && a.Name.LocalName != "xmlns"))
+            {
+                // Con los prefijos del documento: sin ellos se escribiría con otros inventados (p4, p5...).
+                if (content.Attribute(declared.Name) is null && content.DescendantsAndSelf().Any(e => e.Name.NamespaceName == declared.Value || e.Attributes().Any(a => a.Name.NamespaceName == declared.Value)))
+                {
+                    content.Add(new XAttribute(declared));
+                }
+            }
+
             content.Descendants().Where(e => e.Name.NamespaceName == CommentThreads.W14).Remove();
             xml.Append(CultureInfo.InvariantCulture,
                     $"<v:textbox inset=\"{Points(shape.PaddingLeft)},{Points(shape.PaddingTop)},{Points(shape.PaddingRight)},{Points(shape.PaddingBottom)}\">")

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using TeXSync.Conversion;
 using TeXSync.Fidelity;
 
 // Banco de fidelidad de TeXSync.
@@ -15,7 +16,7 @@ using TeXSync.Fidelity;
 Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0)
 {
-    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor] | latex-read <archivo|carpeta>... [--compile motor]");
+    Console.WriteLine("Uso: generate <carpeta> [--pages N] | check <archivo|carpeta>... [--out informe.md] [--no-schema] | latex <archivo|carpeta>... [--out carpeta] [--compile motor] | latex-read <archivo|carpeta>... [--compile motor] | convert <archivo|carpeta>... [--to Word,PowerPoint,Latex,Pdf] [--part 1/4] [--out carpeta]");
     return 2;
 }
 
@@ -78,6 +79,30 @@ switch (args[0])
             .ToList();
         Console.WriteLine(LatexReadCheck.Run(files, Option(args, "--compile")));
         return 0;
+    }
+
+    case "convert":
+    {
+        // --part reparte los documentos entre varios procesos: el dibujo usa un solo hilo.
+        var (part, parts) = Option(args, "--part")?.Split('/') is [var k, var n] ? (int.Parse(k, CultureInfo.InvariantCulture), int.Parse(n, CultureInfo.InvariantCulture)) : (1, 1);
+        var files = args.Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))
+            .SelectMany(path => Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Order() : (IEnumerable<string>)[path])
+            .Where(f => ConversionCheck.FormatOf(f) is not null).Where((_, i) => i % parts == part - 1).ToList();
+        var targets = Option(args, "--to")?.Split(',').Select(t => Enum.Parse<FileFormat>(t, ignoreCase: true)).ToList() ?? [];
+        var (report, passed) = await ConversionCheck.RunAsync(files, targets, Option(args, "--out"));
+        Console.WriteLine(report);
+        return passed ? 0 : 1;
+    }
+
+    case "edit":
+    {
+        var (part, parts) = Option(args, "--part")?.Split('/') is [var k, var n] ? (int.Parse(k, CultureInfo.InvariantCulture), int.Parse(n, CultureInfo.InvariantCulture)) : (1, 1);
+        var files = args.Skip(1).TakeWhile(a => !a.StartsWith("--", StringComparison.Ordinal))
+            .SelectMany(path => Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Order() : (IEnumerable<string>)[path])
+            .Where(f => ConversionCheck.FormatOf(f) is FileFormat.Word or FileFormat.PowerPoint).Where((_, i) => i % parts == part - 1).ToList();
+        var (report, passed) = RandomEdits.Run(files, int.Parse(Option(args, "--seeds") ?? "5", CultureInfo.InvariantCulture));
+        Console.WriteLine(report);
+        return passed ? 0 : 1;
     }
 
     default:

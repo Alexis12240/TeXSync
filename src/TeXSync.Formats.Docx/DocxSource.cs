@@ -21,10 +21,13 @@ internal sealed class DocxSource
     /// <summary>Contenido original de la parte (<c>document.xml</c>, o el encabezado o pie).</summary>
     public required string Xml { get; init; }
 
+    /// <summary>El archivo no se podía leer como estaba y <see cref="Xml"/> está reparado: se escribe aunque no se edite nada.</summary>
+    public bool Recovered { get; set; }
+
     /// <summary>Prefijo del espacio de nombres de WordprocessingML (casi siempre <c>w</c>).</summary>
     public required string W { get; init; }
 
-    /// <summary>Declaraciones xmlns del elemento raíz, para interpretar fragmentos sueltos.</summary>
+    /// <summary>Declaraciones xmlns del elemento raíz y las que solo están más adentro, para interpretar fragmentos sueltos.</summary>
     public required string RootNamespaces { get; init; }
 
     /// <summary>Todo lo anterior al primer bloque del cuerpo.</summary>

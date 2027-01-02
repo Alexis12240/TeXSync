@@ -152,6 +152,13 @@ public static partial class Slides
                 {
                     var style = _document.Styles.Resolve(paragraph);
                     var blank = paragraph.PlainText.Trim().Length == 0;
+                    if (style.Id == NotesStyle)
+                    {
+                        // Las notas del orador de una presentación que pasó por Word.
+                        notes = blank ? notes : notes is null ? paragraph.PlainText : notes + "\n" + paragraph.PlainText;
+                        continue;
+                    }
+
                     if (items.Count == 0 && (style.Id == "Title" || (style.Id == "Subtitle" && opening.Count > 0)))
                     {
                         if (!blank)
@@ -171,6 +178,14 @@ public static partial class Slides
                         if (_article || paragraph.StyleId == TitleStyle)
                         {
                             title = PlainInlines(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = _article ? null : f.Color ?? style.Color });
+                            foreach (var drawing in paragraph.Inlines)
+                            {
+                                if (AsShape(drawing) is { } shape)
+                                {
+                                    items.Add(DrawingOf(drawing, shape)); // Un cuadro o una imagen anclados en el título.
+                                }
+                            }
+
                             continue;
                         }
                     }

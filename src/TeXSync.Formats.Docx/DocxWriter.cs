@@ -71,7 +71,7 @@ internal sealed partial class DocxWriter
         var shared = new Shared(source, input) { IsConverted = isConverted };
         var body = new DocxWriter(source, xml) { _media = media, _resources = document.Resources, _storyIds = stories.Ids, _shared = shared };
         body.WriteDocument(document);
-        var main = DocxRepair.Text(source.DocumentPartName, xml.ToString());
+        var main = Namespaces.Hoist(DocxRepair.Text(source.DocumentPartName, xml.ToString()));
         var drawings = body._nextDrawingId ?? body.DocPrIds().DefaultIfEmpty(0).Max();
         var written = WriteNotes(document, source, main, input, media, entries, shared, ref drawings);
         written.AddRange(stories.Write(document, drawings, shared));
@@ -268,7 +268,7 @@ internal sealed partial class DocxWriter
 
     private static bool IsUntouched(Document document, DocxSource source)
     {
-        if (SourcesChanged(document, source))
+        if (source.Recovered || SourcesChanged(document, source))
         {
             return false;
         }

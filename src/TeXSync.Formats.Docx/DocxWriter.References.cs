@@ -508,7 +508,7 @@ internal sealed partial class DocxWriter
                 main.SetContent(part, new UTF8Encoding(false).GetBytes(xml));
             }
 
-            written.Add((part, xml, media));
+            written.Add((part, Namespaces.Hoist(xml), media));
 
             // Una nota editada se escribe con la instantánea de su parte: lo que no cambió de su texto sale igual.
             string Rewrite(string notesXml, string id, Inline note, ref long ids)

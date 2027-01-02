@@ -369,7 +369,7 @@ public static class FidelityCheck
         }
     }
 
-    private static int SchemaErrors(byte[] package)
+    internal static int SchemaErrors(byte[] package)
     {
         if (IsPresentation(package))
         {
@@ -380,6 +380,14 @@ public static class FidelityCheck
         using var doc = WordprocessingDocument.Open(new MemoryStream(package), false);
         var validator = new OpenXmlValidator(FileFormatVersions.Microsoft365) { MaxNumberOfErrors = 10_000 };
         return validator.Validate(doc.MainDocumentPart!).Count();
+    }
+
+    /// <summary>El primer error de esquema del documento, con su sitio, para saber por dónde empezar.</summary>
+    internal static string? FirstSchemaError(byte[] package)
+    {
+        using OpenXmlPackage file = IsPresentation(package) ? PresentationDocument.Open(new MemoryStream(package), false) : WordprocessingDocument.Open(new MemoryStream(package), false);
+        var validator = new OpenXmlValidator(FileFormatVersions.Microsoft365) { MaxNumberOfErrors = 1 };
+        return (file is WordprocessingDocument word ? validator.Validate(word.MainDocumentPart!) : validator.Validate(file)).Select(e => $"{e.Description} en {e.Path?.XPath}").FirstOrDefault();
     }
 
     private static string MainPartName(byte[] package)

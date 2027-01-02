@@ -118,18 +118,34 @@ internal sealed partial class DocxReader
         }
 
         Dictionary<string, (string? Parent, bool Done)>? threads = null;
-        var reader = new DocxReader(xml, index, Story)
-        {
-            _threads = id => (threads ??= CommentThreads.Read(zip, index)).GetValueOrDefault(id),
-            _notes = (atEnd, id) => Read(atEnd ? 1 : 0, atEnd ? "/endnotes" : "/footnotes", id),
-            _comments = id => Read(2, "/comments", id),
-        };
         var settings = ReadSettings(zip, index);
-        (reader._footnotes, reader._endnotes) = (settings.Footnotes, settings.Endnotes);
-        Document document;
-        using (reader._reader)
+        DocxReader reader = null!;
+        Document ReadMain(string main)
         {
-            document = reader.ReadDocument(package, hadBom);
+            reader = new DocxReader(main, index, Story)
+            {
+                _threads = id => (threads ??= CommentThreads.Read(zip, index)).GetValueOrDefault(id),
+                _notes = (atEnd, id) => Read(atEnd ? 1 : 0, atEnd ? "/endnotes" : "/footnotes", id),
+                _comments = id => Read(2, "/comments", id),
+                _footnotes = settings.Footnotes,
+                _endnotes = settings.Endnotes,
+            };
+            using (reader._reader)
+            {
+                return reader.ReadDocument(package, hadBom);
+            }
+        }
+
+        Document document;
+        try
+        {
+            document = ReadMain(xml);
+        }
+        catch (XmlException) when (Namespaces.Recover(xml) is { } recovered)
+        {
+            // Hasta la 0.1.0-preliminar.18, unir párrafos podía dejar un prefijo sin declarar: el texto sigue entero.
+            document = ReadMain(recovered);
+            ((DocxSource)document.Source!).Recovered = true;
         }
 
         var (works, citationStyle, sourcesPart) = ReadSources(zip, index);
@@ -614,7 +630,7 @@ internal sealed partial class DocxReader
             Xml = _xml,
             HadBom = hadBom,
             W = prefix,
-            RootNamespaces = namespaces.ToString(),
+            RootNamespaces = namespaces.Append(Namespaces.InnerDeclarations(_xml)).ToString(),
             Head = head,
         };
 

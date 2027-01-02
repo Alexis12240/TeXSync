@@ -18,6 +18,12 @@ public static partial class Slides
     /// <summary>Título de un recuadro dentro de la diapositiva.</summary>
     public const string BlockTitleStyle = "BlockTitle";
 
+    /// <summary>
+    /// Notas del orador dentro de un artículo, tras el contenido de su diapositiva: un artículo no tiene otro sitio para ellas. Al
+    /// volver a presentación son otra vez las notas.
+    /// </summary>
+    public const string NotesStyle = "SpeakerNotes";
+
     /// <summary>Tamaño del texto de una diapositiva de Beamer, en puntos.</summary>
     private const double FlowSize = 11;
 
@@ -139,11 +145,20 @@ public static partial class Slides
 
         var blocks = ImmutableArray.CreateBuilder<Block>();
         var last = string.Empty;
+        string? notes = null;
+        void AddNotes()
+        {
+            blocks.AddRange((notes ?? string.Empty).Split('\n').Where(l => l.Trim().Length > 0).Select(l => new Paragraph(NotesStyle, [new TextRun(l)])));
+            notes = null;
+        }
+
         foreach (var block in flow.Blocks)
         {
             switch (block)
             {
                 case Paragraph { StyleId: TitleStyle } title:
+                    AddNotes();
+                    notes = title.Notes;
                     var text = title.PlainText.Trim();
                     if (text.Length > 0 && text != last)
                     {
@@ -164,6 +179,7 @@ public static partial class Slides
             }
         }
 
+        AddNotes();
         return flow with
         {
             Kind = DocumentKind.Article,
@@ -175,7 +191,8 @@ public static partial class Slides
             {
                 AddsParagraphSpacing = false,
                 Paragraphs = StyleSheet.Headings.ToImmutableDictionary(s => s.Key, s => s.Value with { Language = normal.Language, SpaceAfter = 4 })
-                    .SetItem("Caption", normal with { Id = "Caption", Name = "caption", Italic = true, Alignment = ParagraphAlignment.Center }),
+                    .SetItem("Caption", normal with { Id = "Caption", Name = "caption", Italic = true, Alignment = ParagraphAlignment.Center })
+                    .SetItem(NotesStyle, normal with { Id = NotesStyle, Name = "Notas del orador", FontSize = HalfPoint(FlowSize * 0.9), Color = "595959", LeftIndent = 18, SpaceAfter = 4, Quick = true, Priority = 30 }),
                 DefaultParagraph = normal,
             },
         };

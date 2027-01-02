@@ -158,7 +158,7 @@ internal sealed partial class DocxWriter
                 writer._nextDrawingId = Math.Max(drawingIds, writer.DocPrIds().DefaultIfEmpty(0).Max());
                 writer.WriteStory(story);
                 drawingIds = writer._nextDrawingId.Value;
-                var xml = DocxRepair.Text(part, text.ToString());
+                var xml = Namespaces.Hoist(DocxRepair.Text(part, text.ToString()));
                 if (created)
                 {
                     _main.SetContent(part, new UTF8Encoding(false).GetBytes(xml));
