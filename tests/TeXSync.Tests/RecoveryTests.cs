@@ -104,6 +104,38 @@ public sealed class RecoveryTests : IDisposable
         CloseLeavesNothing(window);
     });
 
+    [Fact]
+    public void A_good_copy_opens_even_if_the_file_it_came_from_is_damaged() => InOwnFolder(() =>
+    {
+        var original = Path.Combine(Directory.CreateDirectory(Path.Combine(_folder, "original")).FullName, "Tesis.tsync");
+        File.WriteAllBytes(original, [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(_folder, "buena.docx"), Hello);
+        File.WriteAllText(Path.Combine(_folder, "buena.origen"), original + "\nTesis.tsync");
+
+        var window = new MainWindow();
+        window.RecoverDocuments();
+
+        Assert.Equal("Hola.", window.Pages.Document?.Blocks[0].PlainText);
+        Assert.False(Directory.Exists(MainWindow.UnopenedFolder));
+        Assert.Equal(3, new FileInfo(original).Length);
+        window.CloseWithoutAsking();
+    });
+
+    [Fact]
+    public void Code_not_compiled_yet_is_in_the_copy() => InOwnFolder(() =>
+    {
+        const string Source = "\\documentclass{article}\n\\begin{document}\nUno.\n\\end{document}\n";
+        var window = new MainWindow();
+        window.Show();
+        window.Show(LatexFile.Load(System.Text.Encoding.UTF8.GetBytes(Source)), null, "Tesis.tex");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        window.AutoCompileButton.IsChecked = false;
+        window.CodePane.Replace(Source.IndexOf("Uno", StringComparison.Ordinal), 3, "Dos");
+        window.WriteRecovery();
+        Assert.Contains("Dos.", File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "*.tex"))), StringComparison.Ordinal);
+        window.CloseWithoutAsking();
+    });
+
     /// <summary>Mientras la ventana vive tiene abierto su .lock, y Windows no deja borrar la carpeta: al cerrarla no queda nada suyo.</summary>
     private static void CloseLeavesNothing(MainWindow window)
     {

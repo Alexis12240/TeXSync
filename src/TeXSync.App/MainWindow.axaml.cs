@@ -493,7 +493,17 @@ public sealed partial class MainWindow : Window
             {
                 await WaitForAutoSaveAsync();
                 var target = _file is { } open && string.Equals(open.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ? open : ProjectFile.New(path, _file);
-                var warnings = target.Save(document, _comments, Author);
+                ImmutableArray<string> warnings;
+                try
+                {
+                    warnings = target.Save(document, _comments, Author);
+                }
+                catch when (target != _file)
+                {
+                    target.Dispose();
+                    throw;
+                }
+
                 Attach(target);
                 MarkSaved(document, warnings);
                 return true;
@@ -525,7 +535,17 @@ public sealed partial class MainWindow : Window
     private void Convert(Document document, string path)
     {
         var file = ProjectFile.New(path);
-        var warnings = file.Save(document, [], Author);
+        ImmutableArray<string> warnings;
+        try
+        {
+            warnings = file.Save(document, [], Author);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+
         var window = _path is null ? this : OpenWindow();
         window.Show(file.Load(), path, file: file);
         window.Status.Text = SavedText(window._name, warnings);
@@ -560,12 +580,19 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await using var stream = await files[0].OpenReadAsync();
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        if (!Pages.InsertImage(buffer.ToArray(), files[0].Name))
+        try
         {
-            Status.Text = $"No se pudo leer la imagen {files[0].Name}.";
+            await using var stream = await files[0].OpenReadAsync();
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            if (!Pages.InsertImage(buffer.ToArray(), files[0].Name))
+            {
+                Status.Text = $"No se pudo leer la imagen {files[0].Name}.";
+            }
+        }
+        catch (Exception exception) when (FileErrors.IsOpening(exception))
+        {
+            Status.Text = $"No se pudo leer la imagen {files[0].Name}: {FileErrors.ExplainOpening(exception)}";
         }
     }
 
@@ -577,6 +604,7 @@ public sealed partial class MainWindow : Window
     private void Show(ReadyDocument ready, string? path, string? name = null, ProjectFile? file = null)
     {
         var document = ready.Document;
+        CloseSideFile(); // Antes de cambiar de archivo: lo escrito en él es del documento que se va.
         ClosePdf();
         _remakes = null;
         Banner.IsVisible = false;
@@ -610,7 +638,6 @@ public sealed partial class MainWindow : Window
         OpenViews();
         FrameLog.Moment("vistas colocadas");
         CloseVersion();
-        CloseSideFile();
         ShowStatus();
         SyncSidePanel();
         SyncFiles();

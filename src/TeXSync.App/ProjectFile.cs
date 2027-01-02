@@ -82,8 +82,11 @@ internal sealed class ProjectFile : IDisposable
             var id = Guid.NewGuid().ToString("N");
             _folder = System.IO.Path.Combine(OpenFolder, id);
             Owners[_folder] = Path;
-            Directory.CreateDirectory(_folder);
+            Directory.CreateDirectory(OpenFolder);
+
+            // Antes que la carpeta: sin él, otra ventana que arranca la tomaría por una abandonada y la borraría.
             _inUse = new FileStream(_folder + ".lock", FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            Directory.CreateDirectory(_folder);
         }
 
         if (isNew && IsProject(path))
@@ -96,10 +99,41 @@ internal sealed class ProjectFile : IDisposable
         {
             Index = File.Exists(Archive) ? ReadIndex(Archive) : ProjectIndex.Empty;
         }
-        catch (Exception exception) when (!IsProject(path) && exception is InvalidDataException or IOException or JsonException)
+        catch (Exception exception) when (!IsProject(path) && exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             // Un historial que no se puede leer no impide abrir el archivo.
+            (_damaged, _unread) = exception is InvalidDataException ? (true, false) : (false, true);
         }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>El historial está dañado o es de una versión más nueva: antes de empezar otro se aparta.</summary>
+    private bool _damaged;
+
+    /// <summary>El historial no se dejó leer al abrir, porque lo usaba otro programa: se lee antes de escribirlo, para no perder sus versiones.</summary>
+    private bool _unread;
+
+    private void ReadAgain()
+    {
+        if (!_unread)
+        {
+            return;
+        }
+
+        try
+        {
+            Index = (File.Exists(Archive) ? ReadIndex(Archive) : ProjectIndex.Empty) with { Comments = Index.Comments };
+        }
+        catch (InvalidDataException)
+        {
+            _damaged = true;
+        }
+
+        _unread = false;
     }
 
     /// <summary>Dónde se guardan las versiones de los archivos que no son proyectos.</summary>
@@ -155,10 +189,10 @@ internal sealed class ProjectFile : IDisposable
     /// <summary>Un archivo que se va a guardar por primera vez en <paramref name="path"/>, con las versiones de <paramref name="from"/> si viene de otro.</summary>
     public static ProjectFile New(string path, ProjectFile? from = null)
     {
-        var file = new ProjectFile(path, isNew: true) { _source = from?.Archive };
+        var file = new ProjectFile(path, isNew: true) { _source = from is { _damaged: false } ? from.Archive : null };
         if (from is not null)
         {
-            file.Index = file.Index with { Versions = [.. from.Index.Versions, .. file.Index.Versions] };
+            file.Index = file.Index with { Versions = [.. from.Index.Versions.Concat(file.Index.Versions).DistinctBy(v => (v.Id, v.Date))] }; // Las dos copias pueden venir de la misma.
             TexSettings.Follow(from.Path, file.Path);
         }
 
@@ -199,6 +233,7 @@ internal sealed class ProjectFile : IDisposable
             var warnings = DocumentFile.Save(document, DocumentPath);
             try
             {
+                ReadAgain();
                 Add(document, fresh, author, version, marked);
                 Write(fresh);
             }
@@ -216,6 +251,7 @@ internal sealed class ProjectFile : IDisposable
     {
         lock (_gate)
         {
+            ReadAgain();
             Index = Index with { Comments = comments };
             Write([]);
         }
@@ -390,6 +426,7 @@ internal sealed class ProjectFile : IDisposable
 
         try
         {
+            ReadAgain();
             var parts = Split(document, fresh);
             if (Index.Versions.IsEmpty || !Same(Index.Versions[0].Parts, parts))
             {
@@ -586,8 +623,43 @@ internal sealed class ProjectFile : IDisposable
     {
         var target = Archive;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
-        var temporary = target + ".tmp";
-        using (var zip = new ZipArchive(File.Create(temporary), ZipArchiveMode.Create))
+        if (_damaged && File.Exists(target))
+        {
+            SetAside(target);
+        }
+
+        _damaged = false;
+
+        try
+        {
+            SafeFile.Write(target, output => WriteTo(output, fresh));
+        }
+        catch (InvalidDataException) when (!Index.Versions.IsEmpty)
+        {
+            // Las versiones de antes ya no se pueden leer, porque algo dañó el archivo: el documento de ahora se guarda sin ellas.
+            foreach (var old in new[] { target, _source }.OfType<string>().Where(File.Exists))
+            {
+                SetAside(old);
+            }
+
+            Index = Index with { Versions = [] };
+            SafeFile.Write(target, output => WriteTo(output, []));
+        }
+
+        _source = null;
+    }
+
+    /// <summary>Guarda una copia de un archivo que no se puede leer, por si alguien la recupera.</summary>
+    private static void SetAside(string archive)
+    {
+        var folder = System.IO.Path.Combine(HistoryFolder, "Dañados");
+        Directory.CreateDirectory(folder);
+        File.Copy(archive, System.IO.Path.Combine(folder, $"{System.IO.Path.GetFileNameWithoutExtension(archive)}-{NewId()[..8]}{Extension}"));
+    }
+
+    private void WriteTo(Stream output, Dictionary<string, byte[]> fresh)
+    {
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
         {
             using (var stream = zip.CreateEntry(IndexEntry).Open())
             {
@@ -611,7 +683,7 @@ internal sealed class ProjectFile : IDisposable
                 stream.Write(content);
             }
 
-            foreach (var old in new[] { target, _source }.OfType<string>().Where(File.Exists))
+            foreach (var old in new[] { Archive, _source }.OfType<string>().Where(f => needed.Count > 0 && File.Exists(f)))
             {
                 using var from = ZipFile.OpenRead(old);
                 foreach (var entry in from.Entries.Where(e => e.FullName.StartsWith(PartFolder, StringComparison.Ordinal) && needed.Remove(e.Name)))
@@ -622,9 +694,6 @@ internal sealed class ProjectFile : IDisposable
                 }
             }
         }
-
-        File.Move(temporary, target, overwrite: true);
-        _source = null;
     }
 
     private static void TryDelete(string folder)

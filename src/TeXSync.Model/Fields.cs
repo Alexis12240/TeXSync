@@ -92,6 +92,11 @@ public static partial class Fields
             return (document, p => p);
         }
 
+        if (blocks.Count == 0)
+        {
+            blocks.Add(new Paragraph(null, [])); // Solo había un índice sin título ni entradas.
+        }
+
         var result = document with { Blocks = blocks.ToImmutable() };
         return (result, position =>
         {

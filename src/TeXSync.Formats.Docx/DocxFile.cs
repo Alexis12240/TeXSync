@@ -77,14 +77,6 @@ public static class DocxFile
     public static byte[] RepairedPart(string partName, byte[] content) => DocxRepair.Part(partName, content);
 
     /// <summary>Guarda en un archivo temporal y lo mueve al final, para no dejar un archivo a medias.</summary>
-    public static void Save(Document document, string path)
-    {
-        var temp = path + ".tmp";
-        using (var stream = File.Create(temp))
-        {
-            Save(document, stream, Path.GetExtension(path).Equals(".docm", StringComparison.OrdinalIgnoreCase));
-        }
-
-        File.Move(temp, path, overwrite: true);
-    }
+    public static void Save(Document document, string path) =>
+        SafeFile.Write(path, stream => Save(document, stream, Path.GetExtension(path).Equals(".docm", StringComparison.OrdinalIgnoreCase)));
 }

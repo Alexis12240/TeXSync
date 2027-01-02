@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using TeXSync.Distribution;
+using TeXSync.Model;
 
 namespace TeXSync.App;
 
@@ -175,7 +176,14 @@ internal static class Settings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(File)!);
-            System.IO.File.WriteAllLines(File, Values.OrderBy(v => v.Key, StringComparer.Ordinal).Select(v => $"{v.Key}={v.Value}"));
+            SafeFile.Write(File, stream =>
+            {
+                using var writer = new StreamWriter(stream, leaveOpen: true);
+                foreach (var (name, chosen) in Values.OrderBy(v => v.Key, StringComparer.Ordinal))
+                {
+                    writer.WriteLine($"{name}={chosen}");
+                }
+            });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

@@ -381,7 +381,7 @@ public static partial class Editing
     {
         if (at.Offset > 0)
         {
-            return document.Delete(at with { Offset = at.Offset - 1 }, at);
+            return document.Delete(at with { Offset = TextElements.Erased(document.ParagraphAt(at.Paragraph).PlainText, at.Offset) }, at);
         }
 
         if (at.Paragraph.Index == 0 || document.ContainerOf(at.Paragraph)[at.Paragraph.Index - 1] is not Paragraph previous)
@@ -396,10 +396,10 @@ public static partial class Editing
     /// <summary>Borra hacia delante (Supr): un carácter o, al final de un párrafo, lo une con el siguiente.</summary>
     public static (Document Document, TextPosition Caret) DeleteForward(this Document document, TextPosition at)
     {
-        var length = document.ParagraphAt(at.Paragraph).PlainText.Length;
-        if (at.Offset < length)
+        var text = document.ParagraphAt(at.Paragraph).PlainText;
+        if (at.Offset < text.Length)
         {
-            return document.Delete(at, at with { Offset = at.Offset + 1 });
+            return document.Delete(at, at with { Offset = TextElements.After(text, at.Offset) });
         }
 
         var container = document.ContainerOf(at.Paragraph);

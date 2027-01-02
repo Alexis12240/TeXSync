@@ -252,7 +252,11 @@ public sealed partial class MainWindow
                     return;
                 }
 
-                _saving?.Wait();
+                if (_saving is { } saving)
+                {
+                    Task.WaitAny(saving); // Si falló, ya se dirá al volver a guardar.
+                }
+
                 if (_file is { } file)
                 {
                     file.Move(target);

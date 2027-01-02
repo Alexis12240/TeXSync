@@ -49,7 +49,13 @@ public sealed partial class MainWindow
     /// <summary>Ya se respondió a la pregunta de guardar: el siguiente cierre no pregunta.</summary>
     private bool _closing;
 
-    private bool Edited => _pdf is not null ? _pdf.IsEdited : Pages.Document is not null && !ReferenceEquals(Pages.Document, _saved);
+    /// <summary>Se está guardando o preguntando para cerrar: otro clic en cerrar no empieza de nuevo.</summary>
+    private bool _asking;
+
+    /// <summary>El documento cuyo PDF ya se intentó volver a crear al cerrar. Si no se pudo, el siguiente cierre no insiste.</summary>
+    private Document? _remadeAtClose;
+
+    private bool Edited => _pdf is not null ? _pdf.IsEdited : Pages.Document is not null && (!ReferenceEquals(Pages.Document, _saved) || (_codePending && IsLatex));
 
     private void BuildFileControls()
     {
@@ -164,6 +170,11 @@ public sealed partial class MainWindow
             var contents = await reading;
             FrameLog.Moment("documento leído y maquetado");
             var window = Place(contents, path);
+            if (window != this && HasContent)
+            {
+                ShowStatus(); // Aquí seguía diciendo «Abriendo...».
+            }
+
             FrameLog.Moment("documento puesto en la ventana");
             return window;
         }
@@ -367,6 +378,15 @@ public sealed partial class MainWindow
     /// <summary>Escribe la copia de recuperación si hay cambios sin guardar; si no hay, la borra.</summary>
     internal void WriteRecovery()
     {
+        try
+        {
+            FlushCode();
+        }
+        catch (Exception exception)
+        {
+            ReportOwn(exception); // También se llama tras un fallo: la copia es del último documento leído.
+        }
+
         if (!Edited)
         {
             DeleteRecovery();
@@ -525,6 +545,7 @@ public sealed partial class MainWindow
     private bool TryRecover(string id, string copy, string? original, string name, Action trying)
     {
         MainWindow? window = null;
+        ProjectFile? file = null;
         try
         {
             trying();
@@ -538,10 +559,19 @@ public sealed partial class MainWindow
             }
             else
             {
-                var file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
+                try
+                {
+                    file = original is not null && File.Exists(original) ? ProjectFile.Open(original) : null;
+                }
+                catch (Exception exception) when (FileErrors.IsOpening(exception))
+                {
+                    original = null; // El archivo de antes se dañó o está en uso: la copia está bien, y se guarda en otro.
+                }
+
                 var document = DocumentFile.Load(bytes, Path.ChangeExtension(name, Path.GetExtension(copy)), Path.GetDirectoryName(file?.DocumentPath ?? original));
                 window = FreeWindow();
                 window.Show(document, original, name, file);
+                file = null; // Ya es de la ventana.
                 window._saved = null;
             }
 
@@ -557,6 +587,7 @@ public sealed partial class MainWindow
         {
             // Sea lo que sea, la copia no se pierde ni impide abrir TeXSync ni las demás.
             ReportOwn(exception);
+            file?.Dispose();
             if (ReferenceEquals(window, this))
             {
                 ShowHome();
@@ -662,40 +693,89 @@ public sealed partial class MainWindow
             return;
         }
 
+        if (_asking)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        if (!SaveSideFile())
+        {
+            e.Cancel = true;
+            await WhileClosingAsync(async () =>
+            {
+                if (await Prompt.ChooseAsync(this, $"No se pudo guardar {_sideText?.Entry.Name}", "Si cierras ahora, se perderá lo que cambiaste en ese archivo.", [("Cerrar sin guardarlo", true)]) == true)
+                {
+                    _sideText = null;
+                    return true;
+                }
+
+                Updater.CancelRestart();
+                return false;
+            });
+            return;
+        }
+
         if (!Edited)
         {
             // Guardado solo, pero sin volver a crear aún el PDF del que salió. Si no se puede, se dice y el siguiente cierre no insiste.
-            if (_remakes is { } remakes && Pages.Document is { } document && !ReferenceEquals(remakes.Written, document))
+            if (_remakes is { } remakes && Pages.Document is { } document && !ReferenceEquals(remakes.Written, document) && !ReferenceEquals(_remadeAtClose, document))
             {
-                e.Cancel = _closing = true;
-                await RemakePdfAsync(document);
-                if (ReferenceEquals(_remakes?.Written, document))
+                e.Cancel = true;
+                _remadeAtClose = document;
+                await WhileClosingAsync(async () =>
                 {
-                    Close();
-                }
+                    await RemakePdfAsync(document);
+                    return ReferenceEquals(_remakes?.Written, document);
+                });
             }
 
             return;
         }
 
         e.Cancel = true;
-
-        // Con el autoguardado puesto y un archivo donde guardar no hay nada que preguntar, salvo que no se pueda. Un PDF no se guarda solo.
-        if (_pdf is null && Settings.AutoSave && _path is not null && await SaveAsync())
+        await WhileClosingAsync(async () =>
         {
-            CloseWithoutAsking();
-            return;
+            // Con el autoguardado puesto y un archivo donde guardar no hay nada que preguntar, salvo que no se pueda. Un PDF no se guarda solo.
+            if (_pdf is null && Settings.AutoSave && _path is not null && await SaveAsync())
+            {
+                return true;
+            }
+
+            switch (await AskToSaveAsync())
+            {
+                case true when await SaveAsync():
+                    return true;
+                case false:
+                    _closing = true;
+                    return true;
+                default:
+                    Updater.CancelRestart();
+                    return false;
+            }
+        });
+    }
+
+    /// <summary>
+    /// Hace lo que falta antes de cerrar y, si se puede, cierra. El cierre se vuelve a mirar: lo escrito mientras se guardaba
+    /// tampoco se pierde.
+    /// </summary>
+    private async Task WhileClosingAsync(Func<Task<bool>> finish)
+    {
+        bool close;
+        _asking = true;
+        try
+        {
+            close = await finish();
+        }
+        finally
+        {
+            _asking = false;
         }
 
-        switch (await AskToSaveAsync())
+        if (close)
         {
-            case true when await SaveAsync():
-            case false:
-                CloseWithoutAsking();
-                break;
-            default:
-                Updater.CancelRestart();
-                break;
+            Close();
         }
     }
 

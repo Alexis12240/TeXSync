@@ -103,7 +103,7 @@ internal static class Updater
             CheckedAt = DateTimeOffset.Now;
             Newest = latest?.Number;
             var offer = latest is not null && latest.Number > AppVersion.Current ? latest : null;
-            if (before == UpdateState.Ready && offer is not null && offer == Offer)
+            if (before == UpdateState.Ready && offer is not null && offer.Sha256 == Offer?.Sha256)
             {
                 Set(UpdateState.Ready);
                 return;
@@ -118,7 +118,14 @@ internal static class Updater
         }
         catch (Exception exception) when (Distribution.Download.IsExpected(exception))
         {
-            Fail(exception, "No se pudo buscar");
+            if (before == UpdateState.Ready)
+            {
+                Set(before); // La que ya está descargada se puede poner sin Internet.
+            }
+            else
+            {
+                Fail(exception, "No se pudo buscar");
+            }
         }
 
         if (channel != Settings.Channel)

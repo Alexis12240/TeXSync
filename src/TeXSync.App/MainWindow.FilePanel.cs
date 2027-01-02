@@ -253,6 +253,7 @@ public sealed partial class MainWindow
     {
         if (_pdf is not { } pdf)
         {
+            FlushCode();
             return Pages.Document;
         }
 

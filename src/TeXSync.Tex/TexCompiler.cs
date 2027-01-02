@@ -385,8 +385,18 @@ public sealed partial class TexCompiler : IDisposable
         if (tex.Find(program) is null)
         {
             Adding?.Invoke([program]);
-            await TexPackages.AddByNameAsync(tex, [program], token).ConfigureAwait(false);
-            Adding?.Invoke([]);
+            try
+            {
+                await TexPackages.AddByNameAsync(tex, [program], token).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                // Sin Internet, el PDF sale igual, con las citas sin resolver.
+            }
+            finally
+            {
+                Adding?.Invoke([]);
+            }
         }
 
         if (tex.Find(program) is not { } path)
@@ -397,7 +407,17 @@ public sealed partial class TexCompiler : IDisposable
         var list = Path.Combine(_folder, Name + ".bbl");
         var before = File.Exists(list) ? TexFiles.Read(list) : null;
         var (_, output) = await TexProcess.RunAsync(path, [Name], _folder, TimeSpan.FromMinutes(2), Paths(job, tex), token).ConfigureAwait(false);
-        if (await TexPackages.AddAsync(tex, TexPackages.Missing(output), n => Adding?.Invoke(n), token).ConfigureAwait(false) is { Count: > 0 })
+        IReadOnlyList<string> added = [];
+        try
+        {
+            added = await TexPackages.AddAsync(tex, TexPackages.Missing(output), n => Adding?.Invoke(n), token).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            Adding?.Invoke([]); // Igual que arriba.
+        }
+
+        if (added.Count > 0)
         {
             Adding?.Invoke([]);
             await TexProcess.RunAsync(path, [Name], _folder, TimeSpan.FromMinutes(2), Paths(job, tex), token).ConfigureAwait(false);

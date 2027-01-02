@@ -130,7 +130,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        _version = version;
+        // Sin la que se veía: Restaurar volvería a ella mientras se lee esta.
+        (_version, _versionDocument, _versionChanges) = (version, null, null);
         CloseSideFile();
         SyncSidePanel();
         var versions = file.Index.Versions;
@@ -217,6 +218,11 @@ public sealed partial class MainWindow
 
     private void ShowVersionChanges(bool changes)
     {
+        if (_versionDocument is null)
+        {
+            return; // Aún se está leyendo.
+        }
+
         VersionChangesText.Text = changes ? "Ocultar cambios" : "Mostrar cambios";
         if (IsLatex)
         {
@@ -224,7 +230,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        _versionPages?.Update(changes ? _versionChanges ?? _versionDocument! : _versionDocument!);
+        _versionPages?.Update(changes ? _versionChanges ?? _versionDocument : _versionDocument);
     }
 
     private void LeaveVersion()
