@@ -14,6 +14,7 @@ public sealed partial class MainWindow
 {
     private async void ExportPdf()
     {
+        FlushCode();
         if (Pages.Document is not { } document || await AskForOriginalAsync() is not { } original)
         {
             return;
@@ -58,6 +59,7 @@ public sealed partial class MainWindow
             return;
         }
 
+        FlushCode();
         var (printers, preferred) = Printers.List();
         var pages = _pdf is { } pdf ? PrintPages.Of(pdf) : PrintPages.Of(Pages.Document!);
         var dialog = new PrintDialog(printers, preferred, pages, Math.Max(_pdf?.ShownPage ?? Pages.CaretPage, 1), Printers.CanDuplex);

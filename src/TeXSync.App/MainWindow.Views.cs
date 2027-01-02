@@ -157,6 +157,11 @@ public sealed partial class MainWindow
             {
                 Rearrange(ArrangeViews, views: true);
             }
+
+            if (IsLatex)
+            {
+                SearchAgain(); // Del código a las páginas, o al revés.
+            }
         };
         Views.Sliding += share =>
         {
@@ -204,6 +209,12 @@ public sealed partial class MainWindow
                 {
                     TexPdfSoon(); // No espera a que se relean las páginas.
                 }
+            }
+            else
+            {
+                // Sin compilar mientras se escribe, las páginas no cambian, y son sus cambios los que se guardan solos.
+                SyncTitleBar();
+                ScheduleAutoSave();
             }
         };
         _codeTimer.Interval = TimeSpan.FromMilliseconds(300);

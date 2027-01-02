@@ -249,16 +249,20 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ChangeFiles(Action<ProjectFile> change, string done)
+    /// <returns>Falso si no se pudo; ya se dijo por qué.</returns>
+    private bool ChangeFiles(Action<ProjectFile> change, string done)
     {
         if (_file is not { } file)
         {
-            return;
+            return false;
         }
+
+        var changed = false;
 
         try
         {
             change(file);
+            changed = true;
             RereadFiles();
             Status.Text = done;
             CheckSoon(); // Puede ser la imagen o la bibliografía que faltaba.
@@ -269,6 +273,7 @@ public sealed partial class MainWindow
         }
 
         SyncFiles();
+        return changed;
     }
 
     /// <summary>En LaTeX los archivos de al lado son parte del documento: se vuelve a leer con ellos.</summary>
@@ -282,22 +287,22 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void OpenEntry(FileEntry entry)
+    internal async void OpenEntry(FileEntry entry)
     {
+        if (entry.Kind != FileKind.Document && !CloseSideFile())
+        {
+            return;
+        }
+
         switch (entry.Kind)
         {
-            case FileKind.Main:
-                CloseSideFile();
-                break;
             case FileKind.Image when entry.IsPdf && entry.Path is { } path:
-                CloseSideFile();
                 ChooseSide(path); // Un PDF es para leerlo entero, no para ver su primera hoja como una imagen.
                 break;
             case FileKind.Document when entry.Path is { } path:
                 _ = OpenFileAsync(path);
                 break;
             case FileKind.Text when entry.Path is { } path:
-                CloseSideFile();
                 try
                 {
                     var text = await File.ReadAllTextAsync(path);
@@ -314,7 +319,6 @@ public sealed partial class MainWindow
 
                 break;
             case FileKind.Image:
-                CloseSideFile();
                 if (await Task.Run(() => entry.Draw(4000)) is { } drawn)
                 {
                     var image = new Image { Source = drawn.Picture, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Avalonia.Thickness(24) };
@@ -341,32 +345,43 @@ public sealed partial class MainWindow
         CloseFileButton.Focus();
     }
 
-    /// <summary>Cierra el archivo abierto sobre el documento; lo cambiado en él se guarda.</summary>
-    private void CloseSideFile()
+    /// <summary>Cierra el archivo abierto sobre el documento; lo cambiado en él se guarda. Si no se puede, sigue abierto y devuelve falso.</summary>
+    private bool CloseSideFile()
     {
         if (!FilePane.IsVisible)
         {
-            return;
+            return true;
         }
 
-        SaveSideFile();
+        if (!SaveSideFile())
+        {
+            return false;
+        }
+
         _sideText = null;
         FilePane.IsVisible = false;
         FileViewHost.Child = null;
         FocusText();
+        return true;
     }
 
-    private void SaveSideFile()
+    /// <returns>Falso si había algo que guardar y no se pudo.</returns>
+    private bool SaveSideFile()
     {
         if (_sideText is not { } open || open.Editor.Text == open.Text)
         {
-            return;
+            return true;
         }
 
         var text = open.Editor.Text;
-        ChangeFiles(file => file.WriteFile(open.Entry.Relative, text), $"Se guardó {open.Entry.Name}.");
+        if (!ChangeFiles(file => file.WriteFile(open.Entry.Relative, text), $"Se guardó {open.Entry.Name}."))
+        {
+            return false;
+        }
+
         _sideText = open with { Text = text };
         SaveFileButton.IsEnabled = false;
+        return true;
     }
 
     /// <summary>Pone una imagen donde está el cursor: en la página o, en LaTeX, como una figura con su código.</summary>

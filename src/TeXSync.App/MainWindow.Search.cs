@@ -124,8 +124,9 @@ public sealed partial class MainWindow
                 ShowMatches();
             }
         };
-        _code.Written += (_, _) =>
+        _code.TextShown += (_, _) =>
         {
+            // También el que cambia al escribir en las páginas: lo encontrado antes ya no estaría en su sitio.
             if (_searching && SearchesCode)
             {
                 FindInCode();
@@ -250,6 +251,17 @@ public sealed partial class MainWindow
         }
 
         (string.IsNullOrEmpty(SearchBox.Text) ? IndexTab : MatchesTab).IsChecked = true;
+
+        SearchAgain();
+    }
+
+    /// <summary>Busca lo mismo donde se ve ahora: el código, las páginas o el PDF.</summary>
+    private void SearchAgain()
+    {
+        if (!_searching)
+        {
+            return;
+        }
 
         var options = new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true);
         if (_pdf is { } pdf)

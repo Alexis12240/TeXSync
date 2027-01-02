@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Text;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using TeXSync.App;
 using TeXSync.Formats.Latex;
@@ -16,6 +17,38 @@ public sealed class CodeViewTests
     private static string TextOf(Document document) => string.Join('\n', document.Blocks.OfType<Paragraph>().Select(p => p.PlainText));
 
     private static Document Read(string code) => LatexFile.Load(Encoding.UTF8.GetBytes(code));
+
+    [Fact]
+    public void A_search_in_the_code_follows_what_is_written_in_the_pages_and_the_view() => Headless.Run(() =>
+    {
+        var window = new MainWindow();
+        window.Show();
+        window.Show(Read(Source), null, "Prueba.tex");
+        Dispatcher.UIThread.RunJobs();
+        window.CodePane.Focus();
+        window.FindButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        window.SearchBox.Text = "párrafo";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("2 resultados", window.SearchStatus.Text);
+
+        // Desde las páginas se borra el final, donde estaba lo encontrado.
+        window.Pages.Focus();
+        window.Pages.SelectAll();
+        window.KeyTextInput("Un párrafo");
+        Until(() => !window.CodePane.Text.Contains("Segundo", StringComparison.Ordinal));
+        Assert.Equal("1 resultado", window.SearchStatus.Text);
+        window.ReplaceBox.Text = "texto";
+        window.ReplaceAllButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        Assert.Contains("Un texto", window.CodePane.Text, StringComparison.Ordinal);
+        Until(() => window.Pages.Document!.PlainText.Contains("Un texto", StringComparison.Ordinal));
+
+        window.SearchBox.Text = "texto";
+        Dispatcher.UIThread.RunJobs();
+        window.Views.Mode = ViewMode.Preview;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("1 resultado", window.SearchStatus.Text);
+        window.CloseWithoutAsking();
+    });
 
     [Fact]
     public void The_code_written_is_the_code_saved()

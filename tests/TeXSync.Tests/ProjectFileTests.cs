@@ -122,4 +122,97 @@ public sealed class ProjectFileTests : IDisposable
         Assert.False(File.Exists(Path.Combine(file.Home, "medidas.csv")));
         Assert.Contains(file.Index.Versions, v => v.Parts.Any(p => p.Name.EndsWith("medidas.csv", StringComparison.Ordinal)));
     });
+
+    [Fact]
+    public void A_damaged_history_does_not_stop_saving_and_a_copy_of_it_is_kept() => InOwnHistory(() =>
+    {
+        var path = At("informe.docx");
+        DocumentFile.Save(Word("Original"), path);
+        using (var file = ProjectFile.Open(path))
+        {
+            file.Save(Word("Uno"), [], "Ana");
+        }
+
+        byte[] damaged = [1, 2, 3];
+        File.WriteAllBytes(Assert.Single(Directory.GetFiles(ProjectFile.HistoryFolder)), damaged);
+        using var again = ProjectFile.Open(path);
+        again.Save(Word("Dos"), [], "Ana", automatic: true);
+        again.Save(Word("Tres"), [], "Ana", automatic: true);
+
+        Assert.Equal("Tres", Text(DocumentFile.Load(path)).Trim());
+        Assert.Equal("Uno", Text(again.Load(again.Index.Versions[^1])).Trim());
+        Assert.Equal(damaged, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Path.Combine(ProjectFile.HistoryFolder, "Dañados")))));
+    });
+
+    [Fact]
+    public void A_project_damaged_while_it_is_open_is_saved_again() => InOwnHistory(() =>
+    {
+        using var file = ProjectFile.New(At("a.tsync"));
+        file.Save(Word("Uno"), [], "Ana", "Primera", marked: true);
+        File.WriteAllBytes(At("a.tsync"), [1, 2, 3]);
+        file.Save(Word("Dos"), [], "Ana");
+        Assert.Equal("Dos", Text(DocumentFile.Load(At("a.tsync"))).Trim());
+    });
+
+    [Fact]
+    public void Saving_a_copy_over_the_first_file_does_not_repeat_its_versions() => InOwnHistory(() =>
+    {
+        using var first = ProjectFile.New(At("a.tsync"));
+        first.Save(Word("Uno"), [], "Ana", "Primera", marked: true);
+        using var copy = ProjectFile.New(At("b.tsync"), first);
+        copy.Save(Word("Dos"), [], "Ana", "Segunda", marked: true);
+
+        // Sobre el primero, que ya tenía una de las dos.
+        using var target = ProjectFile.Open(At("a.tsync"));
+        using var back = ProjectFile.New(At("c.docx"), copy);
+        back.Save(Word("Tres"), [], "Ana");
+        using var over = ProjectFile.New(At("c.docx"), back);
+        Assert.Equal(over.Index.Versions.Length, over.Index.Versions.Select(v => v.Id).Distinct().Count());
+    });
+
+    [Fact]
+    public void A_save_that_fails_leaves_the_file_as_it_was_and_nothing_beside_it()
+    {
+        File.WriteAllText(At("a.docx"), "antes");
+        Assert.Throws<InvalidOperationException>(() => SafeFile.Write(At("a.docx"), stream =>
+        {
+            stream.WriteByte(1);
+            throw new InvalidOperationException();
+        }));
+        Assert.Equal("antes", File.ReadAllText(Assert.Single(Directory.GetFiles(_folder))));
+    }
+
+    [Fact]
+    public void What_was_written_in_a_file_beside_the_document_is_saved_when_the_window_closes() => InOwnHistory(() =>
+    {
+        DocumentFile.Save(Word("Uno"), At("a.docx"));
+        File.WriteAllText(At("notas.txt"), "antes");
+        var window = new MainWindow();
+        window.Show();
+        window.Show(DocumentFile.Load(At("a.docx")), At("a.docx"));
+        window.OpenEntry(new FileEntry(FileKind.Text, "notas.txt", "notas.txt", At("notas.txt"), 5, 0, null));
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            return window.FileViewHost.Child is CodeEditor;
+        }, TimeSpan.FromSeconds(10)));
+        ((CodeEditor)window.FileViewHost.Child!).Replace(0, 5, "después");
+        window.Close();
+        Assert.Equal("después", File.ReadAllText(At("notas.txt")));
+        Assert.False(window.IsVisible);
+    });
+
+    private void InOwnHistory(Action test) => Headless.Run(() =>
+    {
+        var before = ProjectFile.HistoryFolder;
+        ProjectFile.HistoryFolder = Directory.CreateDirectory(At("historial")).FullName;
+        try
+        {
+            test();
+        }
+        finally
+        {
+            ProjectFile.HistoryFolder = before;
+        }
+    });
 }
