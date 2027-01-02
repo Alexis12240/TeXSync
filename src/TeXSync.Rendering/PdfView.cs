@@ -164,7 +164,7 @@ public sealed partial class PdfView : UserControl, IDisposable
             _detail = null;
         }
 
-        _letters.Clear();
+        ForgetText();
         _fields.Clear();
         _marks.Clear();
         (_anchor, _caret, _chosen) = (null, null, null);
@@ -439,7 +439,7 @@ public sealed partial class PdfView : UserControl, IDisposable
         if (page is { } one)
         {
             _stamps[one]++;
-            _letters.Remove(one);
+            ForgetText(one);
             _fields.Remove(one);
             _marks.Remove(one);
         }
@@ -448,7 +448,7 @@ public sealed partial class PdfView : UserControl, IDisposable
             var count = _sizes.Length;
             ReadSizes();
             _stamps = [.. Enumerable.Range(0, _sizes.Length).Select(i => _stamps.ElementAtOrDefault(i) + 1)];
-            _letters.Clear();
+            ForgetText();
             _fields.Clear();
             _marks.Clear();
             _detail = null;

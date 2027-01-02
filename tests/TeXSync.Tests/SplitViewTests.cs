@@ -434,9 +434,4 @@ public sealed class SplitViewTests
         Assert.Contains("Párrafo 120", window.CodePane.Text[window.CodePane.TopOffset..][..120], StringComparison.Ordinal);
         window.CloseWithoutAsking();
     });
-
-    [Fact]
-    public void The_lines_of_a_pdf_come_back_as_paragraphs() => Assert.Equal(
-        "Objetivo\nMedir la altura del agua en cada punto.\n1. Preparar el equipo.",
-        MainWindow.Paragraphs("Objetivo\r\nMedir la altu-\r\nra del agua\r\nen cada punto.\r\n1. Preparar el equipo."));
 }

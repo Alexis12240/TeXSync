@@ -8,7 +8,20 @@ using System.Text;
 namespace TeXSync.Pdfium;
 
 /// <summary>Una letra de una página, en el orden de lectura del archivo; un fin de línea es <c>\n</c> y no ocupa sitio.</summary>
-public readonly record struct PdfLetter(string Text, PdfBox Box);
+public readonly record struct PdfLetter(string Text, PdfBox Box)
+{
+    /// <summary>Altura de su línea base; 0 si no se sabe.</summary>
+    public double Baseline { get; init; }
+
+    /// <summary>Tamaño con el que se ve, en puntos; 0 si no se sabe.</summary>
+    public double Size { get; init; }
+
+    /// <summary>Se lee de abajo arriba, de arriba abajo o inclinada.</summary>
+    public bool IsTurned { get; init; }
+
+    /// <summary>Lo que pinta un signo grande de una fórmula, que cuelga de su línea base; <c>null</c> en los demás.</summary>
+    public PdfBox? Ink { get; init; }
+}
 
 public enum PdfMarkKind
 {
@@ -181,7 +194,7 @@ public sealed unsafe class PdfEditor : IDisposable
     {
         lock (PdfFile.Gate)
         {
-            return [.. Read<PdfLetter[]>(page, (found, text) => [.. Enumerable.Range(0, Native.FPDFText_CountChars(text)).Select(i => Letter(found, text, i))]) ?? []];
+            return [.. Read<PdfLetter[]>(page, (found, text) => [.. Enumerable.Range(0, Native.FPDFText_CountChars(text)).Select(i => Letter(found, text, i)).Select((l, i) => found.Place(text, i, l))]) ?? []];
         }
     }
 

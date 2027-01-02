@@ -47,6 +47,9 @@ internal static class Spelling
         }
     }
 
+    /// <summary>Si es una palabra en alguno de los idiomas incluidos.</summary>
+    public static bool Knows(string word) => SpellChecker.For("es")?.Check(word) == true || SpellChecker.For("en")?.Check(word) == true || Personal.Value.Contains(word);
+
     public static IReadOnlyList<string> Suggest(string word, string? language) =>
         SpellChecker.For(Language(language))?.Suggest(word) ?? [];
 
