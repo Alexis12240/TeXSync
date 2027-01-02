@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using TeXSync.Model;
 using Image = TeXSync.Model.Image;
@@ -45,7 +46,16 @@ internal sealed partial class DocumentEditor
     private readonly Func<TextPosition, TextPosition> _given;
     private readonly List<State> _undo = [];
     private readonly Stack<State> _redo = new();
-    private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>>? _lines;
+
+    /// <summary>Las líneas de cada página por párrafo. Al editar casi todas las páginas siguen siendo las mismas.</summary>
+    private readonly ConditionalWeakTable<LaidOutPage, Dictionary<BlockPath, List<TextPrimitive>>> _bodyLines = [];
+
+    /// <summary>Lo mismo en el encabezado, el pie o la nota que se edita, por número de página.</summary>
+    private readonly Dictionary<int, Dictionary<BlockPath, List<TextPrimitive>>> _storyLines = [];
+
+    /// <summary>La página en la que se encontró el último párrafo que se buscó: el siguiente suele estar cerca.</summary>
+    private int _nearPage;
+    private (Document Document, List<int?> Ends)? _sections;
     private string? _lastEdit;
     private (State Start, IDrawn Image, ImageHandle Handle, Point From)? _drag;
 
@@ -408,7 +418,12 @@ internal sealed partial class DocumentEditor
             }
 
             var index = (_note is null ? Caret : _bodyCaret)?.Paragraph.Steps[0] ?? 0;
-            return Whole.SectionHeaders().First(s => s.Section is not { } last || last >= index).Section;
+            if (_sections is not { } sections || !ReferenceEquals(sections.Document, Whole))
+            {
+                _sections = sections = (Whole, [.. Whole.SectionHeaders().Select(s => s.Section)]); // La regla lo pregunta cada vez que se dibuja.
+            }
+
+            return sections.Ends.Find(s => s is not { } last || last >= index);
         }
     }
 
@@ -1149,7 +1164,6 @@ internal sealed partial class DocumentEditor
         var x = box.X;
         var caret = Caret!.Value.Paragraph;
         var story = Document.StoryOf(caret);
-        var lines = Lines().Where(l => Document.StoryOf(new BlockPath(l.Line.Path)).AsSpan().SequenceEqual(story.AsSpan())).ToList();
         var cell = Document.CellAt(caret);
         Func<BlockPath, bool>[] tiers =
         [
@@ -1164,10 +1178,10 @@ internal sealed partial class DocumentEditor
             for (var p = page; p >= 0 && p < Pages.Length; p += direction)
             {
                 var height = Pages[p].Size.Height;
-                var candidates = lines
-                    .Where(l => l.Page == p && (p != page || (direction < 0 ? l.Line.Bounds.Bottom <= box.Top + 0.5 : l.Line.Bounds.Top >= box.Bottom - 0.5)))
-                    .Select(l => l.Line)
-                    .Where(l => tier(new BlockPath(l.Path)))
+                var candidates = LinesOn(p)
+                    .Where(l => Document.StoryOf(l.Key).AsSpan().SequenceEqual(story.AsSpan()) && tier(l.Key))
+                    .SelectMany(l => l.Value)
+                    .Where(l => p != page || (direction < 0 ? l.Bounds.Bottom <= box.Top + 0.5 : l.Bounds.Top >= box.Bottom - 0.5))
                     .ToList();
                 if (candidates.Count == 0)
                 {
@@ -1867,7 +1881,7 @@ internal sealed partial class DocumentEditor
         Document = _note is { } edited ? Whole.NoteDocument(edited) : _story is { } story ? Whole.StoryDocument(story) : Whole;
         if (changed || switched)
         {
-            _lines = null;
+            _storyLines.Clear();
             _storyPage = StoryPage(_storyPage);
         }
 
@@ -2414,10 +2428,10 @@ internal sealed partial class DocumentEditor
             point = shape.ToText(point);
         }
 
-        var found = Lines().Where(l => l.Page == page && (inside?.Contains(l.Line) ?? Document.StoryOf(new BlockPath(l.Line.Path)).IsEmpty))
-            .OrderBy(l => (1000 * VerticalDistance(l.Line.Bounds, point.Y)) + HorizontalDistance(l.Line.Box, point.X))
-            .Select(l => l.Line)
-            .FirstOrDefault();
+        var found = LinesOn(page).Where(l => inside is not null || Document.StoryOf(l.Key).IsEmpty)
+            .SelectMany(l => l.Value)
+            .Where(l => inside?.Contains(l) ?? true)
+            .MinBy(l => (1000 * VerticalDistance(l.Bounds, point.Y)) + HorizontalDistance(l.Box, point.X));
         return found is null ? null : (found, point.X);
     }
 
@@ -2431,7 +2445,7 @@ internal sealed partial class DocumentEditor
     /// </summary>
     private (int Page, TextPrimitive? Line)? CaretLine(TextPosition? at = null)
     {
-        if ((at ?? Caret) is not { } caret || !LinesByParagraph().TryGetValue(caret.Paragraph, out var lines))
+        if ((at ?? Caret) is not { } caret || LinesOf(caret.Paragraph) is not { Count: > 0 } lines)
         {
             return null;
         }
@@ -2476,39 +2490,76 @@ internal sealed partial class DocumentEditor
     /// <summary>Ancho del borde de una forma con texto por el que se agarra para moverla.</summary>
     private const double BorderGrip = 5;
 
-    /// <summary>Líneas de párrafos editables en todas las páginas.</summary>
-    private IEnumerable<(int Page, TextPrimitive Line)> Lines() => LinesByParagraph().Values.SelectMany(l => l);
-
-    private Dictionary<BlockPath, List<(int Page, TextPrimitive Line)>> LinesByParagraph()
+    /// <summary>Líneas de los párrafos editables de una página.</summary>
+    private Dictionary<BlockPath, List<TextPrimitive>> LinesOn(int page)
     {
-        if (_lines is not null)
+        if (_story is null && _note is null)
         {
-            return _lines;
+            return _bodyLines.GetValue(Pages[page], _ => Read());
         }
 
-        _lines = [];
-        // Un encabezado o pie se repite en muchas páginas: se edita en la de su cursor.
-        var pages = _story is null ? Enumerable.Range(0, Pages.Length) : _storyPage < Pages.Length ? [_storyPage] : [];
-        foreach (var page in pages)
+        if (!_storyLines.TryGetValue(page, out var known))
         {
+            // Un encabezado o pie se repite en muchas páginas: se edita en la de su cursor.
+            _storyLines[page] = known = _story is null || page == _storyPage ? Read() : [];
+        }
+
+        return known;
+
+        Dictionary<BlockPath, List<TextPrimitive>> Read()
+        {
+            var lines = new Dictionary<BlockPath, List<TextPrimitive>>();
             foreach (var line in PageLines(page))
             {
                 var path = new BlockPath(line.Path);
-                if (!_lines.TryGetValue(path, out var list))
+                if (!lines.TryGetValue(path, out var list))
                 {
                     if (Document.BlockAt(path) is not Paragraph)
                     {
                         continue;
                     }
 
-                    _lines[path] = list = [];
+                    lines[path] = list = [];
                 }
 
-                list.Add((page, line));
+                list.Add(line);
+            }
+
+            return lines;
+        }
+    }
+
+    /// <summary>Las líneas de un párrafo, que van en páginas seguidas. Se busca desde donde estaba el anterior hacia los dos lados.</summary>
+    private List<(int Page, TextPrimitive Line)> LinesOf(BlockPath paragraph)
+    {
+        var found = new List<(int Page, TextPrimitive Line)>();
+        var near = Math.Clamp(_nearPage, 0, Math.Max(Pages.Length - 1, 0));
+        for (var distance = 0; distance < Pages.Length; distance++)
+        {
+            foreach (var page in distance == 0 ? [near] : (ReadOnlySpan<int>)[near - distance, near + distance])
+            {
+                if (page < 0 || page >= Pages.Length || !LinesOn(page).ContainsKey(paragraph))
+                {
+                    continue;
+                }
+
+                _nearPage = page;
+                var first = page;
+                while (first > 0 && LinesOn(first - 1).ContainsKey(paragraph))
+                {
+                    first--;
+                }
+
+                for (var p = first; p < Pages.Length && LinesOn(p).TryGetValue(paragraph, out var lines); p++)
+                {
+                    found.AddRange(lines.Select(l => (p, l)));
+                }
+
+                return found;
             }
         }
 
-        return _lines;
+        return found;
     }
 
     private static int WordBoundary(string text, int offset, int direction)

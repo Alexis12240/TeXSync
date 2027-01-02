@@ -87,7 +87,10 @@ public static class OfficeFonts
     /// La primera de esas familias que haya. Toda letra se pide por aquí: Avalonia recuerda la que puso en lugar de una que
     /// no encontró, y cargarla después ya no la cambia.
     /// </summary>
-    public static FontFamily Family(params IEnumerable<string> names) => new FontFamily(string.Join(", ", names.Select(name => Load(name) ?? name)));
+    public static FontFamily Family(params IEnumerable<string> names) => Known.GetOrAdd(string.Join(", ", names), static (_, names) => new FontFamily(string.Join(", ", names.Select(name => Load(name) ?? name))), names);
+
+    /// <summary>Cada párrafo pide la suya, y Avalonia las crea de una en una aunque se maquete en varios hilos.</summary>
+    private static readonly ConcurrentDictionary<string, FontFamily> Known = new(StringComparer.Ordinal);
 
     /// <summary>Carga la familia si Office la tiene y el sistema no.</summary>
     /// <returns>Cómo pedírsela a Avalonia, o <c>null</c> si basta con su nombre.</returns>

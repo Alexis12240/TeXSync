@@ -300,7 +300,7 @@ internal sealed partial class DocumentEditor
         else if (page != _storyPage)
         {
             _storyPage = page;
-            _lines = null;
+            _storyLines.Clear();
         }
 
         return true;

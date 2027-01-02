@@ -129,13 +129,14 @@ public sealed partial class MainWindow
     /// <summary>Pone el grupo Párrafo de Disposición al día con el párrafo del cursor.</summary>
     private void SyncParagraphControls(ParagraphStyle? style)
     {
-        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, BulletsMenuButton, NumberingMenuButton, IncreaseIndentButton, DecreaseIndentButton, LineSpacingButton, SpecialIndentButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
+        foreach (var control in new Control[] { ParagraphLauncher, LayoutParagraphLauncher, BulletsButton, NumberingButton, BulletsMenuButton, NumberingMenuButton, IncreaseIndentButton, LineSpacingButton, SpecialIndentButton, IndentLeftBox, IndentRightBox, SpaceBeforeBox, SpaceAfterBox })
         {
             control.IsEnabled = style is not null;
         }
 
         if (style is null)
         {
+            DecreaseIndentButton.IsEnabled = false;
             return;
         }
 

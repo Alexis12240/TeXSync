@@ -86,6 +86,8 @@ internal sealed partial class PageLayout
                 .ToDictionary(f => f.Key, f => (f.Value.Page, f.Value.Obstacle));
             if (pass == 3 || (early.Count == _early.Count && early.All(f => _early.TryGetValue(f.Key, out var was) && was.Page == f.Value.Page)))
             {
+                // Con objetos que apartan texto anterior a su ancla unas páginas dependen de otras: entonces no hay nada que aprovechar.
+                _cache.Last = _trace ?? _cache.Last;
                 return pages;
             }
 

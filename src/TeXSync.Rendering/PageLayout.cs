@@ -138,7 +138,7 @@ internal sealed partial class PageLayout
         Paragraph? before = null;
         foreach (var block in blocks)
         {
-            if (block is Table table)
+            if (block is Table table && !IsPlain(table))
             {
                 foreach (var cell in table.Rows.SelectMany(r => r.Cells))
                 {
@@ -199,7 +199,7 @@ internal sealed partial class PageLayout
     {
         foreach (var block in blocks)
         {
-            if (block is Table table)
+            if (block is Table table && !IsPlain(table))
             {
                 foreach (var row in table.Rows)
                 {
@@ -239,13 +239,13 @@ internal sealed partial class PageLayout
     /// <summary>En cuántas celdas está lo que se maqueta: una tabla dentro de otra empieza en el borde de su celda.</summary>
     private int _nesting;
 
-    /// <summary>Aspecto que el estilo de su tabla da a la celda que se maqueta, y con qué clave se guarda en la caché.</summary>
-    private (TablePart Part, string Key)? _cell;
+    /// <summary>Aspecto que el estilo de su tabla da a la celda que se maqueta.</summary>
+    private TablePart? _cell;
 
     /// <summary>Estilo del párrafo con el color y la escala de su forma.</summary>
     private ParagraphStyle StyleOf(Paragraph paragraph)
     {
-        var style = _document.Styles.Resolve(paragraph, _cell?.Part);
+        var style = _document.Styles.Resolve(paragraph, _cell);
         return _context == (null, 1, 0) ? style : style with
         {
             Color = _context.Color ?? style.Color,
@@ -283,9 +283,15 @@ internal sealed partial class PageLayout
                     _labels[paragraph] = label;
                 }
 
-                CountShapes(paragraph.Inlines.OfType<PreservedInline>().Select(i => i.Shape).OfType<Shape>());
+                foreach (var inline in paragraph.Inlines)
+                {
+                    if (inline is PreservedInline { Shape: { } shape })
+                    {
+                        CountShapes([shape]);
+                    }
+                }
             }
-            else if (block is Table table)
+            else if (block is Table table && !IsPlain(table))
             {
                 foreach (var cell in table.Rows.SelectMany(r => r.Cells))
                 {
@@ -293,6 +299,19 @@ internal sealed partial class PageLayout
                 }
             }
         }
+    }
+
+    /// <summary>La tabla no lleva listas, notas, formas ni párrafos con marco: no hay que recorrerla para contar ni para unir bordes.</summary>
+    private bool IsPlain(Table table)
+    {
+        return !_placed && _cache.IsPlain(table, _document.Styles, Look);
+
+        bool Look(Table table) => table.Rows.All(r => r.Cells.All(c => c.Blocks.All(b => b switch
+        {
+            Paragraph paragraph => _document.Styles.ListOf(paragraph) is null && !Framed(_document.Styles.Resolve(paragraph)) && !paragraph.Inlines.Any(i => i is Note or PreservedInline { Shape: not null }),
+            Table inner => Look(inner),
+            _ => true,
+        })));
     }
 
     /// <summary>Números de lista y de nota que salen en un bloque: si cambian, el bloque se vuelve a maquetar.</summary>
@@ -313,7 +332,7 @@ internal sealed partial class PageLayout
                 string.Join('\u0002', paragraph.Inlines.OfType<Note>().Select(n => _notes.GetValueOrDefault(n))
                     .Prepend(_openings.GetValueOrDefault(paragraph)).Prepend(_labels.TryGetValue(paragraph, out var own) ? own.Text : null)),
             Paragraph paragraph => _labels.TryGetValue(paragraph, out var label) ? label.Text : null,
-            Table table => string.Join('\u0001', table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Select(LabelsOf)),
+            Table table => IsPlain(table) ? null : string.Join('\u0001', table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Select(LabelsOf)),
             _ => null,
         };
     }
@@ -424,10 +443,10 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>Página, encabezados (ya heredados) y comienzo de una sección.</summary>
-    private sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start, int? Paragraph);
+    internal sealed record SectionLayout(PageSetup Page, HeaderSet Headers, SectionStart Start, int? Paragraph);
 
     /// <summary>Página en construcción: su geometría y su encabezado y pie.</summary>
-    private sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer, PageBorders? Borders)
+    internal sealed record Sheet(Rect Page, Rect Content, PageMargins Margins, HeaderFooter? Header, HeaderFooter? Footer, PageBorders? Borders)
     {
         public HeaderSlot HeaderSlot { get; init; }
 
@@ -763,11 +782,37 @@ internal sealed partial class PageLayout
             obstacles.Clear();
         }
 
-        Start();
+        // Como la otra vez hasta el primer cambio, y desde donde vuelva a serlo después del último.
+        var recorder = Recorder.For(this, sections);
+        var resumed = recorder?.Resume(sheets, items, spans);
+        if (resumed is not null)
+        {
+            (section, sheet, y, columnTop, lowest, gap, apart) = (resumed.Section, resumed.Sheet, resumed.Y, resumed.ColumnTop, resumed.Lowest, resumed.Gap, resumed.Apart);
+            (empty, breakPending, columnPending, opening, kept) = (resumed.Empty, resumed.BreakPending, resumed.ColumnPending, resumed.Opening, resumed.Kept);
+            (lineNumber, nextNumber, firstOfSection) = (resumed.LineNumber, resumed.NextNumber, false);
+        }
+        else
+        {
+            Start();
+        }
+
+        var reused = false;
         (int Index, IReadOnlyList<Chunk> Chunks, DropCap Drop)? dropCap = null;
         var repeated = ImmutableArray<Chunk>.Empty; // El encabezado que repite la tabla anterior.
-        for (var index = 0; index < _document.Blocks.Length; index++)
+        for (var index = resumed?.Index ?? 0; index < _document.Blocks.Length; index++)
         {
+            if (recorder is not null && !recorder.Has(sheets.Count) && obstacles.Count == 0 && notes.Count == 0 && reserved == 0 && dropCap is null && repeated.IsEmpty
+                && slideColumn is null && sections[section].Page.Columns is null && sections[sheet.SectionIndex].Page is { Columns: null, VerticalAlignment: PageAlignment.Top })
+            {
+                var mark = new Mark(index, section, sheets.Count, items.Count, sheet, y, columnTop, lowest, gap, apart, empty, breakPending, columnPending, opening, kept, lineNumber, nextNumber);
+                if (recorder.Reach(mark, sheets, items, spans))
+                {
+                    reused = true;
+                    break;
+                }
+            }
+
+            recorder?.Look(index + 1);
             ReadOnlySpan<int> path = [index];
             var block = _document.Blocks[index];
             Enter(block.Column);
@@ -784,6 +829,7 @@ internal sealed partial class PageLayout
 
                 Put(aside, index);
                 index += aside.Blocks - 1;
+                recorder?.Look(index + 1);
                 continue;
             }
 
@@ -1056,7 +1102,11 @@ internal sealed partial class PageLayout
             }
         }
 
-        Finish(last: true);
+        if (!reused)
+        {
+            Finish(last: true);
+        }
+
         while (notes.Count > 0)
         {
             Start();
@@ -1065,7 +1115,7 @@ internal sealed partial class PageLayout
 
         var count = sheets.Count;
         var chapters = new Dictionary<int, string?>(); // Último título numerado de cada nivel que usan las secciones.
-        return [.. sheets.Select((s, i) =>
+        ImmutableArray<LaidOutPage> pages = [.. sheets.Select((s, i) =>
         {
             var numbering = s.Sheet.Numbering;
             foreach (var level in sections.Select(x => x.Page.Numbering.ChapterLevel).OfType<int>().Distinct())
@@ -1082,11 +1132,18 @@ internal sealed partial class PageLayout
                 number = numbering.Text(fields.Page, fields.Chapter);
             }
 
+            if (recorder?.Kept(i, s, header, footer, number) is { } same)
+            {
+                return same;
+            }
+
             return new LaidOutPage(s.Sheet.Page.Size, s.Sheet.Content, s.Items.InsertRange(0, PageBorder(s.Sheet)))
             {
                 Header = header, Footer = footer, Section = s.Sheet.Section, Number = number, Swapped = s.Sheet.Swapped, Backdrop = Backdrop(s.Sheet), Prompts = Prompts(s.Sheet),
             };
         })];
+        _trace = recorder?.Trace(sheets, spans, pages);
+        return pages;
     }
 
     /// <summary>Número del primer título de un nivel que hay en una página (o del último), sin su punto; <c>null</c> si no hay.</summary>
@@ -1262,6 +1319,7 @@ internal sealed partial class PageLayout
                 return height;
             }
 
+            _looked = Math.Max(_looked, b + 1);
             list = [.. Spaced(_document.Blocks, b, LayoutBlock(_document.Blocks[b], width))];
             start = 0;
             if (_document.Blocks[b] is Paragraph anchor && Reach(anchor, default, default, 0) is > 0 and var reach)
@@ -1548,8 +1606,7 @@ internal sealed partial class PageLayout
             labels += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"\u0004{_context.Color}\u0004{_context.Scale}\u0004{_context.Tighter}");
         }
 
-        labels += _cell?.Key;
-        if (_fields is null && _cache.Find(block, width, _document, labels) is { } cached)
+        if (_fields is null && _cache.Find(block, width, _document, labels, _cell) is { } cached)
         {
             return cached;
         }
@@ -1571,7 +1628,7 @@ internal sealed partial class PageLayout
 
         if (_fields is null)
         {
-            _cache.Store(block, width, _document, labels, chunks);
+            _cache.Store(block, width, _document, labels, _cell, chunks);
         }
 
         return chunks;
@@ -2124,7 +2181,7 @@ internal sealed partial class PageLayout
                 }
 
                 var outer = _cell;
-                _cell = part is null ? null : (part, "\u0005" + part);
+                _cell = part;
                 _nesting++;
                 var lines = cell.Merge == VerticalMerge.Continue ? new Strip([]) : new Strip(Lines(cell.Blocks, Math.Max(w - padding.Left - padding.Right, 1), [r, c]));
                 _nesting--;
@@ -2441,8 +2498,8 @@ internal sealed partial class PageLayout
 
         var hasBefore = chunks[0].IsGap;
         var before = hasBefore ? SpaceBefore(blocks, index) : 0;
-        var ends = index == blocks.Length - 1 && !_placed && blocks != _document.Blocks && _document.Styles.Resolve(paragraph, _cell?.Part).SpaceAfter == ParagraphFormat.WebSpace;
-        var skipLast = chunks[^1].IsGap && (ends || IsHidden(paragraph) || _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null, _cell?.Part) == 0);
+        var ends = index == blocks.Length - 1 && !_placed && blocks != _document.Blocks && _document.Styles.Resolve(paragraph, _cell).SpaceAfter == ParagraphFormat.WebSpace;
+        var skipLast = chunks[^1].IsGap && (ends || IsHidden(paragraph) || _document.Styles.SpaceBelow(paragraph, index + 1 < blocks.Length ? blocks[index + 1] as Paragraph : null, _cell) == 0);
 
         // Esto corre con cada párrafo del documento a cada tecla.
         var spaced = new List<Chunk>(chunks.Count);
@@ -2467,7 +2524,7 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>Un párrafo oculto, con su marca: no ocupa sitio ni separa a sus vecinos.</summary>
-    private bool IsHidden(Paragraph paragraph) => !_placed && _document.Styles.Resolve(paragraph, _cell?.Part) is var style && _document.Styles.Shown(paragraph.Mark, style).Hidden
+    private bool IsHidden(Paragraph paragraph) => !_placed && _document.Styles.Resolve(paragraph, _cell) is var style && _document.Styles.Shown(paragraph.Mark, style).Hidden
         && paragraph.Inlines.All(i => i is Bookmark or CommentMark || (i is TextRun run && (run.Text.Length == 0 || _document.Styles.Shown(run.Format, style).Hidden)));
 
     /// <summary>El bloque anterior, sin contar los párrafos ocultos.</summary>
@@ -2482,8 +2539,8 @@ internal sealed partial class PageLayout
         return index;
     }
 
-    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => IsHidden((Paragraph)blocks[index]) ? 0 : index == 0 && _document.Styles.Resolve((Paragraph)blocks[0], _cell?.Part).SpaceBefore == ParagraphFormat.WebSpace ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.
-        : _context.Scale * Units.FromPoints(_document.Styles.SpaceAbove(Before(blocks, index) is >= 0 and var before ? blocks[before] as Paragraph : null, (Paragraph)blocks[index], _cell?.Part));
+    private double SpaceBefore(ImmutableArray<Block> blocks, int index) => IsHidden((Paragraph)blocks[index]) ? 0 : index == 0 && _document.Styles.Resolve((Paragraph)blocks[0], _cell).SpaceBefore == ParagraphFormat.WebSpace ? 0 // PowerPoint no lo pone en el primer párrafo de un cuadro.
+        : _context.Scale * Units.FromPoints(_document.Styles.SpaceAbove(Before(blocks, index) is >= 0 and var before ? blocks[before] as Paragraph : null, (Paragraph)blocks[index], _cell));
 
     /// <summary>
     /// Maqueta los bloques de una celda en un solo bloque, con rutas <c>[fila, celda, bloque, ...]</c>; las
@@ -2685,8 +2742,11 @@ internal sealed partial class PageLayout
         /// <summary>Los espacios que preceden a un dibujo solo en su línea piden el alto de su letra, como hasta Word 2010.</summary>
         public bool CountsSpaces { get; init; }
 
+        /// <summary>Guardado: pedirlo a Avalonia hace esperar a los demás hilos.</summary>
+        private static readonly IBrush Black = Brushes.Black;
+
         private readonly double _size = Units.FromPoints(style.FontSize);
-        private readonly IBrush _foreground = Units.Brush(style.Color) ?? Brushes.Black;
+        private readonly IBrush _foreground = Units.Brush(style.Color) ?? Black;
         private readonly FontFamily _family = Family(style.FontFamily, substitutes);
         private readonly double _left = Units.FromPoints(style.LeftIndent);
         private readonly double _first = Units.FromPoints(style.FirstLineIndent);
@@ -3896,10 +3956,15 @@ internal sealed partial class PageLayout
 internal sealed class LayoutCache
 {
     private readonly ConditionalWeakTable<Block, Entry> _blocks = [];
+
+    /// <summary>La última paginación, para rehacer solo lo que cambie en la siguiente.</summary>
+    public PageLayout.Trace? Last { get; set; }
+
     private readonly Dictionary<string, Lazy<Bitmap?>> _bitmaps = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Resource, PictureLook Look), Lazy<Bitmap?>> _corrected = [];
     private readonly ConditionalWeakTable<Shape, EffectLayers> _effects = [];
-    private readonly ConditionalWeakTable<Table, Tuple<double, StyleSheet, double[]>> _columns = [];
+    private readonly ConditionalWeakTable<Table, Tuple<double, StyleSheet, string?, double[]>> _columns = [];
+    private readonly ConditionalWeakTable<Table, Tuple<StyleSheet, bool>> _plain = [];
     private readonly ConditionalWeakTable<Note, Tuple<object, IReadOnlyList<PageLayout.Chunk>>> _notes = [];
     private readonly ConditionalWeakTable<HeaderFooter, Stories> _stories = [];
     private ResourceSet? _resources;
@@ -3938,19 +4003,31 @@ internal sealed class LayoutCache
         return known.Item2;
     }
 
-    private sealed record Entry(double Width, StyleSheet Styles, string? Labels, IReadOnlyList<PageLayout.Chunk> Chunks);
+    private sealed record Entry(double Width, StyleSheet Styles, string? Labels, TablePart? Cell, IReadOnlyList<PageLayout.Chunk> Chunks);
 
     /// <param name="labels">Números de lista que salen en el bloque: dependen de los párrafos anteriores.</param>
-    public IReadOnlyList<PageLayout.Chunk>? Find(Block block, double width, Document document, string? labels) =>
-        _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles) && entry.Labels == labels
+    /// <param name="cell">Aspecto de la celda en la que está.</param>
+    public IReadOnlyList<PageLayout.Chunk>? Find(Block block, double width, Document document, string? labels, TablePart? cell) =>
+        _blocks.TryGetValue(block, out var entry) && entry.Width == width && ReferenceEquals(entry.Styles, document.Styles) && entry.Labels == labels && entry.Cell == cell
             ? entry.Chunks
             : null;
 
     /// <summary>¿Está hecho con estos estilos, sea cual sea su ancho?</summary>
     public bool Holds(Block block, Document document) => _blocks.TryGetValue(block, out var entry) && ReferenceEquals(entry.Styles, document.Styles);
 
-    public void Store(Block block, double width, Document document, string? labels, IReadOnlyList<PageLayout.Chunk> chunks) =>
-        _blocks.AddOrUpdate(block, new Entry(width, document.Styles, labels, chunks));
+    public void Store(Block block, double width, Document document, string? labels, TablePart? cell, IReadOnlyList<PageLayout.Chunk> chunks) =>
+        _blocks.AddOrUpdate(block, new Entry(width, document.Styles, labels, cell, chunks));
+
+    /// <summary>¿No hay en la tabla nada que se cuente ni que dependa de sus vecinos? Se pregunta de cada una con cada tecla.</summary>
+    public bool IsPlain(Table table, StyleSheet styles, Func<Table, bool> look)
+    {
+        if (!_plain.TryGetValue(table, out var known) || !ReferenceEquals(known.Item1, styles))
+        {
+            _plain.AddOrUpdate(table, known = new(styles, look(table)));
+        }
+
+        return known.Item2;
+    }
 
     public Lazy<Bitmap?> Bitmap(Document document, string resourceId)
     {
@@ -3990,14 +4067,15 @@ internal sealed class LayoutCache
     }
 
     /// <summary>Los anchos de las columnas de una tabla, que se calculan una vez y valen mientras no cambien ella ni su sitio.</summary>
-    public double[] Columns(Table table, double width, StyleSheet styles, Func<double[]> measure)
+    /// <param name="labels">Los números de lista y de nota que salen en ella, que también ocupan.</param>
+    public double[] Columns(Table table, double width, StyleSheet styles, string? labels, Func<double[]> measure)
     {
-        if (!_columns.TryGetValue(table, out var known) || known.Item1 != width || !ReferenceEquals(known.Item2, styles))
+        if (!_columns.TryGetValue(table, out var known) || known.Item1 != width || !ReferenceEquals(known.Item2, styles) || known.Item3 != labels)
         {
-            _columns.AddOrUpdate(table, known = new(width, styles, measure()));
+            _columns.AddOrUpdate(table, known = new(width, styles, labels, measure()));
         }
 
-        return known.Item3;
+        return known.Item4;
     }
 
     /// <summary>Los efectos de una forma, que se calculan una vez y valen mientras no cambie; <c>null</c> si no tiene.</summary>
