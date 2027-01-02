@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using TeXSync.Fidelity;
 using TeXSync.Model;
 using static TeXSync.Tests.Packages;
@@ -17,6 +18,17 @@ public sealed class StyleTests
         Assert.Contains("Title", gallery);
         Assert.Contains("Heading1", gallery);
         Assert.Equal(gallery.Distinct().Count(), gallery.Count);
+    }
+
+    /// <summary>Las plantillas dan la misma prioridad a los títulos y al encabezado: la cinta empezaba por el pie de página.</summary>
+    [Fact]
+    public void Headings_come_first_among_styles_of_the_same_priority()
+    {
+        var styles = Load(Features).Styles;
+        var tied = styles with { Paragraphs = styles.Paragraphs.ToImmutableDictionary(p => p.Key, p => p.Value with { Quick = true, Priority = 9 }) };
+        var levels = tied.Gallery().Select(s => s.HeadingLevel ?? int.MaxValue).ToList();
+
+        Assert.Equal(levels.Order(), levels);
     }
 
     [Fact]

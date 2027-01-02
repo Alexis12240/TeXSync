@@ -415,7 +415,7 @@ public sealed record StyleSheet(
 
     /// <summary>
     /// Estilos de la galería, en el orden de Word: los rápidos visibles o, si el documento no marca ninguno, el
-    /// normal, el título, el subtítulo y los títulos numerados que defina.
+    /// normal, el título, el subtítulo y los títulos numerados que defina. Con la misma prioridad, los títulos van delante.
     /// </summary>
     public IEnumerable<ParagraphStyle> Gallery()
     {
@@ -423,7 +423,7 @@ public sealed record StyleSheet(
         var styles = quick.Count > 0
             ? quick
             : Paragraphs.Values.Where(s => s.Id == DefaultParagraph.Id || s.HeadingLevel is not null || s.Name is "Title" or "Subtitle").ToList();
-        return styles.OrderBy(s => s.Priority).ThenBy(s => s.HeadingLevel ?? 0).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase);
+        return styles.OrderBy(s => s.Priority).ThenBy(s => s.HeadingLevel ?? int.MaxValue).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Bordes efectivos de una tabla: los directos y, donde falten, los de su estilo.</summary>

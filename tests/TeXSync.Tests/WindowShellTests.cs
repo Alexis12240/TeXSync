@@ -75,6 +75,70 @@ public sealed class WindowShellTests
         double Left(Control control) => control.TranslatePoint(default, window)!.Value.X;
     });
 
+    /// <summary>A 720 de ancho y con un documento abierto, Configuración quedaba debajo de los botones de la ventana.</summary>
+    [Fact]
+    public void The_home_buttons_leave_room_for_the_window_buttons() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Un documento con un nombre bastante largo.docx");
+        window.ShowHome();
+        foreach (var width in (ReadOnlySpan<double>)[720, 800, 900, 1080, 1280, 1920])
+        {
+            window.Width = width;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var end = Left(window.Home.SettingsButton) + window.Home.SettingsButton.Bounds.Width;
+            Assert.True(end <= Left(window.MinimizeButton), $"{width}: {end}, {Left(window.MinimizeButton)}");
+            Assert.True(Left(window.Home.ReturnButton) >= Left(window.Home.Mark) + window.Home.Mark.Bounds.Width, $"{width}");
+        }
+
+        window.Close();
+
+        double Left(Control control) => control.TranslatePoint(default, window)!.Value.X;
+    });
+
+    /// <summary>Con poco sitio se va el texto «Guardado», que su icono ya dice, antes que una parte del nombre.</summary>
+    [Fact]
+    public void The_saved_text_gives_its_room_to_the_name() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Practica de laboratorio numero dos.docx");
+        window.Width = 1000;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.SaveStateText.IsVisible);
+        window.Width = 1900;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(window.SaveStateText.IsVisible);
+        window.Close();
+    });
+
+    /// <summary>La barra de buscar, abierta antes de dividir, tapaba los botones del otro lado.</summary>
+    [Fact]
+    public void The_search_bar_moves_down_when_the_view_is_split() => Headless.Run(() =>
+    {
+        var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
+        window.FindRailButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var before = window.FindIsland.Margin.Top;
+        window.Views.Mode = ViewMode.Split;
+        Assert.True(window.FindIsland.Margin.Top > before);
+        window.Views.Mode = ViewMode.Edit;
+        Assert.Equal(before, window.FindIsland.Margin.Top);
+        window.Close();
+    });
+
+    /// <summary>El de Ecuación se quedó fuera del diseño común: fondo negro puro y botones grises.</summary>
+    [Fact]
+    public void Every_dialog_has_the_common_look() => Headless.Run(() =>
+    {
+        AppTheme.All[0].Apply(Application.Current!);
+        foreach (var type in typeof(MainWindow).Assembly.GetTypes().Where(t => t.Name.EndsWith("Dialog", StringComparison.Ordinal) && t.IsSubclassOf(typeof(Window)) && t.GetConstructor(Type.EmptyTypes) is not null))
+        {
+            var dialog = (Window)Activator.CreateInstance(type)!;
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True((dialog.Background as ISolidColorBrush)?.Color == AppTheme.All[0].Canvas, type.Name);
+            dialog.Close();
+        }
+    });
+
     /// <summary>
     /// Windows se queda con los clics de la franja de arriba, para arrastrar la ventana, salvo en lo que dice que es un control.
     /// En Linux no pasa: los botones de vista, sin decirlo, solo fallaban en Windows.
