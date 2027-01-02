@@ -21,6 +21,7 @@ TeXSync.slnx
 │   ├── TeXSync.Formats.Pptx/   # PowerPoint ↔ modelo, con la misma regla
 │   ├── TeXSync.Formats.Pdf/    # PDF → modelo: se abre y se guarda en otro formato
 │   ├── TeXSync.Tex/            # El LaTeX del equipo: compilar, paquetes y errores
+│   ├── TeXSync.Collaboration/  # Editar en equipo: juntar cambios y conectarse directo
 │   ├── TeXSync.Distribution/   # Versiones, canales firmados e instalación
 │   ├── TeXSync.Setup/          # El instalador
 │   └── TeXSync.App/            # Aplicación Avalonia

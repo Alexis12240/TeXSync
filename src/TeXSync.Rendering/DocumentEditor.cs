@@ -1722,7 +1722,7 @@ internal sealed partial class DocumentEditor
     private TextPosition Clamp(TextPosition position)
     {
         var container = Document.ContainerOf(position.Paragraph);
-        var index = position.Paragraph.Index;
+        var index = Math.Min(position.Paragraph.Index, container.Length - 1); // Pudo irse el párrafo del final.
         while (index > 0 && container[index] is not Paragraph)
         {
             index--;
@@ -1777,9 +1777,10 @@ internal sealed partial class DocumentEditor
     }
 
     /// <summary>Lo mismo con una versión ya maquetada en otro hilo, que es lo que tarda en un documento largo.</summary>
-    public void Replace(DocumentEditor made) => Replace(made.Whole, made);
+    /// <param name="moved">Cuántos bloques aparecieron (o desaparecieron) antes del cursor; <c>null</c> si se queda donde está.</param>
+    public void Replace(DocumentEditor made, int? moved = null) => Replace(made.Whole, made, moved);
 
-    private void Replace(Document document, DocumentEditor? made)
+    private void Replace(Document document, DocumentEditor? made, int? moved = null)
     {
         if (_lastEdit != nameof(Replace))
         {
@@ -1788,7 +1789,23 @@ internal sealed partial class DocumentEditor
 
         _lastEdit = nameof(Replace);
         _redo.Clear();
-        Apply(new State(document, null, _story is null && _note is null ? Caret : null, null, null), made);
+        var caret = _story is null && _note is null ? Caret : null;
+        Apply(new State(document, null, caret is { } at && moved is { } blocks ? Carried(document, at, blocks) : caret, null, null), made);
+    }
+
+    /// <summary>El cursor en el mismo sitio de su texto cuando otra persona escribió en el documento.</summary>
+    private TextPosition Carried(Document document, TextPosition caret, int moved)
+    {
+        var block = Math.Clamp(caret.Paragraph.Steps[0] + moved, 0, document.Blocks.Length - 1);
+        var (old, text) = (Document.Blocks[caret.Paragraph.Steps[0]].PlainText, document.Blocks[block].PlainText);
+        if (caret.Paragraph.Steps.Length > 1)
+        {
+            // Dentro de una tabla, solo si es la misma: podría faltar la fila donde estaba.
+            return old == text ? caret with { Paragraph = new BlockPath([block, .. caret.Paragraph.Steps[1..]]) } : new TextPosition(BlockPath.Top(block), 0);
+        }
+
+        var same = old.AsSpan().CommonPrefixLength(text);
+        return new TextPosition(BlockPath.Top(block), same >= caret.Offset ? caret.Offset : Math.Clamp(caret.Offset + text.Length - old.Length, same, text.Length));
     }
 
     /// <summary>

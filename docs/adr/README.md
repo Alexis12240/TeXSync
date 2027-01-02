@@ -34,6 +34,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0047](ADR-0047-presentaciones-con-su-diseno-en-latex.md) | Vigente | De PowerPoint a LaTeX y de vuelta con fondos, colores y cada objeto en su sitio. |
 | [0048](ADR-0048-reportes-de-fallos.md) | Vigente | Los fallos se cuentan sin datos de nadie, con permiso, a un buzón que los junta en GitHub. |
 | [0049](ADR-0049-recorte-marco-y-paginas-de-pdf.md) | Vigente | Recorte arrastrando los bordes, marco de las imágenes y páginas de un PDF puestas en el documento, que siguen siendo un PDF al pasar por Word. |
+| [0050](ADR-0050-editar-en-equipo.md) | Propuesta | Varias personas en un documento de LaTeX, conectadas directo o por la web, sin bibliotecas nuevas. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

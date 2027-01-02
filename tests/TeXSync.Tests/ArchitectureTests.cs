@@ -28,6 +28,13 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Collaboration_depends_on_no_other_TeXSync_module_and_no_package()
+    {
+        // Junta texto y habla por la red: no sabe qué es un documento ni necesita ninguna biblioteca.
+        Assert.Empty(References(typeof(TeXSync.Collaboration.Team).Assembly));
+    }
+
+    [Fact]
     public void Docx_format_depends_only_on_the_model_the_shared_OpenXml_module_and_the_SDK()
     {
         var references = References(typeof(DocxFile).Assembly);

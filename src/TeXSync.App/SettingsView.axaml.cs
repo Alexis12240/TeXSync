@@ -259,12 +259,6 @@ internal sealed partial class SettingsView : UserControl
     private static void People(StackPanel rows)
     {
         var people = Group(rows, null);
-        Add(people, new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            Children = { new Border { Classes = { "soon" }, Child = new TextBlock { Text = "Próximamente", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#5C4000")) } }, new TextBlock { Text = "Todavía no se puede editar en equipo.", VerticalAlignment = VerticalAlignment.Center } },
-        });
         var name = new TextBox { Text = Settings.UserName, MaxLength = 40, Width = 210, CornerRadius = new CornerRadius(8) };
         AutomationProperties.SetName(name, "Tu nombre");
         name.LostFocus += (_, _) =>
@@ -272,7 +266,7 @@ internal sealed partial class SettingsView : UserControl
             Settings.UserName = name.Text is { } text && text.Trim() is { Length: > 0 } trimmed ? trimmed : Environment.UserName;
             name.Text = Settings.UserName;
         };
-        Add(people, SettingsControls.Row("Tu nombre", "Aparece en los comentarios", name));
+        Add(people, SettingsControls.Row("Tu nombre", "Aparece en los comentarios y junto a tu flechita", name));
     }
 
     private static void Keyboard(StackPanel rows)

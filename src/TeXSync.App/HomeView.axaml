@@ -97,6 +97,12 @@
                 <TextBlock Text="Abrir archivo" FontSize="14" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button x:Name="JoinButton" Classes="bar" ToolTip.Tip="Entrar al documento de otra persona con el código que te mandó">
+              <StackPanel Orientation="Horizontal" Spacing="7" Margin="5,0">
+                <TextBlock Classes="icon" Text="&#xea4d;" />
+                <TextBlock Text="Entrar con un código" FontSize="14" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Tema y autoguardado">
               <StackPanel Orientation="Horizontal" Spacing="7" Margin="5,0">
                 <TextBlock Classes="icon" Text="&#xe8b8;" />
