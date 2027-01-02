@@ -33,6 +33,11 @@ public static partial class Editing
             // Sin letra capital, vuelve al principio de su párrafo con el tamaño de este.
             var plain = capital with { Format = capital.Format with { DropCap = null }, Inlines = [.. capital.Inlines.Select(i => i is TextRun run ? run with { Format = run.Format with { Size = null } } : i)] };
             var joined = document.ReplaceAt(BlockPath.Top(letter), plain);
+            if (letter + 1 >= joined.Blocks.Length || joined.Blocks[letter + 1] is not Paragraph)
+            {
+                return (joined, at); // Su párrafo ya no está: detrás no hay nada, o hay una tabla.
+            }
+
             var end = new TextPosition(BlockPath.Top(letter), plain.PlainText.Length);
             var (merged, _) = joined.Delete(end, new TextPosition(BlockPath.Top(letter + 1), 0));
             return (merged, new TextPosition(BlockPath.Top(letter), 0));

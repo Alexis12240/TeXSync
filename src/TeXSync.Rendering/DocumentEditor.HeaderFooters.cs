@@ -83,7 +83,7 @@ internal sealed partial class DocumentEditor
         }
 
         var shown = footer ? Pages[page].Footer : Pages[page].Header;
-        _bodyCaret = _story is null ? Caret : _bodyCaret;
+        _bodyCaret = _story is null && _note is null ? Caret : _bodyCaret;
         _lastEdit = null;
         if (shown.Story is { } story)
         {
@@ -157,7 +157,7 @@ internal sealed partial class DocumentEditor
 
         var page = Pages[CurrentPageIndex];
         PushUndo(Snapshot());
-        var caret = _story is null ? Caret : _bodyCaret;
+        var caret = _story is null && _note is null ? Caret : _bodyCaret;
         _bodyCaret = null;
         _lastEdit = null;
         Apply(new State(Whole.RemoveStory(page.Section, (footer ? page.Footer : page.Header).Slot), null, caret, null, null));

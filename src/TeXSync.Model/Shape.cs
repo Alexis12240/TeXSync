@@ -443,3 +443,9 @@ public sealed record Shape(Length Width, Length Height, ImmutableArray<Block> Bl
 /// <param name="Margin">Margen del texto a cada lado, por punto de tamaño.</param>
 /// <param name="Inset">Margen fijo que se añade a cada lado, en puntos: el que quitan unas esquinas redondeadas.</param>
 public sealed record TextFit(string Group, double Largest, double Margin, double Inset);
+
+/// <summary>
+/// Un <see cref="Shape.Source"/> con su propia instantánea del texto: los orígenes de sus párrafos solo valen dentro de él, no en
+/// el resto del documento.
+/// </summary>
+public interface IOwnText;

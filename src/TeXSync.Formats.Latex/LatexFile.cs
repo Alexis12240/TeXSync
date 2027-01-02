@@ -209,12 +209,11 @@ public static class LatexFile
     }
 
     /// <summary>Escribe un archivo aparte y lo mueve al final, para no dejarlo a medias.</summary>
-    private static void Replace(string path, string text, Encoding encoding)
+    private static void Replace(string path, string text, Encoding encoding) => SafeFile.Write(path, stream =>
     {
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, text, encoding);
-        File.Move(temporary, path, overwrite: true);
-    }
+        using var writer = new StreamWriter(stream, encoding, leaveOpen: true);
+        writer.Write(text);
+    });
 
     /// <summary>Guarda solo el <c>.tex</c>, donde no hay una carpeta para sus imágenes. Devuelve los avisos.</summary>
     public static ImmutableArray<string> Save(Document document, Stream output, LatexPainter? painter = null)

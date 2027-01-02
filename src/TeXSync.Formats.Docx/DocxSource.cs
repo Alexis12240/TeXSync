@@ -113,7 +113,7 @@ internal sealed record Fragment(Range Whole, Range Open, Range Header, Range Clo
 /// espacios de nombres, la de los párrafos de su cuadro de texto (si tiene) y las huellas de ese texto, de su relleno y de
 /// su contorno al importar.
 /// </summary>
-internal sealed record ShapeSource(string Xml, DocxSource? Story, ulong Text, ulong Fill = 0, ulong Line = 0);
+internal sealed record ShapeSource(string Xml, DocxSource? Story, ulong Text, ulong Fill = 0, ulong Line = 0) : TeXSync.Model.IOwnText;
 
 /// <summary>Propiedades modeladas de un párrafo al importarlo.</summary>
 internal sealed record ParagraphSnapshot(string? StyleId, TeXSync.Model.ParagraphAlignment? Alignment, TeXSync.Model.ParagraphFormat Format, TeXSync.Model.ListItem? List, TeXSync.Model.Wrapper? Mark = null)

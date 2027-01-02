@@ -287,7 +287,8 @@ public static partial class Editing
     /// <summary>Acepta o rechaza todos los cambios del documento.</summary>
     public static Document ResolveAllRevisions(this Document document, bool accept)
     {
-        foreach (var path in document.AllParagraphs().ToList())
+        // De atrás adelante: al quitar una forma, las rutas de su texto dejan de existir, y ya se pasó por ellas.
+        foreach (var path in document.AllParagraphs().Reverse().ToList())
         {
             var paragraph = document.ParagraphAt(path);
             if (paragraph.Inlines.Any(i => RevisionOf(i.Wrapper) is not null || i is TextRun { FormatChange: not null }))

@@ -48,8 +48,15 @@ public static partial class Editing
             }
         }
 
-        return new Clipping(blocks.ToImmutable()) { Styles = document.Styles, Resources = document.Resources, Source = document.Source };
+        return new Clipping(blocks.ToImmutable()) { Styles = document.Styles, Resources = document.Resources, Source = document.SourceAt(from.Paragraph) };
     }
+
+    /// <summary>
+    /// De qué instantánea son los orígenes de un sitio del documento: la suya o, en un cuadro de texto que la tiene propia, la
+    /// del cuadro; <c>null</c> si allí no valen los de ninguna.
+    /// </summary>
+    public static object? SourceAt(this Document document, BlockPath path) =>
+        document.ShapeAround(path) is { Source: IOwnText own } shape ? shape.Blocks.All(b => b.Origin is null) ? null : own : document.Source;
 
     /// <summary>
     /// Copia un bloque de celdas: una tabla con solo esas filas y columnas, con su formato. Se pega sobre las
@@ -71,7 +78,7 @@ public static partial class Editing
             Rows = [.. rows],
             Indent = default,
         };
-        return new Clipping([copy]) { Styles = document.Styles, Resources = document.Resources, Source = document.Source };
+        return new Clipping([copy]) { Styles = document.Styles, Resources = document.Resources, Source = document.SourceAt(range.Table) };
     }
 
     /// <summary>
@@ -85,7 +92,7 @@ public static partial class Editing
     /// </summary>
     public static (Document Document, TextPosition Caret) Paste(this Document document, TextPosition at, Clipping clipping, TablePaste table = TablePaste.Overwrite)
     {
-        var (adopted, blocks) = Adopt(document, clipping);
+        var (adopted, blocks) = Adopt(document, clipping, document.SourceAt(at.Paragraph));
         if (blocks.IsEmpty)
         {
             return (document, at);
@@ -172,13 +179,13 @@ public static partial class Editing
         content = Fields.WithContentsMarks(content);
         Clipping From(ImmutableArray<Block> blocks) => new(blocks) { Styles = content.Styles, Resources = content.Resources, Source = content.Source };
 
-        var (document, body) = Adopt(blank, From(content.Blocks), whole: true);
+        var (document, body) = Adopt(blank, From(content.Blocks), blank.Source, whole: true);
         var headers = HeaderSet.Empty with { TitlePage = content.Headers.TitlePage };
         foreach (var slot in Enum.GetValues<HeaderSlot>())
         {
             if (content.Headers[slot] is { } story)
             {
-                (document, var blocks) = Adopt(document, From(story.Blocks), whole: true);
+                (document, var blocks) = Adopt(document, From(story.Blocks), document.Source, whole: true);
                 headers = headers.With(slot, new HeaderFooter(blocks));
             }
         }
@@ -261,13 +268,14 @@ public static partial class Editing
     /// otro archivo: en la copia se queda en su texto. Las formas y cuadros de texto se copian como formas nuevas,
     /// con su texto sin orígenes: el formato las escribe de nuevo a partir de su elemento original.
     /// </summary>
+    /// <param name="source">La instantánea de los orígenes del sitio donde se pega (<see cref="SourceAt"/>).</param>
     /// <param name="whole">
     /// Es un documento completo: se quedan sus marcadores y los bloques generados (índice, bibliografía). En un trozo
     /// pegado los marcadores repetirían nombre.
     /// </param>
-    private static (Document Document, ImmutableArray<Block> Blocks) Adopt(Document document, Clipping clipping, bool whole = false)
+    private static (Document Document, ImmutableArray<Block> Blocks) Adopt(Document document, Clipping clipping, object? source, bool whole = false)
     {
-        var same = clipping.Source is not null && ReferenceEquals(clipping.Source, document.Source);
+        var same = clipping.Source is not null && ReferenceEquals(clipping.Source, source);
         var keep = same;
         var styles = document.Styles;
         var resources = document.Resources;

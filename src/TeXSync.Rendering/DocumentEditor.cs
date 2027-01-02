@@ -984,7 +984,7 @@ internal sealed partial class DocumentEditor
     /// <summary>Selección con su formato, para copiarla; <c>null</c> si no hay selección. Un bloque de celdas va como tabla.</summary>
     /// <remarks>Las imágenes y formas elegidas van en un párrafo, para pegarlas dentro de otro.</remarks>
     public Clipping? SelectedClipping() =>
-        SelectedImage is not null ? new Clipping([new Paragraph(null, [.. SelectedDrawings.Select(d => Document.ParagraphAt(d.Paragraph).Inlines[d.Inline])])]) { Styles = Document.Styles, Resources = Document.Resources, Source = Document.Source }
+        SelectedImage is not null ? new Clipping([new Paragraph(null, [.. SelectedDrawings.Select(d => Document.ParagraphAt(d.Paragraph).Inlines[d.Inline])])]) { Styles = Document.Styles, Resources = Document.Resources, Source = Document.SourceAt(SelectedImage.Paragraph) }
         : SelectedCellBlock is { } cells ? Document.CopyCells(cells)
         : Selection() is ({ } from, { } to) && from != to ? Document.Copy(from, to) : null;
 
@@ -1112,6 +1112,14 @@ internal sealed partial class DocumentEditor
             if (word)
             {
                 offset = WordBoundary(text, caret.Offset, direction);
+            }
+            else
+            {
+                offset = caret.Offset;
+                for (var step = 0; step < Math.Abs(direction); step++)
+                {
+                    offset = direction < 0 ? TextElements.Before(text, offset) : TextElements.After(text, offset);
+                }
             }
 
             SetCaret(caret with { Offset = offset }, extend);
@@ -1721,8 +1729,9 @@ internal sealed partial class DocumentEditor
     /// <summary>Lleva una posición al párrafo editable más cercano de su contenedor y a un desplazamiento válido.</summary>
     private TextPosition Clamp(TextPosition position)
     {
-        var container = Document.ContainerOf(position.Paragraph);
-        var index = position.Paragraph.Index;
+        var path = Existing(position.Paragraph);
+        var container = Document.ContainerOf(path);
+        var index = Math.Clamp(path.Index, 0, container.Length - 1);
         while (index > 0 && container[index] is not Paragraph)
         {
             index--;
@@ -1734,7 +1743,33 @@ internal sealed partial class DocumentEditor
         }
 
         var length = container[index].PlainText.Length;
-        return new TextPosition(position.Paragraph.WithIndex(index), Math.Clamp(position.Offset, 0, length));
+        return new TextPosition(path.WithIndex(index), Math.Clamp(position.Offset, 0, length));
+    }
+
+    /// <summary>
+    /// La ruta o, si ya no lleva a ningún sitio porque lo que había en ella cambió (la fila que se ordenó, lo que se deshizo
+    /// mientras se editaba un encabezado), la del bloque más profundo que aún existe.
+    /// </summary>
+    private BlockPath Existing(BlockPath path)
+    {
+        var steps = path.Steps;
+        for (var length = 1; length < steps.Length; length += 3)
+        {
+            var outer = new BlockPath(steps[..length]);
+            var inside = outer.Index < Document.ContainerOf(outer).Length && Document.BlockAt(outer) switch
+            {
+                Table table => steps[length] < table.Rows.Length && steps[length + 1] < table.Rows[steps[length]].Cells.Length,
+                Paragraph paragraph => steps[length] < paragraph.Inlines.Length && paragraph.Inlines[steps[length]] is PreservedInline { Shape: { } shape }
+                    && (steps[length + 1] < 0 ? !shape.Blocks.IsEmpty : steps[length + 1] < shape.Leaves().Length && !shape.Leaves()[steps[length + 1]].Blocks.IsEmpty),
+                _ => false,
+            };
+            if (!inside)
+            {
+                return outer;
+            }
+        }
+
+        return path;
     }
 
     /// <summary>Aplica una edición de texto en el cursor; si hay selección, la borra antes.</summary>
@@ -1872,7 +1907,7 @@ internal sealed partial class DocumentEditor
         }
 
         Caret = state.Caret is { } c ? Clamp(c) : Document.Start();
-        Anchor = state.Anchor;
+        Anchor = state.Anchor is { } a ? Clamp(a) : null;
         SelectedImage = state.Image;
         if (changed)
         {

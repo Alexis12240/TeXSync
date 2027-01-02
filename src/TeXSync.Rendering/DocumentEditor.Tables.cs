@@ -118,7 +118,7 @@ internal sealed partial class DocumentEditor
         var last = table.Rows.Length - 1;
         var lastCell = table.Rows[last].Cells.Length - 1;
         var end = Document.ContainerOf(new BlockPath([.. range.Table.Steps, last, lastCell, 0]));
-        Anchor = new TextPosition(new BlockPath([.. range.Table.Steps, 0, 0, 0]), 0);
+        Anchor = Clamp(new TextPosition(new BlockPath([.. range.Table.Steps, 0, 0, 0]), 0));
         Caret = Clamp(new TextPosition(new BlockPath([.. range.Table.Steps, last, lastCell, end.Length - 1]), int.MaxValue));
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }

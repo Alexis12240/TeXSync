@@ -50,7 +50,7 @@ internal sealed partial class DocumentEditor
     {
         if (at.Offset > 0)
         {
-            var from = at with { Offset = at.Offset - 1 };
+            var from = at with { Offset = TextElements.Erased(document.BlockAt(at.Paragraph).PlainText, at.Offset) };
             return (document.TrackDelete(from, at, NewRevision(Wrapper.Deletion)).Document, from);
         }
 
@@ -72,9 +72,10 @@ internal sealed partial class DocumentEditor
     /// </summary>
     private (Document Document, TextPosition Caret) TrackedDeleteForward(Document document, TextPosition at)
     {
-        if (at.Offset < document.BlockAt(at.Paragraph).PlainText.Length)
+        var text = document.BlockAt(at.Paragraph).PlainText;
+        if (at.Offset < text.Length)
         {
-            return TrackedDelete(document, at, at with { Offset = at.Offset + 1 });
+            return TrackedDelete(document, at, at with { Offset = TextElements.After(text, at.Offset) });
         }
 
         var next = Document.StoryParagraphs(at.Paragraph).SkipWhile(p => p != at.Paragraph).Skip(1).FirstOrDefault();
