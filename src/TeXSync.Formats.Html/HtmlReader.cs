@@ -14,8 +14,9 @@ namespace TeXSync.Formats.Html;
 /// <c>mso-list</c> con su viñeta en <c>&lt;![if !supportLists]&gt;</c>). Lo que no entiende se queda en su texto.
 /// </summary>
 /// <param name="comments">Los comentarios de Word, por su número.</param>
+/// <param name="files">De dónde salen las imágenes que no van dentro; sin él, solo de archivos locales, como las del portapapeles.</param>
 /// <param name="equation">Convierte el OMML de una ecuación; sin él, o si no puede, queda lo que ven los demás programas.</param>
-internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string, Comment>? comments = null, Func<string, Equation?>? equation = null)
+internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string, Comment>? comments = null, Func<string, Equation?>? equation = null, Func<string, (byte[] Bytes, string ContentType)?>? files = null)
 {
     /// <summary>Elementos cuyo contenido no es texto del documento.</summary>
     private static readonly HashSet<string> Hidden = ["head", "script", "style", "title", "xml", "template", "noscript", "textarea", "caption", "select"];
@@ -49,6 +50,9 @@ internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string
 
     /// <summary>El párrafo en curso lo abrió una etiqueta (&lt;p&gt;, &lt;li&gt;...): se conserva aunque quede vacío.</summary>
     private bool _explicit;
+
+    /// <summary>El vínculo abierto.</summary>
+    private Wrapper? _link;
 
     public Clipping Read()
     {
@@ -296,6 +300,9 @@ internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string
                 Append("\n");
                 _space = true;
                 return;
+            case "a" when attributes.GetValueOrDefault("href") is { } href && Uri.TryCreate(href, UriKind.Absolute, out var address) && address.Scheme is "http" or "https" or "mailto":
+                _link = new Wrapper(Wrapper.Link) { Target = href };
+                break;
             case "img":
                 Image(attributes, css);
                 return;
@@ -377,6 +384,9 @@ internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string
 
         switch (name)
         {
+            case "a":
+                _link = null;
+                break;
             case "td" or "th" when _tables.TryPeek(out var table):
                 table.EndCell();
                 break;
@@ -547,13 +557,13 @@ internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string
     private void Append(string text)
     {
         var format = Current;
-        if (_inlines.Count > 0 && _inlines[^1] is TextRun last && last.Format == format)
+        if (_inlines.Count > 0 && _inlines[^1] is TextRun last && last.Format == format && last.Wrapper == _link)
         {
             _inlines[^1] = last with { Text = last.Text + text };
         }
         else
         {
-            _inlines.Add(new TextRun(text, format));
+            _inlines.Add(new TextRun(text, format) { Wrapper = _link });
         }
     }
 
@@ -595,7 +605,7 @@ internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string
         _space = false;
     }
 
-    private static (byte[] Bytes, string ContentType)? Bytes(string source)
+    private (byte[] Bytes, string ContentType)? Bytes(string source)
     {
         try
         {
@@ -611,6 +621,11 @@ internal sealed partial class HtmlReader(string html, IReadOnlyDictionary<string
                 // Un SVG suele ir como texto, sin base64.
                 var data = source[(comma + 1)..];
                 return (header.EndsWith(";base64", StringComparison.OrdinalIgnoreCase) ? Convert.FromBase64String(data) : Encoding.UTF8.GetBytes(Uri.UnescapeDataString(data)), type.ToLowerInvariant());
+            }
+
+            if (files is not null)
+            {
+                return files(source);
             }
 
             if (Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.IsFile && File.Exists(uri.LocalPath))

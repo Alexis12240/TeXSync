@@ -25,6 +25,9 @@ internal static class ConversionCheck
         ".PPTX" or ".PPTM" or ".POTX" => FileFormat.PowerPoint,
         ".TEX" => FileFormat.Latex,
         ".PDF" => FileFormat.Pdf,
+        ".MD" or ".MARKDOWN" => FileFormat.Markdown,
+        ".HTML" or ".HTM" => FileFormat.Html,
+        ".RTF" => FileFormat.Rtf,
         _ => null,
     };
 
@@ -87,7 +90,7 @@ internal static class ConversionCheck
             var time = watch.Elapsed;
             if (output is not null)
             {
-                File.WriteAllBytes(Path.Combine(output, name + to switch { FileFormat.Word => ".docx", FileFormat.PowerPoint => ".pptx", FileFormat.Latex => ".tex", _ => ".pdf" }), content);
+                File.WriteAllBytes(Path.Combine(output, name + to switch { FileFormat.Word => ".docx", FileFormat.PowerPoint => ".pptx", FileFormat.Latex => ".tex", FileFormat.Markdown => ".md", FileFormat.Html => ".html", FileFormat.Rtf => ".rtf", FileFormat.Text => ".txt", _ => ".pdf" }), content);
             }
 
             return new Row(name, from, to, null, losses, to is FileFormat.Word or FileFormat.PowerPoint ? FidelityCheck.SchemaErrors(content) : 0, before[ContentKind.Words], time);

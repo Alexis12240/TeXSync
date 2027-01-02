@@ -7,6 +7,10 @@
     <ProjectReference Include="..\TeXSync.Model\TeXSync.Model.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Docx\TeXSync.Formats.Docx.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Latex\TeXSync.Formats.Latex.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.Html\TeXSync.Formats.Html.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.Markdown\TeXSync.Formats.Markdown.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.OpenXml\TeXSync.Formats.OpenXml.csproj" />
+    <ProjectReference Include="..\TeXSync.Formats.Rtf\TeXSync.Formats.Rtf.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Pdf\TeXSync.Formats.Pdf.csproj" />
     <ProjectReference Include="..\TeXSync.Formats.Pptx\TeXSync.Formats.Pptx.csproj" />
     <ProjectReference Include="..\TeXSync.Rendering\TeXSync.Rendering.csproj" />

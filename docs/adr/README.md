@@ -35,6 +35,7 @@ Registra aquí las decisiones sobre fronteras entre módulos, formatos de almace
 | [0048](ADR-0048-reportes-de-fallos.md) | Vigente | Los fallos se cuentan sin datos de nadie, con permiso, a un buzón que los junta en GitHub. |
 | [0049](ADR-0049-recorte-marco-y-paginas-de-pdf.md) | Vigente | Recorte arrastrando los bordes, marco de las imágenes y páginas de un PDF puestas en el documento, que siguen siendo un PDF al pasar por Word. |
 | [0052](ADR-0052-motor-de-conversion.md) | Vigente | El motor de conversión en su módulo (`TeXSync.Conversion`): inventario del contenido, aviso de lo que no pasó y matriz de conversión. |
+| [0053](ADR-0053-markdown-rtf-html-y-texto.md) | Vigente | Markdown, RTF, HTML y texto: se abren como un documento nuevo y se exportan, sin guardar en ellos. |
 | [0001](ADR-0001-contrato-binario-ffi-v1.md) | Histórica | ABI C v1, mensajes FlatBuffers con identificador `TSV1`, concurrencia por handle y propiedad de los búferes. |
 | [0002](ADR-0002-convergencia-de-texto.md) | Histórica | Convergencia de réplicas Automerge y validación de deltas. WebRTC y SQLite quedan diferidos. |
 | [0003](ADR-0003-contenido-academico.md) | Histórica | Figuras, ecuaciones y citas ancladas al cuerpo del documento. |

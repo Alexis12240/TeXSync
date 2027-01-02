@@ -31,6 +31,14 @@ public static class Pictures
     /// <summary>Texto suavizado en grises: el de subpíxeles, propio de pantallas, deja bordes oscuros sobre un fondo transparente.</summary>
     internal static readonly TextOptions SmoothText = new() { TextRenderingMode = TextRenderingMode.Antialias };
 
+    /// <summary>Ancho y alto de una imagen en píxeles de 1/96 de pulgada; <c>null</c> si no se puede leer.</summary>
+    public static Size? SizeOf(Resource resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        using var bitmap = Decode(resource.Bytes.ToArray(), resource.Page);
+        return bitmap is null ? null : new Size(bitmap.PixelSize.Width, bitmap.PixelSize.Height);
+    }
+
     /// <summary>Convierte una imagen a PNG para los formatos que no admiten el suyo; <c>null</c> si no se puede leer (dañada).</summary>
     public static byte[]? ToPng(Resource resource)
     {

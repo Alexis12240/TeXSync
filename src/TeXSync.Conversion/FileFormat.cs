@@ -7,4 +7,10 @@ public enum FileFormat
     PowerPoint,
     Latex,
     Pdf,
+    Markdown,
+    Html,
+    Rtf,
+
+    /// <summary>Texto sin formato.</summary>
+    Text,
 }

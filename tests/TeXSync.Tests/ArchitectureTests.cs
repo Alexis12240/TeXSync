@@ -67,6 +67,12 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Markdown_format_depends_only_on_the_model()
+    {
+        Assert.Equal(["TeXSync.Model"], References(typeof(TeXSync.Formats.Markdown.MarkdownFile).Assembly));
+    }
+
+    [Fact]
     public void Bibliography_format_depends_only_on_the_model()
     {
         Assert.Equal(["TeXSync.Model"], References(typeof(RisFile).Assembly));

@@ -17,7 +17,7 @@ public sealed record ConversionDefaults(PageSetup Page, string Language);
 /// El motor de conversión: lee cualquier formato como documento del modelo y lo escribe en cualquier otro. Es el único sitio
 /// donde se decide qué hay que preparar para cada destino; cada formato solo sabe ir y volver del modelo.
 /// </summary>
-public static class Converter
+public static partial class Converter
 {
     /// <summary>LaTeX no admite gráficos ni imágenes SVG, EMF, GIF...: las lleva dibujadas.</summary>
     public static LatexPainter Painter { get; } = new(Pictures.ToPng, Pictures.Draw);
@@ -25,21 +25,23 @@ public static class Converter
     /// <summary>Las letras de Windows, de Office y de TeXSync, para que un PDF se abra con la suya.</summary>
     private static PdfFonts InstalledFonts => new(OfficeFonts.All, (family, bold, italic) => OfficeFonts.Measure(family, bold, italic) is var (above, below, advance) ? new PdfFontMeasure(above, below, advance) : null) { FormulaHeight = FormulaView.HeightOf };
 
-    public static Document Load(string path, FileFormat format) => format switch
+    public static Document Load(string path, FileFormat format, ConversionDefaults? defaults = null) => format switch
     {
         FileFormat.Pdf => PdfImport.Load(path, InstalledFonts),
         FileFormat.Latex => LatexFile.Load(path),
         FileFormat.PowerPoint => PptxFile.Load(path),
+        FileFormat.Markdown or FileFormat.Html or FileFormat.Rtf or FileFormat.Text => Import(File.ReadAllBytes(path), format, Path.GetDirectoryName(Path.GetFullPath(path)), defaults),
         _ => DocxFile.Load(path),
     };
 
     /// <param name="directory">Dónde busca un <c>.tex</c> sus figuras; <c>null</c> si no está en el disco.</param>
     /// <param name="name">Nombre del archivo, con el que un <c>.tex</c> encuentra su bibliografía.</param>
-    public static Document Load(byte[] content, FileFormat format, string? directory = null, string? name = null) => format switch
+    public static Document Load(byte[] content, FileFormat format, string? directory = null, string? name = null, ConversionDefaults? defaults = null) => format switch
     {
         FileFormat.Pdf => PdfImport.Load(content, InstalledFonts),
         FileFormat.Latex => LatexFile.Load(content, directory, name),
         FileFormat.PowerPoint => PptxFile.Load(new MemoryStream(content)),
+        FileFormat.Markdown or FileFormat.Html or FileFormat.Rtf or FileFormat.Text => Import(content, format, directory, defaults),
         _ => DocxFile.Load(new MemoryStream(content)),
     };
 
@@ -54,7 +56,7 @@ public static class Converter
         var language = document.Styles.DefaultParagraph.Language ?? defaults.Language;
         switch (target)
         {
-            case FileFormat.Word:
+            case FileFormat.Word or FileFormat.Markdown or FileFormat.Html or FileFormat.Rtf or FileFormat.Text:
                 document = document.AsArticle(defaults.Page);
                 break;
             case FileFormat.PowerPoint when !document.ArePlaced():
@@ -92,8 +94,13 @@ public static class Converter
             return !LatexFile.IsSourceOf(document) && before[ContentKind.Comments] is > 0 and var comments ? [Counted(comments, "el comentario no pasó", "comentarios no pasaron")] : [];
         }
 
+        return Described(before.MissingFrom(DocumentContents.Of(prepared)), target);
+    }
+
+    internal static ImmutableArray<string> Described(ImmutableArray<ContentLoss> losses, FileFormat target)
+    {
         var lost = ImmutableArray.CreateBuilder<string>();
-        foreach (var loss in before.MissingFrom(DocumentContents.Of(prepared)))
+        foreach (var loss in losses)
         {
             switch (loss.Kind)
             {
@@ -104,6 +111,9 @@ public static class Converter
                     break;
                 case ContentKind.Comments:
                     lost.Add(Counted(loss.Count, "el comentario no pasó", "comentarios no pasaron"));
+                    break;
+                case ContentKind.Equations when target == FileFormat.Html:
+                    lost.Add(Counted(loss.Count, "la ecuación va como código LaTeX", "ecuaciones van como código LaTeX"));
                     break;
                 case ContentKind.Links:
                     lost.Add(Counted(loss.Count, "un vínculo quedó como texto", "vínculos quedaron como texto"));
@@ -118,21 +128,22 @@ public static class Converter
         }
 
         return lost.ToImmutable();
-
-        static string Counted(int count, string one, string many) => count == 1 ? one : $"{count} {many}";
     }
+
+    private static string Counted(int count, string one, string many) => count == 1 ? one : $"{count} {many}";
 
     /// <summary>
     /// Convierte el documento y comprueba el resultado: lo vuelve a leer y cuenta qué no llegó. Escribe lo mismo que guardar en
     /// ese formato, con las imágenes de un <c>.tex</c> aparte.
     /// </summary>
     /// <exception cref="NotSupportedException">El destino es un PDF: se exporta dibujando sus páginas.</exception>
-    public static ConversionResult Convert(Document document, FileFormat target, ConversionDefaults defaults)
+    /// <param name="figureFolder">Carpeta de las imágenes que van aparte, junto al archivo.</param>
+    public static ConversionResult Convert(Document document, FileFormat target, ConversionDefaults defaults, string figureFolder = "figuras")
     {
         ArgumentNullException.ThrowIfNull(document);
         var prepared = Prepare(document, target, defaults);
         using var output = new MemoryStream();
-        var figures = ImmutableArray<LatexFigure>.Empty;
+        var figures = ImmutableArray<CompanionFile>.Empty;
         var warnings = ImmutableArray<string>.Empty;
         Document result;
         switch (target)
@@ -146,10 +157,15 @@ public static class Converter
                 result = PptxFile.Load(new MemoryStream(output.ToArray()));
                 break;
             case FileFormat.Latex:
-                var export = LatexFile.Export(prepared, painter: Painter);
-                (figures, warnings) = (export.Figures, export.Warnings);
+                var export = LatexFile.Export(prepared, figureFolder, Painter);
+                (figures, warnings) = ([.. export.Figures.Select(f => new CompanionFile(f.Path, f.Bytes))], export.Warnings);
                 output.Write(new System.Text.UTF8Encoding(false).GetBytes(export.Tex));
                 result = LatexCode.Apply(prepared, export.Tex, null, Painter) ?? LatexFile.Load(output.ToArray());
+                break;
+            case FileFormat.Markdown or FileFormat.Html or FileFormat.Rtf or FileFormat.Text:
+                (var content, figures) = Export(prepared, target, figureFolder);
+                output.Write(content);
+                result = Import(content, target, null, defaults, figures);
                 break;
             default:
                 throw new NotSupportedException("Un PDF se exporta dibujando sus páginas, no convirtiendo el documento.");
@@ -157,14 +173,21 @@ public static class Converter
 
         var after = DocumentContents.Of(result);
         after = target == FileFormat.Latex ? after.WithText(System.Text.Encoding.UTF8.GetString(output.ToArray())) : after;
-        return new ConversionResult(output.ToArray(), result, figures, warnings, DocumentContents.Of(document).MissingFrom(after));
+        return new ConversionResult(output.ToArray(), result, figures, warnings, Real(DocumentContents.Of(document).MissingFrom(after), target));
     }
 }
 
 /// <summary>Una conversión hecha y comprobada.</summary>
 /// <param name="Content">El archivo.</param>
 /// <param name="Document">El archivo vuelto a leer.</param>
-/// <param name="Figures">Las imágenes que acompañan a un <c>.tex</c>.</param>
+/// <param name="Figures">Las imágenes que acompañan a un <c>.tex</c> o un <c>.md</c>.</param>
 /// <param name="Warnings">Lo que avisó el propio formato al escribir.</param>
 /// <param name="Losses">Lo que estaba en el original y no se encontró al volver a leer.</param>
-public sealed record ConversionResult(byte[] Content, Document Document, ImmutableArray<LatexFigure> Figures, ImmutableArray<string> Warnings, ImmutableArray<ContentLoss> Losses);
+public sealed record ConversionResult(byte[] Content, Document Document, ImmutableArray<CompanionFile> Figures, ImmutableArray<string> Warnings, ImmutableArray<ContentLoss> Losses)
+{
+    /// <summary>Todos los avisos, dichos para quien guarda.</summary>
+    public ImmutableArray<string> Notices(FileFormat target) => Warnings.AddRange(Converter.Described(Losses, target));
+}
+
+/// <summary>Un archivo que va junto al convertido: su ruta relativa (con barras <c>/</c>) y sus bytes.</summary>
+public sealed record CompanionFile(string Path, ReadOnlyMemory<byte> Bytes);

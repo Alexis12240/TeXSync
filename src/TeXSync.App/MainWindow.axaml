@@ -2902,6 +2902,15 @@
                     </StackPanel>
                   </Grid>
                 </Button>
+                <Button x:Name="ExportOtherButton" Classes="card" AutomationProperties.Name="Exportar a otro formato">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                    <Border Classes="sheet word"><TextBlock Text="MD" /></Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="Otro formato" FontSize="15" FontWeight="SemiBold" />
+                      <TextBlock Classes="detail" Text="Markdown, RTF, página web o texto" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
             </UniformGrid>
 
             <StackPanel x:Name="ThisDocument">
