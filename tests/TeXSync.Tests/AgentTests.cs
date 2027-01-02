@@ -98,6 +98,7 @@ public sealed class AgentTests : IDisposable
     [Theory]
     [InlineData("\\immediate\\write18{del *}", "ejecutar programas")]
     [InlineData("\\input{../../secreto}", "fuera de la carpeta")]
+    [InlineData("\\input{figuras/../../secreto}", "fuera de la carpeta")]
     [InlineData("\\newwrite\\x", "escribe archivos")]
     public void The_person_is_warned_about_risky_code(string code, string says)
     {
@@ -124,4 +125,24 @@ public sealed class AgentTests : IDisposable
     {
         Assert.Contains(says, new McpServer(new Toolbox(_folder), "1").Answer(message)!.ToJsonString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_damaged_store_is_told_and_does_not_stop_the_server()
+    {
+        Run("proponer", """{"motivo":"El signo","cambios":[{"buscar":"& Ruiz","poner":"\\& Ruiz"}]}""");
+        var server = new McpServer(new Toolbox(_folder), "1");
+        foreach (var damaged in new[] { "{\"propuestas\":[", "{}", "{\"propuestas\":[{\"numero\":\"x\"}],\"cambios\":[]}" })
+        {
+            File.WriteAllText(Directory.GetFiles(Draft.Folder, "*.json").Single(), damaged);
+            var answer = server.Answer("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ver","arguments":{}}}""")!;
+            Assert.True((bool)answer["result"]!["isError"]!);
+            Assert.Equal(damaged, File.ReadAllText(Directory.GetFiles(Draft.Folder, "*.json").Single()));
+        }
+
+        Assert.NotNull(server.Answer("""{"jsonrpc":"2.0","id":1,"method":"ping","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":7}}}"""));
+    }
+
+    [Fact]
+    public void What_the_person_reviews_shows_its_control_characters() =>
+        Assert.Equal("a<001B>[2K<202E>b\nc", TeXSync.Agent.Program.Visible("a\u001B[2K\u202Eb\r\nc"));
 }

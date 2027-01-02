@@ -25,6 +25,7 @@ TeXSync.slnx
 │   ├── TeXSync.Setup/          # El instalador
 │   └── TeXSync.App/            # Aplicación Avalonia
 ├── tools/TeXSync.Fidelity/     # Banco de fidelidad y generador de corpus
+├── tools/TeXSync.Agent/        # Prueba: agentes de IA que proponen cambios en un .tex
 ├── tests/TeXSync.Tests/        # Pruebas de ida y vuelta y de arquitectura
 └── docs/                       # ADR, especificaciones de UX y prototipos de diseño
 ```

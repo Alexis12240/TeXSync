@@ -54,7 +54,7 @@ public sealed class McpServer(Toolbox toolbox, string version)
         }
 
         var parameters = message["params"] as JsonObject ?? [];
-        var asked = (string?)(parameters["_meta"] as JsonObject)?[Meta + "protocolVersion"];
+        var asked = (parameters["_meta"] as JsonObject)?[Meta + "protocolVersion"]?.ToString();
         if (asked is not null and not Now)
         {
             var error = Error(id, -32022, "Unsupported protocol version");

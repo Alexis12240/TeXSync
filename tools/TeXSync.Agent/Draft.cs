@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using TeXSync.Formats.Latex;
 using TeXSync.Model;
@@ -73,7 +74,16 @@ public sealed class Draft
         var store = Path.Combine(Folder, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..16] + ".json");
         // El revisor solo le pide al documento su carpeta: con uno vacío basta, y así no hay que interpretar el grande.
         var draft = new Draft(path, store, text, encoding, LatexFile.Load([], Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path)));
-        draft.Read();
+        try
+        {
+            draft.Read();
+        }
+        catch (Exception exception) when (exception is JsonException or NullReferenceException or InvalidOperationException or FormatException)
+        {
+            // Sin esto, un archivo estropeado tiraba el servidor entero en cada llamada. No se borra: puede tener trabajo.
+            throw new AgentException($"No se pueden leer las propuestas guardadas de este documento. Para empezar de nuevo, la persona puede quitar «{store}».");
+        }
+
         return draft;
     }
 

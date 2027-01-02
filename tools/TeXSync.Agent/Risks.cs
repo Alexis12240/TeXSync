@@ -35,7 +35,7 @@ internal static partial class Risks
     [GeneratedRegex(@"\\write18|\\ShellEscape|\\directlua|\\latelua|\\luaexec|\\input\s*\{?\s*""?\|")]
     private static partial Regex Programs();
 
-    [GeneratedRegex(@"\\(?:input|include|includegraphics|lstinputlisting|verbatiminput|InputIfFileExists|openin\d*\s*=?)\s*(?:\[[^\]]*\])?\s*\{?\s*(?:/|~|[A-Za-z]:|\.\.[\\/])")]
+    [GeneratedRegex(@"\\(?:input|include|includegraphics|lstinputlisting|verbatiminput|InputIfFileExists|openin\d*\s*=?)\s*(?:\[[^\]]*\])?\s*\{?\s*(?:/|~|[A-Za-z]:|[^}\s]*\.\.[\\/])")]
     private static partial Regex Outside();
 
     [GeneratedRegex(@"\\(?:immediate\s*)?openout|\\newwrite|\\begin\{filecontents")]

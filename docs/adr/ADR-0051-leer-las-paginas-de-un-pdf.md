@@ -23,3 +23,9 @@ La idea de la figura única y de buscar el renglón antes que la letra viene de 
 - Las fórmulas se copian como signos sueltos, no como LaTeX.
 - Una tabla con varias líneas por celda se puede leer de lado a lado, y un párrafo partido por una figura se copia en dos trozos.
 - «Traer a mi documento» deja de adivinar los párrafos por su cuenta.
+
+## Comprobado
+
+En Linux, con 17 artículos reales de arXiv (448 páginas, nueve de ellos a dos columnas): unos 20 ms por página y 0.16 s la que más, sin perder ninguna letra. De ahí salieron dos reglas más: una bibliografía numerada que sigue en la otra columna son columnas, y los rótulos de una figura no cuentan para decidirlo.
+
+Falta verlo en Windows, con la pantalla al 125 y al 150 %, y pegar en Word.

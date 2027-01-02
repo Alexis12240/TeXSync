@@ -2,7 +2,7 @@
 
 Deja que un agente de IA (Claude Code, Codex, la app de ChatGPT, Antigravity…) lea, revise y proponga cambios en un `.tex` con la cuenta que cada persona ya usa: sin llaves de API, sin servidores y sin internet. **El agente nunca escribe en el documento:** guarda propuestas aparte y la persona acepta o rechaza cada una.
 
-Es un programa suelto, sobre `preliminar-15`. Todavía no está en la ventana de TeXSync.
+Es un programa suelto. Todavía no está en la ventana de TeXSync.
 
 ## Cómo está hecho
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -43,6 +44,14 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Los signos de control, a la vista: con ellos una propuesta podría mover el cursor o voltear el texto y enseñar a la
+    /// persona algo distinto de lo que acepta.
+    /// </summary>
+    internal static string Visible(string text) => string.Concat(text.Select(c =>
+        c is '\n' or '\t' || (c != '\r' && !char.IsControl(c) && char.GetUnicodeCategory(c) != UnicodeCategory.Format) ? c.ToString()
+        : c == '\r' ? string.Empty : $"<{(int)c:X4}>"));
+
     /// <summary>Enseña cada propuesta y pregunta. Solo desde una ventana de verdad, donde contesta una persona.</summary>
     private static int Review(string path)
     {
@@ -63,7 +72,7 @@ internal static class Program
         foreach (var proposal in draft.Proposals.ToList())
         {
             var changes = draft.Changes.Where(c => c.Proposal == proposal.Number).ToList();
-            Console.WriteLine($"\nPropuesta {proposal.Number}: {proposal.Reason}");
+            Console.WriteLine($"\nPropuesta {proposal.Number}: {Visible(proposal.Reason)}");
             foreach (var risk in proposal.Risks)
             {
                 Console.WriteLine("  ¡Atención! " + risk);
@@ -73,7 +82,7 @@ internal static class Program
             {
                 var line = outline.LineAt(change.Start);
                 var (start, end) = (outline.StartOf(line), Math.Max(outline.EndOf(line), change.Start + change.Old.Length));
-                Console.WriteLine($"  línea {line}\n    - {draft.Original[start..end]}\n    + {draft.Original[start..change.Start]}{change.New}{draft.Original[(change.Start + change.Old.Length)..end]}");
+                Console.WriteLine($"  línea {line}\n    - {Visible(draft.Original[start..end])}\n    + {Visible(draft.Original[start..change.Start] + change.New + draft.Original[(change.Start + change.Old.Length)..end])}");
             }
 
             if (changes.Count > 20)
