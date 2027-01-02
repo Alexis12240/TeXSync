@@ -198,6 +198,7 @@ internal sealed partial class PdfReading
         var words = InOrder([.. rows.SelectMany(r => r.Words), .. tall]);
         var piece = Write(words, Gap.None);
         var main = rows.Count > 0 ? rows.MaxBy(r => r.Words.Sum(w => w.Letters.Count))! : null;
+        em = Math.Max(em, main?.Size ?? 0); // Con una figura de rótulos diminutos en la columna, el de alrededor no sirve de medida.
         var wide = ImmutableArray.CreateBuilder<(int, double, double)>();
         var at = piece.First;
         for (var i = 0; i < words.Count; i++)

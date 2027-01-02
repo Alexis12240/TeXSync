@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using TeXSync.Pdfium;
 
 namespace TeXSync.Rendering;
@@ -77,6 +78,9 @@ internal sealed partial class PdfReading
 
         /// <summary>Empieza en minúscula: al principio de un renglón, es que sigue una frase.</summary>
         public bool IsLower { get; set; }
+
+        /// <summary>El número de una referencia o de un punto de una lista, como «[12]» o «12.»; 0 si no lo es.</summary>
+        public int Number { get; set; }
 
         /// <summary>Subíndices, superíndices y límites que van con ella.</summary>
         public List<Word> Scripts { get; } = [];
@@ -249,11 +253,24 @@ internal sealed partial class PdfReading
         foreach (var word in words)
         {
             word.IsLower = char.IsLower(_letters[word.Letters[0]].Text[0]);
+            word.Number = NumberOf(word);
             word.IsText = word.Letters.Count > 2 && word.Letters.TrueForAll(l => char.IsLetter(_letters[l].Text[0]) || char.IsPunctuation(_letters[l].Text[0]) || IsAccent(_letters[l]))
                 && !Functions.Contains(string.Concat(word.Letters.Select(l => _letters[l].Text)));
         }
 
         return (words, turned);
+
+        int NumberOf(Word word)
+        {
+            if (word.Letters.Count is < 2 or > 5)
+            {
+                return 0;
+            }
+
+            var text = string.Concat(word.Letters.Select(l => _letters[l].Text));
+            var digits = text is ['[', .., ']'] ? text[1..^1] : text[^1] == '.' ? text[..^1] : string.Empty;
+            return digits.Length is > 0 and < 5 && digits.All(char.IsAsciiDigit) ? int.Parse(digits, CultureInfo.InvariantCulture) : 0;
+        }
 
         PdfLetter? HolderOf(int accent)
         {
@@ -442,10 +459,38 @@ internal sealed partial class PdfReading
             return Math.Min(ours[^1].Baseline, theirs[^1].Baseline) - Math.Max(ours[0].Baseline, theirs[0].Baseline) > Math.Min(ours[^1].Baseline - ours[0].Baseline, theirs[^1].Baseline - theirs[0].Baseline) * 0.6;
         }
 
-        // A la misma altura también van las filas de una tabla, pero sus celdas no siguen la frase de la de arriba.
-        return ownFull >= 0.5 && full >= 0.5 && Goes(ours) && Goes(theirs);
+        // Una bibliografía sigue contando en la otra columna, aunque sus renglones sean cortos y casi todos empiecen con mayúscula.
+        if (Counts(left, right, em))
+        {
+            return true;
+        }
 
-        static bool Goes(List<(double Baseline, double Left, double Right, bool IsLower)> lines) => lines.Skip(1).Count(l => l.IsLower) >= (lines.Count - 1) * 0.3;
+        // Los rótulos sueltos de una figura, dentro de una columna, no dicen nada de ella: cuentan sus renglones de texto seguido.
+        var (prose, other) = (Lines(Prose(left)), Lines(Prose(right)));
+        if (Math.Min(prose.Count, other.Count) >= 8 && Fill(prose).Full >= 0.5 && Fill(other).Full >= 0.5 && Goes(prose, 0.5) && Goes(other, 0.5))
+        {
+            return true;
+        }
+
+        // A la misma altura también van las filas de una tabla, pero sus celdas no siguen la frase de la de arriba.
+        return ownFull >= 0.5 && full >= 0.5 && Goes(ours, 0.3) && Goes(theirs, 0.3);
+
+        static bool Goes(List<(double Baseline, double Left, double Right, bool IsLower)> lines, double share) => lines.Skip(1).Count(l => l.IsLower) >= (lines.Count - 1) * share;
+
+        static List<Word> Prose(List<Word> words) => [.. words.Where(w => w.IsText).GroupBy(w => Math.Round(w.Baseline)).Where(g => g.Count() >= 3).SelectMany(g => g)];
+
+        static bool Counts(List<Word> left, List<Word> right, double em)
+        {
+            var (ours, theirs) = (Numbers(left, em), Numbers(right, em));
+            return ours.Count > 0 && theirs.Count > 0 && ours.Count + theirs.Count > 2 && ours.Concat(theirs).Select((n, i) => n - i).Distinct().Count() == 1;
+        }
+
+        // Los del margen de la columna, de arriba abajo.
+        static List<int> Numbers(List<Word> words, double em)
+        {
+            var margin = words.Min(w => w.Left) + (em * 2);
+            return [.. words.Where(w => w.Number > 0 && w.Left < margin).OrderBy(w => w.Baseline).Select(w => w.Number)];
+        }
 
         static List<(double Baseline, double Left, double Right, bool IsLower)> Lines(List<Word> words)
         {

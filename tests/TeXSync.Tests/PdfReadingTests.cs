@@ -49,6 +49,29 @@ public sealed class PdfReadingTests
     }
 
     [Fact]
+    public void A_bibliography_goes_on_in_the_other_column()
+    {
+        string[] left = ["[8] A. Ruiz, Agua y suelo, Revista", "de Hidrología 12 (2011).", "[9] B. Soto and C. Vega, Presas de", "Sonora, Editorial Norte (2014)."];
+        string[] right = ["[10] D. Luna et al., Riego en zonas", "Áridas, Anales 7 (2016).", "[11] E. Mora, Canales abiertos y", "Compuertas, Tesis (2018)."];
+        var page = Read([.. left.Zip(right).SelectMany((l, i) => new[] { (50.0, 100 + (i * 12.0), 10.0, l.First), (300.0, 100 + (i * 12.0), 10.0, l.Second) })]);
+        var text = All(page);
+        Assert.DoesNotContain("\t", text, StringComparison.Ordinal);
+        Assert.True(text.IndexOf("Editorial Norte", StringComparison.Ordinal) < text.IndexOf("[10]", StringComparison.Ordinal), text);
+    }
+
+    [Fact]
+    public void Labels_of_a_figure_do_not_turn_two_columns_into_a_table()
+    {
+        string[] left = ["Esta columna tiene texto seguido de", "arriba abajo y no lleva figuras, así", "que sus renglones son todos largos y", "casi siempre siguen la frase anterior", "sin que nada los corte por en medio", "ni los mueva de su sitio. Además de", "eso, continúa bastante más abajo para", "que quede claro que es una columna de", "verdad y no las celdas de una tabla", "con varias filas, aunque las alturas", "coincidan con las de la otra columna", "de la misma página del artículo."];
+        string[] right = ["La otra columna empieza después de la", "figura y tiene también texto seguido", "con renglones largos que continúan la", "frase del anterior, como en cualquier", "artículo impreso a dos columnas con", "una figura arriba y su texto debajo", "hasta llegar al final de la página", "donde termina este ejemplo."];
+        var labels = Enumerable.Range(0, 24).Select(i => (300.0 + (i * 53 % 150), 40 + (i * 4.5), 4.0, "car:0." + (70 + i)));
+        var page = Read([.. Lines(50, 100, left), .. labels, .. Lines(300, 148, right)]);
+        var text = All(page);
+        Assert.Contains("frase anterior sin que nada los corte por en medio ni los mueva", text, StringComparison.Ordinal);
+        Assert.Contains("texto seguido con renglones largos que continúan la frase del anterior", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Each_column_is_read_whole_and_the_blank_beside_it_is_its_own()
     {
         string[] left = ["Esta columna es la de la izquier-", "da y se lee entera antes de pasar", "a la otra, aunque el archivo las", "escriba renglón por renglón y las", "dos queden a la misma altura."];
