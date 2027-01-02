@@ -22,6 +22,7 @@ public sealed partial class MainWindow
 
     private void BuildParagraphControls()
     {
+        Pages.SetUpParagraph = OpenParagraphDialog;
         ParagraphLauncher.Click += (_, _) => OpenParagraphDialog();
         LayoutParagraphLauncher.Click += (_, _) => OpenParagraphDialog();
         BulletsButton.Click += (_, _) => Act(() => Pages.ToggleList(numbered: false));

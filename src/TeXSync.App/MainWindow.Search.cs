@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -32,6 +31,8 @@ public sealed partial class MainWindow
         SearchBox.TextChanged += (_, _) => RunSearch();
         MatchCaseBox.IsCheckedChanged += (_, _) => RunSearch();
         WholeWordBox.IsCheckedChanged += (_, _) => RunSearch();
+        AccentsBox.IsCheckedChanged += (_, _) => RunSearch();
+        RegexBox.IsCheckedChanged += (_, _) => RunSearch();
         NextMatchButton.Click += (_, _) => Next(backward: false);
         PreviousMatchButton.Click += (_, _) => Next(backward: true);
         ReplaceButton.Click += (_, _) =>
@@ -242,6 +243,9 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Cómo se busca, según los botones de la barra.</summary>
+    private SearchOptions Sought => new(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true, AccentsBox.IsChecked == true, RegexBox.IsChecked == true);
+
     private void RunSearch()
     {
         if (!_searching)
@@ -251,7 +255,7 @@ public sealed partial class MainWindow
 
         (string.IsNullOrEmpty(SearchBox.Text) ? IndexTab : MatchesTab).IsChecked = true;
 
-        var options = new SearchOptions(MatchCaseBox.IsChecked == true, WholeWordBox.IsChecked == true);
+        var options = Sought;
         if (_pdf is { } pdf)
         {
             pdf.SetSearch(SearchBox.Text, options); // Al terminar se enseña lo encontrado.
@@ -316,7 +320,7 @@ public sealed partial class MainWindow
 
         if (count == 0)
         {
-            return "Sin resultados";
+            return RegexBox.IsChecked == true && TextSearch.Create(SearchBox.Text, Sought) is null ? "Expresión incompleta" : "Sin resultados";
         }
 
         var current = CurrentMatch;
@@ -329,14 +333,10 @@ public sealed partial class MainWindow
     {
         _codeMatches = [];
         _codeMatch = -1;
-        if (!SearchesCode || string.IsNullOrEmpty(SearchBox.Text))
+        if (SearchesCode && TextSearch.Create(SearchBox.Text, Sought) is { } search)
         {
-            return;
+            _codeMatches = [.. search.In(_code.Text)];
         }
-
-        var pattern = Regex.Escape(SearchBox.Text);
-        pattern = WholeWordBox.IsChecked == true ? $@"(?<!\w){pattern}(?!\w)" : pattern;
-        _codeMatches = [.. Regex.Matches(_code.Text, pattern, MatchCaseBox.IsChecked == true ? RegexOptions.None : RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(m => (m.Index, m.Length))];
     }
 
     private void ShowCodeMatch(int index)
@@ -366,17 +366,19 @@ public sealed partial class MainWindow
         }
 
         var (start, length) = _codeMatches[_codeMatch];
-        _code.Replace(start, length, ReplaceBox.Text ?? string.Empty);
+        _code.Replace(start, length, TextSearch.Create(SearchBox.Text, Sought)?.Expand(_code.Text, start, length, ReplaceBox.Text ?? string.Empty) ?? string.Empty);
         NextInCode(backward: false);
     }
 
     private int ReplaceAllInCode()
     {
         var found = _codeMatches;
-        var text = new System.Text.StringBuilder(_code.Text);
+        var original = _code.Text;
+        var text = new System.Text.StringBuilder(original);
+        var search = TextSearch.Create(SearchBox.Text, Sought);
         foreach (var (start, length) in Enumerable.Reverse(found))
         {
-            text.Remove(start, length).Insert(start, ReplaceBox.Text);
+            text.Remove(start, length).Insert(start, search?.Expand(original, start, length, ReplaceBox.Text ?? string.Empty));
         }
 
         if (found.Count > 0)

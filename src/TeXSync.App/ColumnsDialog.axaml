@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TeXSync.App.ColumnsDialog"
+        Classes="dialog"
+        Title="Columnas" Width="600" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles>
+    <Style Selector="NumericUpDown.size">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="FormatString" Value="0.00 cm" />
+      <Setter Property="Increment" Value="0.1" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Maximum" Value="55.88" />
+    </Style>
+  </Window.Styles>
+  <StackPanel Margin="20" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+      <StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="Número de columnas" VerticalAlignment="Center" Width="150" />
+          <NumericUpDown x:Name="CountBox" Width="140" Minimum="1" Maximum="12" Increment="1" FormatString="0" AutomationProperties.Name="Número de columnas" />
+        </StackPanel>
+        <CheckBox x:Name="EqualBox" Content="Todas del mismo ancho" />
+        <CheckBox x:Name="LineBox" Content="Línea entre columnas" />
+      </StackPanel>
+      <ContentControl x:Name="Preview" Grid.Column="1" VerticalAlignment="Center" />
+    </Grid>
+    <ScrollViewer MaxHeight="260">
+      <StackPanel x:Name="Measures" Spacing="6" Margin="0,0,12,0" />
+    </ScrollViewer>
+    <TextBlock x:Name="Room" Classes="detail" TextWrapping="Wrap" />
+    <DockPanel>
+      <TextBlock Text="Se aplica a" VerticalAlignment="Center" Margin="0,0,10,0" />
+      <ComboBox x:Name="ApplyTo" Width="190" SelectedIndex="0">
+        <ComboBoxItem Content="Esta sección" />
+        <ComboBoxItem Content="De aquí en adelante" />
+        <ComboBoxItem Content="Todo el documento" />
+      </ComboBox>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" />
+        <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" />
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</Window>

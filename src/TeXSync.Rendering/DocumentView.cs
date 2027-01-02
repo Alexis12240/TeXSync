@@ -205,6 +205,7 @@ public sealed partial class DocumentView : UserControl
             _editor.LanguageOf = LanguageOf;
             _editor.FindMisspellings = _findMisspellings;
             _editor.Author = _author;
+            _editor.Corrections = Corrections;
             _editor.DocumentChanged += OnDocumentChanged;
             _editor.SelectionChanged += OnSelectionChanged;
         }
@@ -424,6 +425,12 @@ public sealed partial class DocumentView : UserControl
     public void SetCellBorders(BorderPreset preset) => _editor?.SetCellBorders(preset);
 
     public void DistributeColumns() => _editor?.DistributeColumns();
+
+    public void DistributeRows() => _editor?.DistributeRows();
+
+    public void FitColumnsToContent() => _editor?.FitColumnsToContent();
+
+    public void FitColumnsToPage() => _editor?.FitColumnsToPage();
 
     /// <summary>Bordes de los párrafos seleccionados.</summary>
     public void SetParagraphBorders(BorderPreset preset) => _editor?.SetParagraphBorders(preset);
@@ -1072,6 +1079,26 @@ public sealed partial class DocumentView : UserControl
 
     /// <summary>Abre la configuración de la página: doble clic en la regla, en un margen o fuera de la hoja.</summary>
     public Action? SetUpPage { get; set; }
+
+    /// <summary>Abre el cuadro Párrafo: doble clic en una marca de sangría de la regla.</summary>
+    public Action? SetUpParagraph { get; set; }
+
+    /// <summary>Qué corrige solo mientras se escribe.</summary>
+    public AutoCorrectRules Corrections
+    {
+        get;
+        set
+        {
+            field = value;
+            if (_editor is not null)
+            {
+                _editor.Corrections = value;
+            }
+        }
+    } = AutoCorrectRules.Default;
+
+    /// <summary>La selección está oculta entera, nada de ella o solo una parte (<c>null</c>).</summary>
+    public bool? SelectionIsHidden => _editor is null ? false : _editor.SelectionIsHidden;
 
     /// <summary>Muestra la regla horizontal sobre las páginas.</summary>
     public bool ShowRuler

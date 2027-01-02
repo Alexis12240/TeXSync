@@ -110,6 +110,21 @@ internal static class Settings
     /// <summary>Las faltas de ortografía se subrayan mientras se escribe.</summary>
     public static bool Spelling { get => Flag(true); set => Set(value); }
 
+    /// <summary>La autocorrección: el interruptor de todo, cada regla y las palabras propias (pares separados por tabuladores).</summary>
+    public static bool AutoCorrect { get => Flag(true); set => Set(value); }
+
+    public static bool CorrectCapitals { get => Flag(true); set => Set(value); }
+
+    public static bool CorrectQuotes { get => Flag(true); set => Set(value); }
+
+    public static bool CorrectDashes { get => Flag(true); set => Set(value); }
+
+    public static bool CorrectSymbols { get => Flag(true); set => Set(value); }
+
+    public static bool CorrectLists { get => Flag(true); set => Set(value); }
+
+    public static string CorrectWords { get => Text(string.Empty); set => Set(value); }
+
     /// <summary>Idioma de los documentos nuevos (<c>es-MX</c>); vacío, el del sistema.</summary>
     public static string Language { get => Text(string.Empty); set => Set(value); }
 

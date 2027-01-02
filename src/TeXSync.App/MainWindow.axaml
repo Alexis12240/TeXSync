@@ -2532,12 +2532,29 @@
             <Rectangle Classes="separator" />
             <DockPanel Classes="group">
               <TextBlock Classes="groupName" Text="Tamaño de celda" />
-              <Button x:Name="DistributeColumnsButton" Classes="ribbon" VerticalAlignment="Center" ToolTip.Tip="Distribuir columnas: mismo ancho para las columnas seleccionadas (o todas)">
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                  <TextBlock Classes="icon" Text="&#xe8ec;" />
-                  <TextBlock Classes="text" Text="Distribuir columnas" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="FitTableButton" Classes="ribbon large" ToolTip.Tip="Ajustar: el ancho de las columnas, a lo que llevan escrito o a la página">
+                  <StackPanel>
+                    <app:RibbonIcon Classes="bigIcon" Text="&#xe8d4;" />
+                    <TextBlock Classes="label" Text="Ajustar" />
+                    <TextBlock Classes="chevron" />
+                  </StackPanel>
+                </Button>
+                <StackPanel VerticalAlignment="Center">
+                  <Button x:Name="DistributeColumnsButton" Classes="ribbon" ToolTip.Tip="Distribuir columnas: mismo ancho para las columnas seleccionadas (o todas)">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" Text="&#xe8ec;" />
+                      <TextBlock Classes="text" Text="Distribuir columnas" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="DistributeRowsButton" Classes="ribbon" ToolTip.Tip="Distribuir filas: mismo alto para las filas seleccionadas (o todas)">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="icon" Text="&#xe8f2;" />
+                      <TextBlock Classes="text" Text="Distribuir filas" />
+                    </StackPanel>
+                  </Button>
                 </StackPanel>
-              </Button>
+              </StackPanel>
             </DockPanel>
             <Rectangle Classes="separator" />
             <DockPanel Classes="group" Tag="&#xe234;">
@@ -2739,7 +2756,7 @@
       <Border x:Name="FileViewHost" />
     </DockPanel>
     <!-- Buscar y reemplazar flota sobre el documento, arriba a la derecha. -->
-    <Border x:Name="FindIsland" IsVisible="False" Width="452" Margin="12,12,28,12" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="14" Padding="6"
+    <Border x:Name="FindIsland" IsVisible="False" Width="520" Margin="12,12,28,12" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="14" Padding="6"
             Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" BoxShadow="0 8 28 0 #38000000, 0 1 3 0 #22000000"
             TextElement.Foreground="{DynamicResource InkBrush}" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="Buscar y reemplazar">
       <StackPanel>
@@ -2753,6 +2770,12 @@
             </ToggleButton>
             <ToggleButton x:Name="WholeWordBox" Classes="ribbon" ToolTip.Tip="Solo palabras completas" AutomationProperties.Name="Solo palabras completas">
               <TextBlock Text="ab" FontSize="14" FontWeight="SemiBold" TextDecorations="Underline" />
+            </ToggleButton>
+            <ToggleButton x:Name="AccentsBox" Classes="ribbon" ToolTip.Tip="Sin distinguir acentos: «formula» encuentra «fórmula»" AutomationProperties.Name="Sin distinguir acentos">
+              <TextBlock Text="áa" FontSize="14" FontWeight="SemiBold" />
+            </ToggleButton>
+            <ToggleButton x:Name="RegexBox" Classes="ribbon" ToolTip.Tip="Expresión regular. Por ejemplo, \d+ busca números; al reemplazar, $1 es lo que va en el primer paréntesis" AutomationProperties.Name="Expresión regular">
+              <TextBlock Text=".*" FontSize="14" FontWeight="SemiBold" />
             </ToggleButton>
             <Border Width="1" Height="20" Margin="4,0" Background="{DynamicResource LineBrush}" />
             <Button x:Name="PreviousMatchButton" Classes="ribbon" ToolTip.Tip="Resultado anterior (Mayús+F3)" AutomationProperties.Name="Resultado anterior">

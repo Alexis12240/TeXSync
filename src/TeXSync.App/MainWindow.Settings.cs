@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         Settings.Changed += ApplySetting;
         AppTheme.Follow(this, () => ApplySetting(nameof(Settings.DarkPage)));
         Closed += (_, _) => Settings.Changed -= ApplySetting;
-        foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.SpeakerNotes), nameof(Settings.CodeFont), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.Compile) })
+        foreach (var key in new[] { nameof(Settings.DarkPage), nameof(Settings.Compact), nameof(Settings.MovingCurve), nameof(Settings.Ribbon), nameof(Settings.LinkSides), nameof(Settings.SpeakerNotes), nameof(Settings.CodeFont), nameof(Settings.CodeSize), nameof(Settings.Spelling), nameof(Settings.AutoCorrect), nameof(Settings.Compile) })
         {
             ApplySetting(key);
         }
@@ -124,6 +124,9 @@ public sealed partial class MainWindow
             case nameof(Settings.Spelling):
                 Pages.LanguageOf = Spelling.LanguageOf;
                 Pages.FindMisspellings = Settings.Spelling ? Spelling.Find : null;
+                break;
+            case var rule when Corrections.Keys.Contains(rule):
+                Pages.Corrections = Corrections.Rules;
                 break;
             case nameof(Settings.Compile):
                 AutoCompileButton.IsChecked = Settings.Compile;

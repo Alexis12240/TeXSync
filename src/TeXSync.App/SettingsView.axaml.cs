@@ -178,6 +178,7 @@ internal sealed partial class SettingsView : UserControl
         var language = Group(rows, "Idioma y ortografía");
         Add(language, SettingsControls.Row("Idioma", "Para los documentos nuevos", Choice("Idioma de los documentos nuevos", [("El de este equipo", string.Empty), ("Español (México)", "es-MX"), ("Español (España)", "es-ES"), ("English (US)", "en-US")], Settings.Language, v => Settings.Language = v)));
         Toggle(language, "Marcar faltas de ortografía", "Subraya mientras escribes, sin internet", Settings.Spelling, v => Settings.Spelling = v);
+        FillCorrections(Group(rows, "Autocorrección"));
         Toggle(Group(rows, "Al seleccionar"), "Barra al seleccionar texto", "Negrita, resaltar y comentar junto a la selección", Settings.SelectionBar, v => Settings.SelectionBar = v);
     }
 

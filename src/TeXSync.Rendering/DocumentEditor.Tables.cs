@@ -106,6 +106,75 @@ internal sealed partial class DocumentEditor
     /// <summary>Reparte por igual el ancho de las columnas (las seleccionadas, o todas).</summary>
     public void DistributeColumns() => ChangeCells(range => Settled(Document, range.Table).DistributeColumns(range));
 
+    /// <summary>Cada columna, del ancho de lo que lleva escrito, sin pasar entre todas del sitio que hay.</summary>
+    public void FitColumnsToContent() => ChangeCells(range =>
+        WithWidths(Document, range.Table, PageLayout.FitToContent(Document, (Table)Document.BlockAt(range.Table), RoomFor(range.Table), _cache)));
+
+    /// <summary>La tabla ocupa todo el ancho del texto (o de la celda en la que está); sus columnas guardan la proporción.</summary>
+    public void FitColumnsToPage() => ChangeCells(range =>
+    {
+        var document = Settled(Document, range.Table);
+        var grid = ((Table)document.BlockAt(range.Table)).Grid;
+        var total = grid.Sum(Units.Dip);
+        return total <= 0 ? Document : WithWidths(document, range.Table, [.. grid.Select(c => Units.Dip(c) * RoomFor(range.Table) / total)]);
+    });
+
+    /// <summary>
+    /// El mismo alto para las filas seleccionadas, o para todas: el que tienen de media, o el de la más alta si su contenido no cabe en menos.
+    /// </summary>
+    public void DistributeRows() => ChangeCells(range =>
+    {
+        var table = (Table)Document.BlockAt(range.Table);
+        var (first, last) = range.FirstRow == range.LastRow ? (0, table.Rows.Length - 1) : (range.FirstRow, range.LastRow);
+        var seen = CellsOf(range.Table).Where(c => c.Path[^2] < table.Rows.Length && c.Path[^1] < table.Rows[c.Path[^2]].Cells.Length && table.Rows[c.Path[^2]].Cells[c.Path[^1]].Merge == VerticalMerge.None)
+            .GroupBy(c => c.Path[^2]).ToDictionary(g => g.Key, g => g.Max(c => c.Box.Height - c.Air));
+        var (sum, least) = (0d, 0d);
+        for (var r = first; r <= last; r++)
+        {
+            var asked = Units.Dip(table.Rows[r].MinHeight);
+            var height = seen.GetValueOrDefault(r, asked);
+            sum += height;
+            least = height > asked + 0.5 && !table.Rows[r].FixedHeight ? Math.Max(least, height) : least;
+        }
+
+        return Document.SetRowHeights(range.Table, first, last, ToLength(Math.Max(sum / (last - first + 1), least)));
+    });
+
+    private static Document WithWidths(Document document, BlockPath table, double[] widths) => document.SetColumnWidths(table, [.. widths.Select(ToLength)]);
+
+    /// <summary>Las celdas de una tabla tal como se ven, en todas sus páginas.</summary>
+    private IEnumerable<CellPrimitive> CellsOf(BlockPath table) => Enumerable.Range(0, Pages.Length).SelectMany(p => ItemsOf(p)).OfType<CellPrimitive>()
+        .Where(c => c.Path.Length == table.Steps.Length + 2 && c.Path.AsSpan()[..table.Steps.Length].SequenceEqual(table.Steps.AsSpan()));
+
+    /// <summary>El ancho que tiene una tabla donde está: el del texto, el de su columna o el de la celda que la lleva dentro.</summary>
+    private double RoomFor(BlockPath path)
+    {
+        var table = (Table)Document.BlockAt(path);
+        var steps = path.Steps;
+        var own = CellsOf(path).ToList();
+        var left = own.Count > 0 ? own.Min(c => c.Box.Left) : 0;
+        var now = own.Count > 0 ? own.Max(c => c.Box.Right) - left : table.Grid.Sum(Units.Dip);
+        if (steps.Length > 3 && CellsOf(new BlockPath(steps[..^3])).FirstOrDefault(c => c.Path[^2] == steps[^3] && c.Path[^1] == steps[^2]) is { } outer)
+        {
+            return Math.Max(outer.Box.Width - (2 * PageLayout.CellPadding), 24);
+        }
+
+        if (steps.Length > 1 || Document.ArePlaced())
+        {
+            return now; // En una forma o una diapositiva, el sitio es el que se le dio.
+        }
+
+        var page = CurrentPage;
+        var room = Units.Dip(page.TextWidth(Whole.Binding));
+        if (page.Columns is { Count: > 1 } columns)
+        {
+            var content = Pages[Math.Clamp(CaretLine()?.Page ?? 0, 0, Pages.Length - 1)].Content.Left;
+            room = Enumerable.Range(0, columns.Count).Select(c => PageLayout.ColumnSpan(columns, room, c)).Where((c, i) => i == 0 || content + c.X <= left + 10).Last().Width;
+        }
+
+        return Math.Max(room - Math.Max(Units.Dip(table.Indent), 0), 24);
+    }
+
     /// <summary>Selecciona la tabla entera.</summary>
     public void SelectTable()
     {

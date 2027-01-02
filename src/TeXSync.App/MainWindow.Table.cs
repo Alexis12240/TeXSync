@@ -55,6 +55,12 @@ public sealed partial class MainWindow
         split.Content = SplitForm(split);
         SplitCellsButton.Flyout = split;
         DistributeColumnsButton.Click += (_, _) => Act(Pages.DistributeColumns);
+        DistributeRowsButton.Click += (_, _) => Act(Pages.DistributeRows);
+        FitTableButton.Flyout = Gallery(menu => menu.Rows(
+        [
+            new("A su contenido", Sketches.TableWidth(toPage: false), Pages.FitColumnsToContent) { Detail = "Cada columna, del ancho de lo que lleva escrito" },
+            new("A la página", Sketches.TableWidth(toPage: true), Pages.FitColumnsToPage) { Detail = "La tabla ocupa todo el ancho del texto" },
+        ]));
         HeaderRowsButton.Click += (_, _) => Act(Pages.ToggleHeaderRows);
         SortTableButton.Click += async (_, _) =>
         {
