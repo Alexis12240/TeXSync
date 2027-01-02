@@ -20,7 +20,7 @@ internal sealed partial class PageLayout
 
     private double[] ColumnsOf(Table table, double width) => _placed || table.Preferred is not { } wanted
         ? FromGrid(table, width, table.FitsText && !_placed)
-        : _cache.Columns(table, width, _document.Styles, () => Preferred(table, wanted, width));
+        : _cache.Columns(table, width, _document.Styles, LabelsOf(table), () => Preferred(table, wanted, width));
 
     /// <summary>
     /// Los de la rejilla o, si no hay, el ancho disponible repartido por igual. Si se ajusta al texto (<paramref name="fit"/>), una
