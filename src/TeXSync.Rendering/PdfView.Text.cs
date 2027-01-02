@@ -182,17 +182,15 @@ public sealed partial class PdfView
         _searchTimer.Stop();
         var (query, options, file, version) = (_query, _options, _file, _file.Version);
         List<(int Page, int First, int Last, string Before, string Match, string After)> found = [];
-        if (query.Length > 0)
+        if (TextSearch.Create(query, options, loose: true) is { } search)
         {
-            var words = string.Join(@"\s+", query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape));
-            var pattern = new Regex(options.WholeWord ? $@"(?<!\w){words}(?!\w)" : words, options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             var (known, count) = (_letters.ToDictionary(), PageCount);
             var read = await Task.Run(() =>
             {
                 for (var page = 0; page < count && !_disposed; page++)
                 {
                     var letters = known.TryGetValue(page, out var own) ? own : known[page] = file.Letters(page);
-                    Find(pattern, page, letters, found);
+                    Find(search, page, letters, found);
                 }
 
                 return known;
@@ -214,7 +212,7 @@ public sealed partial class PdfView
         SearchChanged?.Invoke();
     }
 
-    private static void Find(Regex pattern, int page, ImmutableArray<PdfLetter> letters, List<(int, int, int, string, string, string)> found)
+    private static void Find(TextSearch search, int page, ImmutableArray<PdfLetter> letters, List<(int, int, int, string, string, string)> found)
     {
         var text = new StringBuilder();
         var owners = new List<int>();
@@ -225,10 +223,10 @@ public sealed partial class PdfView
         }
 
         var whole = text.ToString();
-        foreach (Match match in pattern.Matches(whole))
+        foreach (var (start, length) in search.In(whole))
         {
-            var (from, end) = (Math.Max(0, match.Index - 30), match.Index + match.Length);
-            found.Add((page, owners[match.Index], owners[end - 1], whole[from..match.Index].Replace('\n', ' '), match.Value.Replace('\n', ' '), whole[end..Math.Min(whole.Length, end + 40)].Replace('\n', ' ')));
+            var (from, end) = (Math.Max(0, start - 30), start + length);
+            found.Add((page, owners[start], owners[end - 1], whole[from..start].Replace('\n', ' '), whole[start..end].Replace('\n', ' '), whole[end..Math.Min(whole.Length, end + 40)].Replace('\n', ' ')));
         }
     }
 

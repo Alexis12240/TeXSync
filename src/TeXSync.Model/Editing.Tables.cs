@@ -519,6 +519,20 @@ public static partial class Editing
         return document.ReplaceAt(range.Table, table with { Grid = grid });
     }
 
+    /// <summary>Da a la tabla los anchos de columna de <paramref name="widths"/>.</summary>
+    public static Document SetColumnWidths(this Document document, BlockPath table, ImmutableArray<Length> widths) =>
+        document.ReplaceAt(table, (Table)document.BlockAt(table) with { Grid = widths });
+
+    /// <summary>El mismo alto mínimo para las filas de <paramref name="first"/> a <paramref name="last"/> (Distribuir filas).</summary>
+    public static Document SetRowHeights(this Document document, BlockPath tablePath, int first, int last, Length height)
+    {
+        var table = (Table)document.BlockAt(tablePath);
+        return document.ReplaceAt(tablePath, table with
+        {
+            Rows = [.. table.Rows.Select((row, r) => r < first || r > last || row.MinHeight == height ? row : row with { MinHeight = height, FixedHeight = false })],
+        });
+    }
+
     /// <summary>Columna de la rejilla donde empieza la celda <paramref name="cell"/> de la fila.</summary>
     public static int StartColumnOf(TableRow row, int cell) => StartColumn(row, cell);
 

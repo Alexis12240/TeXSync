@@ -362,6 +362,25 @@ internal static class Sketches
         }
     });
 
+    /// <summary>Una tabla en la hoja: estrecha, del ancho de lo que lleva, o de lado a lado.</summary>
+    public static Control TableWidth(bool toPage) => new Sketch(48, 40, (_, c) =>
+    {
+        Sheet(c, new Rect(0, 0, 47, 39));
+        double[] widths = toPage ? [14, 9, 12] : [9, 5, 7];
+        var pen = new Pen(Strong);
+        var (x, whole) = (6.0, widths.Sum());
+        for (var r = 0; r <= 3; r++)
+        {
+            c.DrawLine(pen, new Point(Snap(6), Snap(10 + (r * 6))), new Point(Snap(6 + whole), Snap(10 + (r * 6))));
+        }
+
+        foreach (var width in widths.Append(0))
+        {
+            c.DrawLine(pen, new Point(Snap(x), Snap(10)), new Point(Snap(x), Snap(28)));
+            x += width;
+        }
+    });
+
     /// <summary>Cómo pasa el texto junto a una imagen; <c>null</c>, dentro de su línea.</summary>
     public static Control Wrap(TextWrap? wrap) => new Sketch(58, 46, (_, c) =>
     {

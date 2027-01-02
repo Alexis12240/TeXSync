@@ -81,13 +81,13 @@ internal sealed partial class DocumentEditor
     public bool ReplaceCurrent(string replacement)
     {
         var current = CurrentMatch;
-        if (current < 0 || !Document.CanReplace(Matches[current]))
+        if (_search is not var (query, options) || current < 0 || !Document.CanReplace(Matches[current]) || Document.IsDeleted(Matches[current]))
         {
             FindNext();
             return false;
         }
 
-        var (document, caret) = Document.Replace(Matches[current], replacement);
+        var (document, caret) = Replaced(Document, Matches[current], Document.ReplacementOf(Matches[current], query, replacement, options));
         Commit(null, document, caret, null, null);
         FindNext();
         return true;
@@ -101,7 +101,7 @@ internal sealed partial class DocumentEditor
             return 0;
         }
 
-        var (document, count) = Document.ReplaceAll(query, replacement, options);
+        var (document, count) = Document.ReplaceAll(query, replacement, options, (d, match, text) => Replaced(d, match, text).Document);
         if (count > 0)
         {
             Commit(null, document, Caret is { } caret && caret.Paragraph.Steps.Length > 0 ? caret with { Offset = 0 } : null, null, null);
@@ -109,6 +109,10 @@ internal sealed partial class DocumentEditor
 
         return count;
     }
+
+    /// <summary>Con control de cambios, lo reemplazado también deja su rastro.</summary>
+    private (Document Document, TextPosition Caret) Replaced(Document document, TextMatch match, string text) =>
+        Tracking ? document.Replace(match, text, NewRevision(Wrapper.Deletion), NewRevision(Wrapper.Insertion)) : document.Replace(match, text);
 
     /// <summary>Rectángulos de las coincidencias de la búsqueda en una página, para resaltarlas.</summary>
     public IEnumerable<Rect> MatchBoxes(int page)

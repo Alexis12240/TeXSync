@@ -78,6 +78,13 @@ internal sealed partial class PageLayout
         return table.Grid.Length == count && grid.Zip(widths).All(p => Math.Abs(p.First - p.Second) < (isSpaced ? 1.5 : Math.Max(5, 0.05 * p.First))) ? grid : widths;
     }
 
+    /// <summary>
+    /// Los anchos que da a la tabla su contenido, sin contar los que ya tiene: cada columna, lo que su renglón más largo, y si no caben
+    /// todas en <paramref name="width"/>, parten sus renglones.
+    /// </summary>
+    public static double[] FitToContent(Document document, Table table, double width, LayoutCache cache) =>
+        new PageLayout(document, cache).ByContent(table, new double?[CountOf(table)], null, width);
+
     private double[] ByContent(Table table, double?[] columns, double? asked, double width)
     {
         var extents = Extents(table, columns.Length);

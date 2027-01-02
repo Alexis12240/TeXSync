@@ -191,6 +191,9 @@ internal sealed partial class DocumentEditor
     /// <summary>Autocorrección al escribir (comillas, símbolos, rayas, mayúsculas y listas automáticas).</summary>
     public bool AutoCorrecting { get; set; } = true;
 
+    /// <summary>Qué reglas sigue y qué palabras cambia.</summary>
+    public AutoCorrectRules Corrections { get; set; } = AutoCorrectRules.Default;
+
     /// <summary>
     /// Aplica la autocorrección tras el carácter recién escrito, como un paso propio del historial: Ctrl+Z justo
     /// después deshace la corrección y deja lo escrito, como en Word.
@@ -203,7 +206,7 @@ internal sealed partial class DocumentEditor
         }
 
         var text = paragraph.PlainText;
-        if (ListMarker(text, caret.Offset) is { } numbered && Document.Styles.ListOf(paragraph) is null)
+        if (Corrections.Lists && ListMarker(text, caret.Offset) is { } numbered && Document.Styles.ListOf(paragraph) is null)
         {
             var start = caret with { Offset = 0 };
             var (removed, at) = Document.Delete(start, caret);
@@ -212,8 +215,9 @@ internal sealed partial class DocumentEditor
         }
 
         // Una corrección puede dar pie a otra («uno--dos» lleva raya y mayúscula): todas van en un solo paso.
+        // Las palabras propias, solo la primera vez: «PID» por «control PID» volvería a encontrarse a sí misma.
         var document = Document;
-        for (var round = 0; round < 3 && AutoCorrect.After(text, caret.Offset) is { } fix && OnlyText(paragraph, fix.Start, caret.Offset); round++)
+        for (var round = 0; round < 3 && AutoCorrect.After(text, caret.Offset, round == 0 ? Corrections : Corrections with { Own = [] }) is { } fix && OnlyText(paragraph, fix.Start, caret.Offset); round++)
         {
             var (from, to) = (caret with { Offset = fix.Start }, caret with { Offset = fix.Start + fix.Length });
             var format = document.FormatAt(caret with { Offset = fix.Start + 1 });
@@ -898,6 +902,41 @@ internal sealed partial class DocumentEditor
 
     /// <summary>Formato del texto en el cursor (el del carácter anterior), para mostrarlo en la cinta.</summary>
     public RunFormat CurrentFormat => Pending ?? (Caret is { } caret ? Document.FormatAt(caret) : default);
+
+    /// <summary>¿Está oculta la selección? <c>null</c> si solo una parte. Sin selección, lo que diga el cursor.</summary>
+    public bool? SelectionIsHidden
+    {
+        get
+        {
+            if (Selection() is not ({ } from, { } to) || from == to)
+            {
+                return CurrentFormat.Hidden;
+            }
+
+            var (hidden, seen) = (false, false);
+            foreach (var path in Document.StoryParagraphs(from.Paragraph).SkipWhile(p => p != from.Paragraph))
+            {
+                var position = 0;
+                foreach (var inline in Document.ParagraphAt(path).Inlines)
+                {
+                    var end = position + inline.PlainText.Length;
+                    if (inline is TextRun run && end > position && (path != from.Paragraph || end > from.Offset) && (path != to.Paragraph || position < to.Offset))
+                    {
+                        (hidden, seen) = (hidden || run.Format.Hidden, seen || !run.Format.Hidden);
+                    }
+
+                    position = end;
+                }
+
+                if (path == to.Paragraph)
+                {
+                    break;
+                }
+            }
+
+            return hidden && seen ? null : hidden;
+        }
+    }
 
     /// <summary>Alinea los párrafos de la selección o el del cursor.</summary>
     public void SetAlignment(ParagraphAlignment alignment) => ChangeParagraphs((d, from, to) => d.SetAlignment(from, to, alignment));

@@ -247,6 +247,15 @@ internal sealed class Ruler : Control
         }
 
         var x = (point.X - origin) / zoom;
+        var hit = Hit(state, x, point.Y, zoom);
+        if (e.ClickCount == 2 && hit is IndentDrag && _view.SetUpParagraph is { } indents)
+        {
+            (_drag, _added) = (null, null);
+            e.Handled = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(indents);
+            return;
+        }
+
         if (e.ClickCount == 2 && _view.SetUpPage is { } setUp)
         {
             // El primer clic en la parte blanca puso una tabulación que no se quería.
@@ -262,7 +271,7 @@ internal sealed class Ruler : Control
         }
 
         _added = null;
-        _drag = Hit(state, x, point.Y, zoom);
+        _drag = hit;
         if (_drag is not null)
         {
             e.Pointer.Capture(this);

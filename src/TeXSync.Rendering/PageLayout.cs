@@ -84,7 +84,7 @@ internal sealed record PageStory(HeaderFooter? Story, HeaderSlot Slot, Immutable
 internal sealed partial class PageLayout
 {
     /// <summary>Margen izquierdo y derecho de celda por defecto en Word (0,08 in).</summary>
-    private const double CellPadding = 0.08 * Units.DipPerInch;
+    public const double CellPadding = 0.08 * Units.DipPerInch;
 
     private readonly Document _document;
     private readonly LayoutCache _cache;
@@ -321,6 +321,7 @@ internal sealed partial class PageLayout
     public static ImmutableArray<LaidOutPage> Paginate(Document document, LayoutCache? cache = null)
     {
         cache ??= new LayoutCache();
+        cache.MeetAuthors(document);
         var layout = new PageLayout(document, cache);
         layout.Prepare();
         var pages = layout.Run();
@@ -410,7 +411,7 @@ internal sealed partial class PageLayout
     }
 
     /// <summary>Dónde empieza una columna dentro del ancho del texto, y su ancho: iguales o los que dé la sección.</summary>
-    private static (double X, double Width) ColumnSpan(TextColumns columns, double width, int column)
+    public static (double X, double Width) ColumnSpan(TextColumns columns, double width, int column)
     {
         if (!columns.Widths.IsEmpty)
         {
@@ -2009,12 +2010,22 @@ internal sealed partial class PageLayout
         image.Frame is null ? null : Draw(image.AsShape(), box, inline);
 
     /// <summary>Aspecto del texto según su envoltorio: lo eliminado manda sobre lo insertado y esto sobre un enlace.</summary>
-    private static string? KindOf(Wrapper? wrapper) =>
+    private string? KindOf(Wrapper? wrapper) =>
         wrapper is null ? null
-        : wrapper.Is(Wrapper.Deletion) ? "del"
-        : wrapper.Is(Wrapper.Insertion) ? "ins"
+        : RevisionOf(wrapper, Wrapper.Deletion) is { } deleted ? _cache.AuthorOf(deleted.Author) is > 0 and var other ? $"del{other}" : "del"
+        : RevisionOf(wrapper, Wrapper.Insertion) is { } inserted ? _cache.AuthorOf(inserted.Author) is > 0 and var another ? $"ins{another}" : "ins"
         : wrapper.Is(Wrapper.Link) ? "hyperlink"
         : null;
+
+    private static Wrapper? RevisionOf(Wrapper? wrapper, string kind)
+    {
+        while (wrapper is not null && wrapper.Kind != kind)
+        {
+            wrapper = wrapper.Outer;
+        }
+
+        return wrapper;
+    }
 
     private void LayoutPreserved(Block block, double width, List<Chunk> chunks)
     {
@@ -2979,6 +2990,8 @@ internal sealed partial class PageLayout
                 "hyperlink" => (Link, [TextRules.Underline]),
                 "ins" => (Inserted, [TextRules.Underline]),
                 "del" => (Deleted, [TextRules.Strike]),
+                ['i', 'n', 's', .. var author] => (RevisionInk.Of(author), [TextRules.Underline]),
+                ['d', 'e', 'l', .. var author] => (RevisionInk.Of(author), [TextRules.Strike]),
                 "preserved" => (Brushes.Gray, null),
                 _ => (Units.Brush(format.Color) ?? _foreground, Decorations(format)),
             };
@@ -3902,7 +3915,43 @@ internal sealed class LayoutCache
     private readonly ConditionalWeakTable<Table, Tuple<double, StyleSheet, double[]>> _columns = [];
     private readonly ConditionalWeakTable<Note, Tuple<object, IReadOnlyList<PageLayout.Chunk>>> _notes = [];
     private readonly ConditionalWeakTable<HeaderFooter, Stories> _stories = [];
+    private readonly List<string> _authors = [];
+    private bool _met;
     private ResourceSet? _resources;
+
+    /// <summary>
+    /// Reparte los colores del control de cambios por orden de lectura, una vez por documento: los párrafos se maquetan a la vez, y si
+    /// no, a cada autor le tocaría uno distinto al volver a abrirlo.
+    /// </summary>
+    public void MeetAuthors(Document document)
+    {
+        if (!_met)
+        {
+            _met = true;
+            foreach (var (revision, _, _) in document.Revisions())
+            {
+                AuthorOf(revision.Author);
+            }
+        }
+    }
+
+    /// <summary>
+    /// El turno de quien hizo un cambio, que decide su color. No cambia mientras el documento esté abierto: lo ya maquetado lleva el suyo.
+    /// </summary>
+    public int AuthorOf(string? name)
+    {
+        lock (_authors)
+        {
+            var turn = _authors.IndexOf(name ?? string.Empty);
+            if (turn < 0)
+            {
+                turn = _authors.Count;
+                _authors.Add(name ?? string.Empty);
+            }
+
+            return turn;
+        }
+    }
 
     /// <summary>Un encabezado o pie en cada una de sus páginas, con los estilos y las imágenes con que se compuso.</summary>
     private sealed record Stories(StyleSheet Styles, ResourceSet Resources, Dictionary<object, (ImmutableArray<Primitive> Items, double Height)> Pages);

@@ -8,6 +8,18 @@ using TeXSync.Rendering;
 
 namespace TeXSync.App;
 
+/// <summary>Lo que el cuadro Fuente ofrece del espacio y la posición de las letras, según lo que guarda el documento.</summary>
+internal enum LetterControls
+{
+    /// <summary>LaTeX: nada de ello pasa a un <c>.tex</c>.</summary>
+    None,
+
+    /// <summary>PowerPoint: solo el espacio entre letras.</summary>
+    Spacing,
+
+    All,
+}
+
 /// <summary>
 /// Cuadro Fuente, como el de Word (Ctrl+D): tipo, estilo, tamaño, color, tipo de subrayado y efectos, con vista previa.
 /// Devuelve solo lo que se cambió, así una selección con formatos distintos conserva el resto.
@@ -24,6 +36,10 @@ public sealed partial class FontDialog : Window
     private static readonly string[] StyleNames = ["Normal", "Cursiva", "Negrita", "Negrita cursiva"];
 
     private readonly (string Name, string? Rgb)[] _colors;
+    private readonly Func<Func<RunFormat, RunFormat>> _result;
+
+    /// <summary>El cambio que se haría al aceptar ahora.</summary>
+    internal Func<RunFormat, RunFormat> Change => _result();
 
     public FontDialog()
         : this([], ParagraphStyle.Default, default)
@@ -33,7 +49,9 @@ public sealed partial class FontDialog : Window
     /// <param name="fonts">Tipos de letra del sistema.</param>
     /// <param name="style">Estilo del párrafo del cursor, para lo que el texto no tiene propio.</param>
     /// <param name="format">Formato directo del texto en el cursor.</param>
-    internal FontDialog(IReadOnlyList<string> fonts, ParagraphStyle style, RunFormat format)
+    /// <param name="letters">Lo que el documento sabe guardar del espacio y la posición de las letras.</param>
+    /// <param name="hidden">Si está oculto lo seleccionado; <c>null</c>, solo una parte.</param>
+    internal FontDialog(IReadOnlyList<string> fonts, ParagraphStyle style, RunFormat format, LetterControls letters = LetterControls.All, bool? hidden = false)
     {
         InitializeComponent();
         _colors = [("Automático", null), .. MainWindow.StandardFontColors.Select(c => (c.Name, (string?)c.Rgb))];
@@ -99,6 +117,20 @@ public sealed partial class FontDialog : Window
         SmallCaps.IsCheckedChanged += (_, _) => AllCaps.IsChecked = SmallCaps.IsChecked != true && AllCaps.IsChecked == true;
         AllCaps.IsCheckedChanged += (_, _) => SmallCaps.IsChecked = AllCaps.IsChecked != true && SmallCaps.IsChecked == true;
 
+        // Sin nada propio se enseña lo que le da su estilo.
+        var spacing = (decimal)Math.Round(format.LetterSpacing ?? style.Text?.LetterSpacing ?? 0, 2);
+        var scale = (decimal)Math.Round((format.LetterScale ?? style.Text?.LetterScale ?? 1) * 100);
+        var raised = (decimal)Math.Round(format.Raise ?? style.Text?.Raise ?? 0, 1);
+        (SpacingBox.FormatString, ScaleBox.FormatString, RaiseBox.FormatString) = ("0.## pt", "0 '%'", "0.# pt");
+        (SpacingBox.Value, ScaleBox.Value, RaiseBox.Value) = (spacing, scale, raised);
+        HiddenBox.IsChecked = hidden;
+        Letters.IsVisible = letters != LetterControls.None;
+        ScaleBox.IsVisible = ScaleNote.IsVisible = RaiseBox.IsVisible = RaiseNote.IsVisible = HiddenBox.IsVisible = letters == LetterControls.All;
+        foreach (var box in new[] { SpacingBox, ScaleBox, RaiseBox })
+        {
+            box.ValueChanged += (_, _) => Redraw();
+        }
+
         foreach (var box in new[] { Strike, DoubleStrike, Superscript, Subscript, SmallCaps, AllCaps })
         {
             box.IsCheckedChanged += (_, _) => Redraw();
@@ -110,6 +142,7 @@ public sealed partial class FontDialog : Window
         FontColor.SelectionChanged += (_, _) => Redraw();
         Underline.SelectionChanged += (_, _) => Redraw();
         OkButton.Click += (_, _) => Close(Result());
+        _result = Result;
         CancelButton.Click += (_, _) => Close(null);
         Redraw();
 
@@ -118,6 +151,7 @@ public sealed partial class FontDialog : Window
         {
             var (newFont, newStyle, newSize, newColor, newUnderline) = (Chosen(FontName.Text), StyleBox.SelectedIndex, (double?)SizeBox.Value, ChosenColor(), Underlines[Math.Max(Underline.SelectedIndex, 0)].Kind);
             var (strike, doubleStrike, script, smallCaps, allCaps) = Effects();
+            var (newSpacing, newScale, newRaised, newHidden) = (SpacingBox.Value ?? spacing, ScaleBox.Value ?? scale, RaiseBox.Value ?? raised, HiddenBox.IsChecked);
             var original = format;
             return f =>
             {
@@ -161,8 +195,31 @@ public sealed partial class FontDialog : Window
                     f = f with { SmallCaps = smallCaps, AllCaps = allCaps };
                 }
 
+                if (newSpacing != spacing)
+                {
+                    f = f with { LetterSpacing = Own(newSpacing, style.Text?.LetterSpacing ?? 0) };
+                }
+
+                if (newScale != scale)
+                {
+                    f = f with { LetterScale = Own(newScale / 100, style.Text?.LetterScale ?? 1) };
+                }
+
+                if (newRaised != raised)
+                {
+                    f = f with { Raise = Own(newRaised, style.Text?.Raise ?? 0) };
+                }
+
+                if (newHidden is { } hides && newHidden != hidden)
+                {
+                    f = f with { Hidden = hides };
+                }
+
                 return f;
             };
+
+            // Lo mismo que da el estilo no se apunta: así sigue al estilo si cambia.
+            static double? Own(decimal value, double inherited) => Math.Abs((double)value - inherited) < 0.001 ? null : (double)value;
         }
 
         void Redraw()
@@ -184,6 +241,9 @@ public sealed partial class FontDialog : Window
                 Script = script,
                 SmallCaps = smallCaps,
                 AllCaps = allCaps,
+                LetterSpacing = (double)(SpacingBox.Value ?? 0),
+                LetterScale = (double)(ScaleBox.Value ?? 100) / 100,
+                Raise = (double)(RaiseBox.Value ?? 0),
             })], 568, 84, null);
         }
 

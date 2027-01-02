@@ -85,6 +85,7 @@ public sealed partial class MainWindow
             ]);
             menu.Rule();
             menu.Rows([new("Línea entre columnas", Sketches.Columns([1, 1], separator: true), () => Pages.SetPage(p => p with { Columns = p.Columns is { } c ? c with { Separator = !c.Separator } : null })) { Enabled = count > 1, Chosen = now?.Separator == true }]);
+            menu.Command("\ue429", "Más columnas...", OpenColumns);
         });
         LineNumbersButton.Flyout = Gallery(menu =>
         {
@@ -100,6 +101,20 @@ public sealed partial class MainWindow
             menu.Rule();
             menu.Command("\ue9ef", "No numerar este párrafo", () => Pages.FormatParagraphs((_, format) => format with { SuppressLineNumbers = !suppressed }), chosen: suppressed);
         });
+    }
+
+    /// <summary>Abre el cuadro Columnas, para medidas a mano.</summary>
+    private async void OpenColumns()
+    {
+        if (Pages.CurrentPage is not { } page)
+        {
+            return;
+        }
+
+        if (await new ColumnsDialog(page, Pages.Binding).ShowDialog<ColumnsDialog.Result?>(this) is { } result)
+        {
+            Act(() => Pages.SetPage(p => p with { Columns = result.Columns }, result.Scope));
+        }
     }
 
     /// <summary>Abre el cuadro Configurar página y aplica lo que se cambió en él.</summary>

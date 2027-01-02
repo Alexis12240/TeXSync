@@ -205,7 +205,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var change = await new FontDialog((List<string>)FontBox.ItemsSource!, style, format).ShowDialog<Func<RunFormat, RunFormat>?>(this);
+        var change = await new FontDialog((List<string>)FontBox.ItemsSource!, style, format, IsLatex ? LetterControls.None : Pages.HasSlides ? LetterControls.Spacing : LetterControls.All, Pages.SelectionIsHidden).ShowDialog<Func<RunFormat, RunFormat>?>(this);
         if (change is not null)
         {
             Act(() => Pages.ChangeFormat(change));

@@ -1065,10 +1065,11 @@ internal sealed partial class DocxWriter
             var gridChanged = !before.Grid.SequenceEqual(table.Grid);
             var properties = fragment.Properties!.Value;
             var propertiesChanged = before.StyleId != table.StyleId || before.Borders != table.Borders;
-            if (propertiesChanged || (gridChanged && fragment.Inner is null))
+            var resized = gridChanged && Math.Abs(before.Grid.Sum(c => c.Emu) - table.Grid.Sum(c => c.Emu)) > 0.005 * table.Grid.Sum(c => c.Emu);
+            if (propertiesChanged || resized || (gridChanged && fragment.Inner is null))
             {
-                var text = propertiesChanged
-                    ? EditProperties(properties, fragment.Scope, e => ApplyTable(e, before, table))
+                var text = propertiesChanged || resized
+                    ? EditProperties(properties, fragment.Scope, e => resized ? ApplyWidth(ApplyTable(e, before, table), table) : ApplyTable(e, before, table))
                     : _source.Slice(properties).ToString();
 
                 // Sin w:tblGrid original, la rejilla nueva se crea justo después de w:tblPr.
@@ -1703,6 +1704,17 @@ internal sealed partial class DocxWriter
         }
 
         ApplyBorders<W.TableProperties, W.TableBorders>(properties, "tblBorders", before.Borders, after.Borders);
+        return properties;
+    }
+
+    /// <summary>El ancho que pide la tabla sigue a sus columnas: si pidiera el de antes, Word volvería a estirarlas. El automático se queda.</summary>
+    private static XElement ApplyWidth(XElement properties, Table table)
+    {
+        if (properties.Element(Ns + "tblW") is { } width && (string?)width.Attribute(Ns + "type") is not ("auto" or "nil"))
+        {
+            Set<W.TableProperties>(properties, "tblW", new XElement(Ns + "tblW", new XAttribute(Ns + "w", Measures.ToTwips(new Length(table.Grid.Sum(c => c.Emu)))), new XAttribute(Ns + "type", "dxa")));
+        }
+
         return properties;
     }
 

@@ -5,7 +5,9 @@ namespace TeXSync.Model;
 /// <summary>Opciones de Buscar y reemplazar.</summary>
 /// <param name="MatchCase">Coincidir mayúsculas y minúsculas.</param>
 /// <param name="WholeWord">Solo palabras completas.</param>
-public readonly record struct SearchOptions(bool MatchCase = false, bool WholeWord = false);
+/// <param name="IgnoreAccents">«formula» encuentra también «fórmula».</param>
+/// <param name="Regex">Lo que se busca es una expresión regular.</param>
+public readonly record struct SearchOptions(bool MatchCase = false, bool WholeWord = false, bool IgnoreAccents = false, bool Regex = false);
 
 /// <summary>Texto encontrado: de <paramref name="From"/> a <paramref name="To"/>, siempre dentro de un párrafo.</summary>
 public readonly record struct TextMatch(TextPosition From, TextPosition To);
@@ -25,25 +27,16 @@ public static class Search
     /// <summary>Coincidencias de <paramref name="query"/> en orden de lectura. No cruzan de un párrafo a otro.</summary>
     public static IEnumerable<TextMatch> Find(this Document document, string query, SearchOptions options = default)
     {
-        if (string.IsNullOrEmpty(query))
+        if (TextSearch.Create(query, options) is not { } search)
         {
             yield break;
         }
 
-        var comparison = options.MatchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         foreach (var path in document.AllParagraphs())
         {
-            var text = document.ParagraphAt(path).PlainText;
-            // Sin solaparse: "aa" en "aaaa" son dos, como en Word.
-            for (var at = text.IndexOf(query, comparison); at >= 0;)
+            foreach (var (start, length) in search.In(document.ParagraphAt(path).PlainText))
             {
-                if (!options.WholeWord || (!IsWordChar(text, at - 1) && !IsWordChar(text, at + query.Length)))
-                {
-                    yield return new TextMatch(new TextPosition(path, at), new TextPosition(path, at + query.Length));
-                    at += query.Length - 1;
-                }
-
-                at = at + 1 < text.Length ? text.IndexOf(query, at + 1, comparison) : -1;
+                yield return new TextMatch(new TextPosition(path, start), new TextPosition(path, start + length));
             }
         }
     }
@@ -93,22 +86,67 @@ public static class Search
         return (inserted, caret.Paragraph == start.Paragraph ? caret with { Offset = caret.Offset - 1 } : caret);
     }
 
+    /// <summary>
+    /// Lo mismo con control de cambios: lo de antes queda tachado y lo nuevo, detrás, como insertado. Lo que ya estaba eliminado se
+    /// queda como está.
+    /// </summary>
+    public static (Document Document, TextPosition Caret) Replace(this Document document, TextMatch match, string replacement, Wrapper deletion, Wrapper insertion)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        if (document.IsDeleted(match))
+        {
+            return (document, match.To);
+        }
+
+        var format = document.FormatAt(match.From with { Offset = match.From.Offset + 1 });
+        var (struck, at) = document.TrackDelete(match.From, match.To, deletion);
+        if (replacement.Length == 0)
+        {
+            return (struck, at);
+        }
+
+        var (inserted, caret) = struck.InsertText(at, replacement);
+        return (inserted.SetFormat(at, caret, format).MarkInserted(at, caret, insertion), caret);
+    }
+
+    /// <summary>¿Está todo él eliminado con control de cambios, a la espera de que se acepte?</summary>
+    public static bool IsDeleted(this Document document, TextMatch match)
+    {
+        var position = 0;
+        foreach (var inline in document.ParagraphAt(match.From.Paragraph).Inlines)
+        {
+            var end = position + inline.PlainText.Length;
+            if (end > position && position < match.To.Offset && end > match.From.Offset && inline.Wrapper?.Is(Wrapper.Deletion) != true)
+            {
+                return false;
+            }
+
+            position = end;
+        }
+
+        return true;
+    }
+
+    /// <summary>Por lo que se cambia una coincidencia: el texto dado, con los grupos de la expresión regular en su sitio.</summary>
+    public static string ReplacementOf(this Document document, TextMatch match, string query, string replacement, SearchOptions options) =>
+        TextSearch.Create(query, options)?.Expand(document.ParagraphAt(match.From.Paragraph).PlainText, match.From.Offset, match.To.Offset - match.From.Offset, replacement) ?? replacement;
+
     /// <summary>Reemplaza todas las coincidencias que se pueden reemplazar; devuelve cuántas.</summary>
-    public static (Document Document, int Count) ReplaceAll(this Document document, string query, string replacement, SearchOptions options = default)
+    /// <param name="replace">Cómo se cambia cada una; <c>null</c>, sin dejar rastro.</param>
+    public static (Document Document, int Count) ReplaceAll(this Document document, string query, string replacement, SearchOptions options = default,
+        Func<Document, TextMatch, string, Document>? replace = null)
     {
         // De atrás hacia delante: el texto de una forma antes que el párrafo que la ancla, y dentro de un párrafo del
-        // final al principio, para que las posiciones que faltan no se muevan.
-        var matches = document.Find(query, options).Where(document.CanReplace).Reverse().ToList();
-        foreach (var match in matches)
+        // final al principio, para que las posiciones que faltan no se muevan. Los grupos se leen antes de cambiar nada.
+        var matches = document.Find(query, options).Where(m => document.CanReplace(m) && !document.IsDeleted(m)).Reverse()
+            .Select(m => (Match: m, Text: options.Regex ? document.ReplacementOf(m, query, replacement, options) : replacement)).ToList();
+        foreach (var (match, text) in matches)
         {
-            (document, _) = document.Replace(match, replacement);
+            document = replace is null ? document.Replace(match, text).Document : replace(document, match, text);
         }
 
         return (document, matches.Count);
     }
-
-    private static bool IsWordChar(string text, int index) =>
-        index >= 0 && index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_');
 
     private static IEnumerable<BlockPath> All(ImmutableArray<Block> blocks, ImmutableArray<int> prefix, Func<Block, bool>? only = null)
     {

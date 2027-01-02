@@ -33,6 +33,18 @@
         <ToggleButton x:Name="AllCaps" Classes="pick effect" />
       </UniformGrid>
     </StackPanel>
+    <StackPanel x:Name="Letters" Spacing="6">
+      <TextBlock Classes="field" Text="Espacio y posición de las letras" />
+      <Grid ColumnDefinitions="*,12,*,12,*" RowDefinitions="Auto,Auto">
+        <NumericUpDown x:Name="SpacingBox" Minimum="-20" Maximum="100" Increment="0.1" AutomationProperties.Name="Espacio entre letras, en puntos" />
+        <NumericUpDown x:Name="ScaleBox" Grid.Column="2" Minimum="1" Maximum="600" Increment="5" AutomationProperties.Name="Ancho de las letras, en porcentaje" />
+        <NumericUpDown x:Name="RaiseBox" Grid.Column="4" Minimum="-200" Maximum="200" Increment="0.5" AutomationProperties.Name="Altura sobre el renglón, en puntos" />
+        <TextBlock Grid.Row="1" Classes="detail" Margin="2,4,0,0" Text="Entre letras; negativo las junta" TextWrapping="Wrap" />
+        <TextBlock x:Name="ScaleNote" Grid.Row="1" Grid.Column="2" Classes="detail" Margin="2,4,0,0" Text="Ancho de cada letra" TextWrapping="Wrap" />
+        <TextBlock x:Name="RaiseNote" Grid.Row="1" Grid.Column="4" Classes="detail" Margin="2,4,0,0" Text="Sube del renglón; negativo baja" TextWrapping="Wrap" />
+      </Grid>
+      <CheckBox x:Name="HiddenBox" Content="Texto oculto: sigue en el documento, pero no se ve ni se imprime" />
+    </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button x:Name="CancelButton" Classes="quiet" Content="Cancelar" IsCancel="True" MinWidth="96" />
       <Button x:Name="OkButton" Classes="primary" Content="Aceptar" IsDefault="True" MinWidth="96" />
