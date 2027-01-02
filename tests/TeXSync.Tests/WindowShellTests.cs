@@ -62,7 +62,7 @@ public sealed class WindowShellTests
     public void Nothing_reaches_the_window_buttons_at_any_width() => Headless.Run(() =>
     {
         var window = Open(DocxFile.New(PageSetup.Default, "es-ES"), "Informe.docx");
-        foreach (var width in (ReadOnlySpan<double>)[720, 819, 820, 900, 999, 1000, 1024, 1100, 1259, 1260, 1280, 1920])
+        foreach (var width in (ReadOnlySpan<double>)[720, 819, 820, 900, 999, 1000, 1024, 1100, 1259, 1260, 1280, 1299, 1300, 1920])
         {
             window.Width = width;
             Dispatcher.UIThread.RunJobs();

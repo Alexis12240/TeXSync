@@ -1063,6 +1063,9 @@
         <Button x:Name="ShowRibbonButton" Classes="bar" IsVisible="False" ToolTip.Tip="Mostrar la cinta (Ctrl+F1 la deja fija)" AutomationProperties.Name="Mostrar la cinta">
           <TextBlock Classes="icon" Text="&#xe8f0;" />
         </Button>
+        <Button x:Name="FindCommandButton" Classes="bar roomy" ToolTip.Tip="Buscar una orden: escribe qué quieres hacer (Ctrl+Mayús+P o Alt+Q)" AutomationProperties.Name="Buscar una orden">
+          <TextBlock Classes="icon" Text="&#xe8b6;" />
+        </Button>
         <Button x:Name="SettingsButton" Classes="bar" ToolTip.Tip="Configuración (Ctrl+,)" AutomationProperties.Name="Configuración">
           <TextBlock Classes="icon" Text="&#xe8b8;" />
         </Button>
@@ -2790,6 +2793,8 @@
     </Border>
     </Panel>
   </DockPanel>
+
+  <app:CommandFinder x:Name="Finder" IsVisible="False" Margin="0,48,0,0" />
 
   <!-- Archivo: ocupa la ventana entera, menos sus botones. -->
   <Grid x:Name="FilePanel" IsVisible="False" Focusable="True" IsTabStop="False" ColumnDefinitions="240,*" Background="{DynamicResource CardBrush}"

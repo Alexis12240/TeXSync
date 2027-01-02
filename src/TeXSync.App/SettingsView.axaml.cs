@@ -16,14 +16,16 @@ internal sealed partial class SettingsView : UserControl
 {
     private static readonly (string Title, (string Name, string Keys)[] Keys)[] Shortcuts =
     [
-        ("Documento", [("Guardar", "Ctrl+S"), ("Cambiar el nombre", "F2"), ("Presentar", "F5"), ("Configuración", "Ctrl+,")]),
-        ("Escribir", [("Deshacer", "Ctrl+Z"), ("Negrita", "Ctrl+B"), ("Cursiva", "Ctrl+I"), ("Buscar", "Ctrl+F"), ("Reemplazar", "Ctrl+H"), ("Nuevo comentario", "Ctrl+Alt+M")]),
+        ("Documento", [("Buscar una orden", "Ctrl+Mayús+P"), ("Guardar", "Ctrl+S"), ("Cambiar el nombre", "F2"), ("Presentar", "F5"), ("Configuración", "Ctrl+,")]),
+        ("Escribir", [("Deshacer", "Ctrl+Z"), ("Negrita", "Ctrl+B"), ("Cursiva", "Ctrl+I"), ("Buscar", "Ctrl+F"), ("Reemplazar", "Ctrl+H"), ("Completar en el código", "Ctrl+Espacio"), ("Nuevo comentario", "Ctrl+Alt+M")]),
         ("Vistas", [("Editar, dividida o vista previa", "Ctrl+1, 2, 3"), ("Acercar o alejar", "Ctrl+rueda"), ("Zoom al 100 %", "Ctrl+0"), ("Recoger o mostrar la cinta", "Ctrl+F1")]),
     ];
 
     public const string UpdatesName = "Actualizaciones";
 
     private readonly (string Icon, string Name, Action<StackPanel> Fill)[] _sections;
+
+    public IEnumerable<string> SectionNames => _sections.Select(s => s.Name);
 
     public SettingsView()
     {

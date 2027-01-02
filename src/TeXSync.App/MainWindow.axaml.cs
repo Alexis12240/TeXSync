@@ -178,6 +178,7 @@ public sealed partial class MainWindow : Window
         BuildUpdates();
         BuildTex();
         BuildName();
+        BuildCommands();
 
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.N, KeyModifiers.Control), Command = new Command(New) });
         KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.O, KeyModifiers.Control), Command = new Command(() => OnOpen(null, new RoutedEventArgs())) });
