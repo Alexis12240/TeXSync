@@ -228,8 +228,8 @@ public static partial class LatexCheck
         "article report book letter proc minimal scrartcl scrreprt scrbook extarticle extreport extbook IEEEtran slides");
 
     private static readonly FrozenSet<string> Tabular = Set(TableEnvironments, LatexCommands.Tables.Keys, LatexCommands.Formulas.Keys);
-    private static readonly FrozenSet<string> Mathematical = Set(MathEnvironments, LatexCommands.Formulas.Keys);
-    private static readonly FrozenSet<string> Foreign = Set(OwnLanguage);
+    internal static readonly FrozenSet<string> Mathematical = Set(MathEnvironments, LatexCommands.Formulas.Keys);
+    internal static readonly FrozenSet<string> Foreign = Set(OwnLanguage);
     private static readonly FrozenSet<string> Environments = Set(MoreEnvironments, LatexCommands.Transparent.Keys, LatexCommands.Floats, LatexCommands.Formulas.Keys, LatexCommands.Tables.Keys, LatexCommands.Verbatim);
     private static readonly FrozenSet<string> Commands = Set(
         MoreCommands, LatexCommands.Symbols.Keys, LatexCommands.Invisible.Keys, LatexCommands.EndParagraph, LatexCommands.Generated.Keys, LatexCommands.TextArguments, LatexCommands.Declarations, LatexCommands.BookHeadings, PackageOf.Keys);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using TeXSync.Spelling;
 
@@ -11,11 +12,12 @@ internal static class Spelling
 {
     private static readonly string PersonalFile = Path.Combine(UserFolder.Settings, "diccionario.txt");
 
-    private static readonly Lazy<HashSet<string>> Personal = new(() =>
+    // Las páginas lo consultan mientras se revisa el código en otro hilo.
+    private static readonly Lazy<ConcurrentDictionary<string, bool>> Personal = new(() =>
     {
         try
         {
-            return File.Exists(PersonalFile) ? new HashSet<string>(File.ReadAllLines(PersonalFile).Where(l => l.Length > 0), StringComparer.Ordinal) : new(StringComparer.Ordinal);
+            return new(File.Exists(PersonalFile) ? File.ReadAllLines(PersonalFile).Where(l => l.Length > 0).Distinct().Select(l => KeyValuePair.Create(l, true)) : [], StringComparer.Ordinal);
         }
         catch (IOException)
         {
@@ -40,7 +42,7 @@ internal static class Spelling
         foreach (var (start, length) in checker.Words(text))
         {
             var word = text.Substring(start, length);
-            if (!checker.Check(word) && !Personal.Value.Contains(word))
+            if (!checker.Check(word) && !Personal.Value.ContainsKey(word))
             {
                 yield return (start, length);
             }
@@ -53,7 +55,7 @@ internal static class Spelling
     /// <summary>Agregar al diccionario: la palabra queda bien escrita en todos los documentos.</summary>
     public static void Add(string word)
     {
-        if (!Personal.Value.Add(word))
+        if (!Personal.Value.TryAdd(word, true))
         {
             return;
         }
