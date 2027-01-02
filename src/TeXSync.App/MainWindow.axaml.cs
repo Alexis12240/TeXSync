@@ -479,6 +479,12 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
+        if (DocumentFile.LightOf(file.Name) is not null)
+        {
+            Status.Text = "No se guardó: en ese formato no cabe todo el documento. Para sacar una copia, usa Exportar.";
+            return false;
+        }
+
         try
         {
             var path = file.TryGetLocalPath();
@@ -587,7 +593,7 @@ public sealed partial class MainWindow : Window
         }
 
         // De una plantilla se guarda en otro archivo: aún no tiene el suyo.
-        var template = DocumentFile.IsTemplate(_name) ? _name : null;
+        var template = DocumentFile.OpensAsNew(_name) ? _name : null;
         _path = template is null ? path : null;
         _hasFile = _path is not null;
         _file?.Dispose();
@@ -595,6 +601,7 @@ public sealed partial class MainWindow : Window
         _comments = _file?.Index.Comments ?? [];
         _isBlank = false;
         _name = template is null ? _name
+            : !DocumentFile.IsTemplate(template) ? Path.GetFileNameWithoutExtension(template)
             : document.Kind == DocumentKind.Presentation ? $"Presentación{++_newPresentations}" : $"Documento{++_newDocuments}";
 
         ShowScreen(Main);

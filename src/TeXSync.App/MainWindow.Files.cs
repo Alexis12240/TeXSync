@@ -206,7 +206,7 @@ public sealed partial class MainWindow
             return new Contents(null, null, File.ReadAllBytes(path));
         }
 
-        var file = DocumentFile.IsTemplate(path) ? null : ProjectFile.Open(path);
+        var file = DocumentFile.OpensAsNew(path) ? null : ProjectFile.Open(path);
         try
         {
             var ready = new ReadyDocument(file?.Load() ?? DocumentFile.Load(path));

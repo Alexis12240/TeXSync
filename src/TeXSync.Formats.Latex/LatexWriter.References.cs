@@ -386,6 +386,14 @@ internal sealed partial class LatexWriter
         }
 
         tex.Append(labels).Append("\n\n");
+
+        // Un cuadro anclado en el título va después: dentro de una sección se repetiría en el índice.
+        var shapes = paragraph.Inlines.Where(i => i is PreservedInline { Shape: not null }).ToList();
+        if (shapes.Count > 0 && WriteInlines(shapes, Normal, heading: false, available, "\\quad{}").Trim() is { Length: > 0 } drawings)
+        {
+            var layered = shapes.TrueForAll(i => i is PreservedInline { Shape.Floating.Wrap: TextWrap.InFrontOfText or TextWrap.BehindText });
+            tex.Append("\\noindent ").Append(drawings).Append(layered ? "\\par\\nopagebreak\\vspace{-\\baselineskip}" : string.Empty).Append("\n\n");
+        }
     }
 
     /// <summary>La forma del número de los títulos cuando no es la de LaTeX, y el apéndice cuando empieza otra lista con letras.</summary>

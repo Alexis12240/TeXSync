@@ -33,6 +33,7 @@ public sealed partial class MainWindow
         ExportPdfButton.Click += (_, _) => FromFilePanel(ExportPdf);
         ExportWordButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.Word));
         ExportSlidesButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.PowerPoint));
+        ExportOtherButton.Click += (_, _) => FromFilePanel(() => ExportCopy(string.Empty));
         ExportLatexButton.Click += (_, _) => FromFilePanel(() => ExportCopy(DocumentFile.Latex));
         SaveNowButton.Click += async (_, _) =>
         {
@@ -294,6 +295,7 @@ public sealed partial class MainWindow
     /// Escribe una copia en Word, PowerPoint o LaTeX. A diferencia de Guardar como, el documento abierto sigue siendo el
     /// mismo, con su archivo y sus cambios pendientes.
     /// </summary>
+    /// <param name="format">Vacío, uno de los formatos sin páginas, a elegir al guardar.</param>
     private async void ExportCopy(string format)
     {
         if (await DocumentToExportAsync() is not { } document)
@@ -301,13 +303,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        var types = DocumentFile.SaveTypes(format, document);
+        var types = format.Length == 0 ? DocumentFile.LightTypes : [.. DocumentFile.SaveTypes(format, document).Take(1)];
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Exportar una copia",
-            DefaultExtension = DocumentFile.ExtensionFor(format, document)[1..],
+            DefaultExtension = format.Length == 0 ? "md" : DocumentFile.ExtensionFor(format, document)[1..],
             SuggestedFileName = Path.GetFileNameWithoutExtension(_name) + (format == DocumentFile.FormatOf(_name, document) ? " (copia)" : string.Empty),
-            FileTypeChoices = [types[0]],
+            FileTypeChoices = types,
         });
         if (file is null)
         {

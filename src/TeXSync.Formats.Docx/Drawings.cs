@@ -289,7 +289,9 @@ internal static class Drawings
     {
         if (before.Floating is null != after.Floating is null
             || (before.Floating is { } b && after.Floating is { } a
-                && (b.HorizontalFrame != a.HorizontalFrame || b.VerticalFrame != a.VerticalFrame || b.Wrap != a.Wrap)))
+                && (b.HorizontalFrame != a.HorizontalFrame || b.VerticalFrame != a.VerticalFrame || b.Wrap != a.Wrap
+                    // Una posición en porcentaje (wp14) manda sobre la que se escribiría a su lado.
+                    || ((b.OffsetX != a.OffsetX || b.OffsetY != a.OffsetY || b.AlignX != a.AlignX || b.AlignY != a.AlignY) && fragment.Contains("pctPos", StringComparison.Ordinal)))))
         {
             return Rewrap(fragment, scope, before, after);
         }
@@ -301,13 +303,23 @@ internal static class Drawings
         var path = new List<(string Ns, string Name)>();
         var sizeChanged = before.Width != after.Width || before.Height != after.Height;
         int? fallback = null;
+        int? removedFrom = null;
 
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 path.RemoveAt(path.Count - 1);
-                fallback = reader.Depth == fallback ? null : fallback;
+                if (reader.Depth == fallback)
+                {
+                    if (removedFrom is { } from)
+                    {
+                        edits.Add((from, fragment.IndexOf('>', Index(lineStarts, info)) + 1, string.Empty));
+                    }
+
+                    (fallback, removedFrom) = (null, null);
+                }
+
                 continue;
             }
 
@@ -323,13 +335,17 @@ internal static class Drawings
 
             if (reader.NamespaceURI == MarkupCompatibility && reader.LocalName == "Fallback")
             {
+                // La de dentro del contenedor no es la copia de la forma, sino de su posición o su tamaño: se queda.
                 var at = Index(lineStarts, info) - 1;
-                var tagEnd = fragment.IndexOf('>', at);
-                var close = $"</{reader.Name}>";
-                edits.Add((at, fragment[tagEnd - 1] == '/' ? tagEnd + 1 : fragment.IndexOf(close, tagEnd, StringComparison.Ordinal) + close.Length, string.Empty));
+                var isCopy = !path.Exists(p => p is (WordDrawing, "anchor" or "inline"));
+                if (isCopy && reader.IsEmptyElement)
+                {
+                    edits.Add((at, fragment.IndexOf('>', at) + 1, string.Empty));
+                }
+
                 if (!reader.IsEmptyElement)
                 {
-                    fallback = reader.Depth;
+                    (fallback, removedFrom) = (reader.Depth, isCopy ? at : null);
                     path.Add((reader.NamespaceURI, reader.LocalName));
                 }
 

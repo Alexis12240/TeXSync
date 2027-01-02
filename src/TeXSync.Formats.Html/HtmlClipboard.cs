@@ -17,11 +17,12 @@ public static class HtmlClipboard
     /// o en archivos locales. De Word, también las ecuaciones y los comentarios. <c>null</c> si no tiene contenido.
     /// </summary>
     /// <param name="equation">Convierte el OMML de una ecuación de Word, o <c>null</c> si no puede. Sin él, son imágenes.</param>
-    public static Clipping? Read(string html, Func<string, Equation?>? equation = null)
+    /// <param name="files">De dónde salen las imágenes de una página, por su ruta; sin él, de archivos locales.</param>
+    public static Clipping? Read(string html, Func<string, Equation?>? equation = null, Func<string, (byte[] Bytes, string ContentType)?>? files = null)
     {
         ArgumentNullException.ThrowIfNull(html);
         var (comments, list) = WordComments.Read(html);
-        var clipping = new HtmlReader(Fragment(html[..list.Start.Value] + html[list.End.Value..]), comments, equation).Read() with { WithComments = comments.Count > 0 };
+        var clipping = new HtmlReader(Fragment(html[..list.Start.Value] + html[list.End.Value..]), comments, equation, files).Read() with { WithComments = comments.Count > 0 };
         return clipping.Blocks.IsEmpty ? null : clipping;
     }
 
@@ -52,6 +53,15 @@ public static class HtmlClipboard
         var startFragment = header + Encoding.UTF8.GetByteCount(Start);
         var endFragment = header + Encoding.UTF8.GetByteCount(html) - Encoding.UTF8.GetByteCount(End);
         return Header(header, header + Encoding.UTF8.GetByteCount(html), startFragment, endFragment) + html;
+    }
+
+    /// <summary>Escribe una página web entera, con las imágenes dentro.</summary>
+    public static string WritePage(Clipping clipping, string title, Func<Resource, byte[]?>? png = null, Func<Resource, ImageCrop, byte[]?>? cropped = null)
+    {
+        ArgumentNullException.ThrowIfNull(clipping);
+        return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>" + System.Net.WebUtility.HtmlEncode(title)
+            + "</title><style>body{max-width:50em;margin:2em auto;padding:0 1em}img{max-width:100%;height:auto}</style></head>\n<body>"
+            + HtmlWriter.Write(DisplayEquations.Apart(png is null ? clipping : clipping with { Resources = Readable(clipping.Resources, png) }), null, cropped) + "</body></html>\n";
     }
 
     /// <summary>Las imágenes en formatos que se ven en cualquier programa; las demás, convertidas solo si hacen falta.</summary>

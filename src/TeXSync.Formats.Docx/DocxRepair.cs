@@ -100,7 +100,33 @@ internal static class DocxRepair
             xml = Replace(xml, $"</{p}body>\\s*<{p}body>", _ => string.Empty);
         }
 
-        return RenameDuplicateVmlIds(xml);
+        return RenameDuplicateVmlIds(RenumberDuplicateRevisions(xml, p));
+    }
+
+    /// <summary>
+    /// Da un <c>w:id</c> propio a cada cambio controlado que repite el de otro: al partir o pegar un texto, su copia se lleva
+    /// también la marca de su cambio de formato.
+    /// </summary>
+    private static string RenumberDuplicateRevisions(string xml, string p)
+    {
+        if (!xml.Contains("Change ", StringComparison.Ordinal) && !xml.Contains("ins ", StringComparison.Ordinal) && !xml.Contains("del ", StringComparison.Ordinal))
+        {
+            return xml;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        long? last = null;
+        return Replace(xml, $"(<{p}(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|(?:rPr|pPr|tblPr|tblPrEx|tblGrid|trPr|tcPr|sectPr)Change)\\s(?:[^>]*?\\s)?{p}id=\")(-?\\d+)\"", m =>
+        {
+            if (seen.Add(m.Groups[2].Value))
+            {
+                return m.Value;
+            }
+
+            last ??= Regex.Matches(xml, $"\\s{p}id=\"(\\d{{1,9}})\"", RegexOptions.CultureInvariant, Timeout).Select(i => long.Parse(i.Groups[1].ValueSpan, CultureInfo.InvariantCulture)).DefaultIfEmpty(0).Max();
+            last++;
+            return m.Groups[1].Value + last.Value.ToString(CultureInfo.InvariantCulture) + "\"";
+        });
     }
 
     /// <summary>Todo hasta la primera aparición de <paramref name="close"/>, incluida, sin poder saltarla (evita retrocesos cuadráticos).</summary>

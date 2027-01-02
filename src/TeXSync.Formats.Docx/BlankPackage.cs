@@ -37,7 +37,7 @@ internal static class BlankPackage
                 $"<Relationship Id=\"rId2\" Type=\"{OfficeRelationships}/settings\" Target=\"settings.xml\"/>" +
                 "</Relationships>");
             Add(zip, "word/document.xml", Document(page));
-            Add(zip, "word/styles.xml", Styles(page, language, look?.Paragraphs.ContainsKey("Normal") == true ? look : null));
+            Add(zip, "word/styles.xml", Styles(page, language, look?.Paragraphs.ContainsKey("Normal") == true ? look : null, look));
 
             // Con una letra incrustada, Word la conserva al guardar.
             var settings = Settings(look is { KernsOnRequest: false } or { KeepsBrokenLines: true });
@@ -84,7 +84,9 @@ internal static class BlankPackage
             "<w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>";
     }
 
-    private static string Styles(PageSetup page, string language, StyleSheet? look)
+    /// <param name="look">El aspecto de los estilos de siempre; <c>null</c>, el de Word.</param>
+    /// <param name="origin">El documento de origen, que puede traer además estilos propios.</param>
+    private static string Styles(PageSetup page, string language, StyleSheet? look, StyleSheet? origin)
     {
         // Las tabulaciones de Encabezado y Pie centran y alinean a la derecha dentro del ancho del texto.
         var text = page.TextWidth();
@@ -188,9 +190,9 @@ internal static class BlankPackage
         // Los estilos propios del documento de origen, como el título de diapositiva, que además empieza página. Los que numeran
         // no: su lista la llevan los párrafos.
         var known = styles.ToString();
-        var own = (look?.Paragraphs ?? []).Where(s => s.Value is { Name: not null, List: null } && !known.Contains($"w:styleId=\"{Escape.Attribute(s.Key)}\"", StringComparison.Ordinal))
+        var own = (origin?.Paragraphs ?? []).Where(s => s.Value is { Name: not null, List: null } && !known.Contains($"w:styleId=\"{Escape.Attribute(s.Key)}\"", StringComparison.Ordinal))
             .OrderBy(s => s.Key, StringComparer.Ordinal)
-            .Select(s => Paragraph(s.Key, Escape.Attribute(s.Value.Name!), string.Empty, string.Empty, s.Value.Priority, s.Value.Quick, basedOn: string.Empty)).ToList();
+            .Select(s => Paragraph(s.Key, Escape.Attribute(s.Value.Name!), ParagraphLook(s.Value, StyleReader.Justified(origin!)), RunLook(s.Value, body, normal), s.Value.Priority, s.Value.Quick, basedOn: string.Empty)).ToList();
 
         return styles
             .Append("</w:tblBorders></w:tblPr></w:style>")

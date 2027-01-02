@@ -152,6 +152,13 @@ public static partial class Slides
                 {
                     var style = _document.Styles.Resolve(paragraph);
                     var blank = paragraph.PlainText.Trim().Length == 0;
+                    if (style.Id == NotesStyle)
+                    {
+                        // Las notas del orador de una presentación que pasó por Word.
+                        notes = blank ? notes : notes is null ? paragraph.PlainText : notes + "\n" + paragraph.PlainText;
+                        continue;
+                    }
+
                     if (items.Count == 0 && (style.Id == "Title" || (style.Id == "Subtitle" && opening.Count > 0)))
                     {
                         if (!blank)
@@ -171,6 +178,14 @@ public static partial class Slides
                         if (_article || paragraph.StyleId == TitleStyle)
                         {
                             title = PlainInlines(paragraph.Inlines, f => f with { Size = null, Font = null, Bold = false, Color = _article ? null : f.Color ?? style.Color });
+                            foreach (var drawing in paragraph.Inlines)
+                            {
+                                if (AsShape(drawing) is { } shape)
+                                {
+                                    AddDrawing(drawing, shape, items); // Un cuadro o una imagen anclados en el título.
+                                }
+                            }
+
                             continue;
                         }
                     }
@@ -240,7 +255,7 @@ public static partial class Slides
                         if (AsShape(inline) is { } shape)
                         {
                             Flush();
-                            items.Add(DrawingOf(inline, shape));
+                            AddDrawing(inline, shape, items);
                         }
                         else
                         {
@@ -250,8 +265,16 @@ public static partial class Slides
 
                     Flush();
                     break;
+                case Table { Rows: [{ Cells: [var only] }] } frame when HasObjects([frame]):
+                    foreach (var inner in only.Blocks)
+                    {
+                        Collect(inner, items); // Una tabla de una celda con otras cosas dentro solo es un marco.
+                    }
+
+                    break;
                 case Table table:
                     items.Add(new Grid(Mapped(table)));
+                    AddObjects(table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks), items);
                     break;
                 default:
                     if (block.PlainText.Trim('\r', '\n') is { Length: > 0 } kept)
@@ -262,6 +285,83 @@ public static partial class Slides
                     }
 
                     break;
+            }
+        }
+
+        private static bool HasObjects(IEnumerable<Block> blocks) =>
+            Drawings(blocks).Any() || blocks.OfType<Table>().SelectMany(t => t.Rows).SelectMany(r => r.Cells).SelectMany(c => c.Blocks).Any(b => b is Table);
+
+        private void AddDrawing(Inline inline, Shape shape, List<Item> items)
+        {
+            items.Add(DrawingOf(inline, shape));
+            foreach (var leaf in shape.Leaves())
+            {
+                AddObjects(leaf.Blocks, items);
+            }
+        }
+
+        /// <summary>
+        /// Las imágenes y tablas que hay dentro de una celda o de un cuadro, detrás de él: en una diapositiva ahí solo cabe texto.
+        /// </summary>
+        private void AddObjects(IEnumerable<Block> blocks, List<Item> items)
+        {
+            foreach (var block in blocks)
+            {
+                switch (block)
+                {
+                    case Paragraph paragraph:
+                        foreach (var inline in paragraph.Inlines)
+                        {
+                            if (AsShape(inline) is { } shape)
+                            {
+                                AddDrawing(inline, shape, items);
+                            }
+                        }
+
+                        break;
+                    case Table table when IsGrid(table):
+                        Collect(table, items);
+                        break;
+                    case Table table:
+                        AddObjects(table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks), items);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>Tiene filas y columnas; una de una sola fila o columna dentro de otra solo reparte el espacio.</summary>
+        private static bool IsGrid(Table table) => table.Rows.Length > 1 && table.Rows.Any(r => r.Cells.Length > 1);
+
+        /// <summary>El texto de una celda o de un cuadro: sus párrafos con sus listas, y cada fila de una tabla interior en el suyo.</summary>
+        private ImmutableArray<Block> TextOf(IEnumerable<Block> blocks, Func<RunFormat, RunFormat> format)
+        {
+            var text = ImmutableArray.CreateBuilder<Block>();
+            Add(blocks);
+            return text.Count == 0 ? [new Paragraph(null, [])] : text.ToImmutable();
+
+            void Add(IEnumerable<Block> from)
+            {
+                foreach (var block in from)
+                {
+                    switch (block)
+                    {
+                        case Paragraph paragraph:
+                            text.Add(new Paragraph(null, PlainInlines(paragraph.Inlines, format))
+                            {
+                                Alignment = paragraph.Alignment is ParagraphAlignment.Justify ? null : paragraph.Alignment,
+                                List = _document.Styles.ListOf(paragraph) is { } listed ? new ListItem(List(listed.List), Math.Min(listed.Level, 8)) : null,
+                            });
+                            break;
+                        case Table table when IsGrid(table):
+                            break; // Va detrás, como tabla.
+                        case Table table:
+                            Add(table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks));
+                            break;
+                        default:
+                            text.Add(new Paragraph(null, [new TextRun(block.PlainText)]));
+                            break;
+                    }
+                }
             }
         }
 
@@ -295,7 +395,7 @@ public static partial class Slides
             Picture = shape.Picture is { Length: > 0 } picture ? Picture(picture) : shape.Picture,
             FillPicture = shape.FillPicture is { Length: > 0 } fill ? Picture(fill) : shape.FillPicture,
             Children = [.. shape.Children.Select(Mapped)],
-            Blocks = [.. shape.Blocks.OfType<Paragraph>().Select(p => new Paragraph(null, PlainInlines(p.Inlines, f => f)) { Alignment = p.Alignment })],
+            Blocks = shape.Blocks.IsEmpty ? [] : TextOf(shape.Blocks, f => f),
         };
 
         private string Picture(string id)
@@ -391,16 +491,8 @@ public static partial class Slides
                 Grid = natural.Emu > 0 && table.Grid.Length == columns
                     ? [.. table.Grid.Select(w => w * (width.Emu / (double)natural.Emu))]
                     : [.. Enumerable.Repeat(new Length(width.Emu / columns), columns)],
-                Rows = [.. table.Rows.Select(r => Bare(r) with { MinHeight = default, Cells = [.. r.Cells.Select(c => Bare(c) with { Padding = null, Blocks = Contents(c) })] })],
+                Rows = [.. table.Rows.Select(r => Bare(r) with { MinHeight = default, Cells = [.. r.Cells.Select(c => Bare(c) with { Padding = null, Blocks = TextOf(c.Blocks, f => f with { Size = null, Font = null }) })] })],
             };
-
-            static ImmutableArray<Block> Contents(TableCell cell)
-            {
-                var blocks = cell.Blocks.Select(b => (Block)(b is Paragraph p
-                    ? new Paragraph(null, PlainInlines(p.Inlines, f => f with { Size = null, Font = null })) { Alignment = p.Alignment is ParagraphAlignment.Justify ? null : p.Alignment }
-                    : new Paragraph(null, [new TextRun(b.PlainText)]))).ToImmutableArray();
-                return blocks.IsEmpty ? [new Paragraph(null, [])] : blocks;
-            }
         }
 
         // ---------------------------------------------------------------- De las piezas a diapositivas

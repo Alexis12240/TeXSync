@@ -150,7 +150,7 @@ public sealed class OfficeFileTests
         Assert.Contains("contraseña", Why(Old("EncryptedPackage"), "a.pptx"), StringComparison.Ordinal);
         Assert.Contains("antiguo de PowerPoint", Why(Old("PowerPoint Document"), "a.ppt"), StringComparison.Ordinal);
         Assert.Contains("antiguo de Word", Why(Old("WordDocument"), "a.doc"), StringComparison.Ordinal);
-        Assert.Contains("de otro tipo", Why("hola"u8.ToArray(), "a.txt"), StringComparison.Ordinal);
+        Assert.Contains("de otro tipo", Why("hola"u8.ToArray(), "a.odt"), StringComparison.Ordinal);
         Assert.Contains("El archivo es de PowerPoint", Why(New(slides: true), "a.docx"), StringComparison.Ordinal);
         Assert.Contains("El archivo es de Word", Why(New(slides: false), "a.potx"), StringComparison.Ordinal);
         Assert.Contains("no se descargó entero", Why(New(slides: false)[..2000], "a.docx"), StringComparison.Ordinal);

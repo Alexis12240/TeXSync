@@ -67,6 +67,12 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void Markdown_format_depends_only_on_the_model()
+    {
+        Assert.Equal(["TeXSync.Model"], References(typeof(TeXSync.Formats.Markdown.MarkdownFile).Assembly));
+    }
+
+    [Fact]
     public void Bibliography_format_depends_only_on_the_model()
     {
         Assert.Equal(["TeXSync.Model"], References(typeof(RisFile).Assembly));
@@ -105,6 +111,18 @@ public sealed class ArchitectureTests
         Assert.All(references, name => Assert.True(
             name is "TeXSync.Model" or "TeXSync.Pdfium" or "Avalonia" or "RaTeX" or "RaTeX.Avalonia" or "SkiaSharp" || name.StartsWith("Avalonia.", StringComparison.Ordinal),
             $"TeXSync.Rendering no puede depender de {name}: dibuja solo a partir del modelo."));
+    }
+
+    [Fact]
+    public void Formats_and_rendering_know_nothing_of_the_conversion_engine()
+    {
+        // El motor conoce los formatos y el dibujo; nadie más que la app y las herramientas lo conoce a él (ADR-0052).
+        Assert.All(References(typeof(TeXSync.Conversion.Converter).Assembly), name => Assert.True(
+            name is "TeXSync.Model" or "TeXSync.Rendering" || name.StartsWith("TeXSync.Formats.", StringComparison.Ordinal) || name.StartsWith("Avalonia", StringComparison.Ordinal),
+            $"TeXSync.Conversion no puede depender de {name}."));
+        Assert.All(
+            [typeof(DocxFile), typeof(PptxFile), typeof(LatexFile), typeof(PdfImport), typeof(HtmlClipboard), typeof(RtfClipboard), typeof(DocumentView)],
+            type => Assert.DoesNotContain("TeXSync.Conversion", References(type.Assembly)));
     }
 
     [Fact]
